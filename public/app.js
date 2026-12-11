@@ -20,8 +20,9 @@ import {openGuestTerminal} from './guest-terminal-transport.js';
 import {
   restoreRuntime, runtimeBackendName, runtimeCapabilities, supportedRuntime,
 } from './components/runtime-picker-options.ts';
+import { pagesInt4 } from './components/pages-int4-profile.ts';
 
-bindONNXSourceControls();
+if (!pagesInt4) bindONNXSourceControls();
 bindWorkspace(document, navigator.platform);
 
 document.querySelector('#project-exclusions').textContent = projectExclusions;
@@ -265,6 +266,7 @@ function placeFeedback(destination) {
   }
 }
 function selectedModelSource(entry, mode) {
+  if (pagesInt4 && !entry.url) return 'Pinned Hugging Face checkpoint';
   return entry.url ? 'Hugging Face' : preparationSource(
     entry.id === 'k2-onnx-int4', mode, document.querySelector('#onnx-mirror').value);
 }
@@ -276,12 +278,16 @@ try { savedPreference = localStorage.getItem(modelPreferenceKey); } catch {}
 let runtime;
 
 function updateInt4SourcePanel() {
-  int4SourcePanel.hidden = runtime.model.id !== 'k2-onnx-int4' ||
+  int4SourcePanel.hidden = pagesInt4 || runtime.model.id !== 'k2-onnx-int4' ||
     onnxSourceMode.value !== 'public';
   if (int4SourcePanel.hidden) int4SourcePanel.open = false;
 }
 
 let packCheck = 0;
+const pagesSourceHint = 'Prepare model downloads about 2.16 GB from the ' +
+  'pinned Hugging Face checkpoint and converts it locally. ' +
+  'About 753 MB is saved on this device. ' +
+  'Use the WebNN NPU check before downloading; the picker only checks browser APIs.';
 async function refreshSavedInt4Pack() {
   const check = ++packCheck;
   int4PackStatus.textContent = 'Checking model cache on this device…';
@@ -302,6 +308,10 @@ checkInt4Pack.addEventListener('click', refreshSavedInt4Pack);
 function updateReceipt() {
   const entry = runtime.model;
   const int4 = entry.id === 'k2-onnx-int4';
+  if (pagesInt4 && int4) {
+    modelHint.textContent = entry.name + ' · WebNN only · ' + pagesSourceHint;
+    return;
+  }
   const mode = onnxSourceMode.value;
   document.querySelector('#folder-requirement').hidden =
     mode !== 'drive' && mode !== 'local';
@@ -370,7 +380,7 @@ function updateBackend(selection, changed) {
   const entry = models.find(model => model.id === id);
   runtime = { model: entry, backend: device };
   runtimePicker.preference = selection;
-  onnxSourcePanel.hidden = !isONNX(device);
+  onnxSourcePanel.hidden = pagesInt4 || !isONNX(device);
   updateInt4SourcePanel();
   document.querySelector('#runtime-summary').textContent =
     entry.name + ' · ' + runtimeBackendName(device);
@@ -475,6 +485,10 @@ int4SourcePanel.addEventListener('pack-source-saved', preparation.clear);
 
 const benchmarkRun = document.querySelector('#run-webnn-benchmark');
 const benchmarkMode = document.querySelector('#webnn-test');
+if (pagesInt4) {
+  benchmarkMode.querySelector('[value="host"]').remove();
+  benchmarkMode.querySelector('[value="resident"]').remove();
+}
 const benchmarkStop = document.querySelector('#stop-webnn-benchmark');
 const benchmarkStatus = document.querySelector('#webnn-benchmark-status');
 const benchmarkExport = document.querySelector('#webnn-benchmark-export');
@@ -491,14 +505,18 @@ benchmarkRun?.addEventListener('click', async () => {
   const selectedBackend = runtime.backend;
   const mode = benchmarkMode.value;
   const paired = mode === 'host' || mode === 'resident';
-  if (paired && (preset !== 'k2-onnx' || selectedBackend !== 'webnn')) {
-    benchmarkStatus.textContent = 'Choose a prepared FP16 model with WebNN.';
+  if (paired && (pagesInt4 || preset !== 'k2-onnx' ||
+      selectedBackend !== 'webnn')) {
+    benchmarkStatus.textContent = pagesInt4 ?
+      'This build offers the INT4 WebNN benchmark only.' :
+      'Choose a prepared FP16 model with WebNN.';
     return;
   }
   if (!['k2-onnx','k2-onnx-int4'].includes(preset) ||
       !isONNX(selectedBackend)) {
-    benchmarkStatus.textContent = 'Choose K2 Horizon 0.9B FP16 with ' +
-      'ONNX CPU or WebNN, or choose INT4 with WebNN in Settings.';
+    benchmarkStatus.textContent = pagesInt4 ? 'Choose INT4 with WebNN in Settings.'
+      : 'Choose K2 Horizon 0.9B FP16 with ONNX CPU or WebNN, ' +
+        'or choose INT4 with WebNN in Settings.';
     return;
   }
   request = new AbortController();

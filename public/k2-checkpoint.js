@@ -1,6 +1,7 @@
 import index from './k2-tensors.json' with { type: 'json' };
+import { k2CheckpointDirectory } from './components/pages-int4-profile.ts';
 
-const checkpoint = 'https://huggingface.co/IFM/K2-Horizon-0.9B/resolve/6b4f28e81b8a77c8b44465a93a452eea198d4ceb/model-00000-of-00001.safetensors';
+const checkpoint = k2CheckpointDirectory + 'model-00000-of-00001.safetensors';
 const shellFiles = new Set(['model.onnx', 'tokenizer.json', 'tokenizer_config.json']);
 let fp16;
 function conversionTable() {

@@ -1,3 +1,8 @@
+import {pagesInt4} from './pages-int4-profile.js';
+
+// Available in newer engines than the project's ES2022 type baseline.
+declare const Float16Array: unknown;
+
 export interface RuntimeCatalogEntry {
   readonly id: string;
   readonly name: string;
@@ -38,7 +43,9 @@ export function runtimeCapabilities(browser: unknown): RuntimeCapabilities {
   const gpu = 'gpu' in nav ? nav.gpu : undefined;
   return {
     webnn: typeof ml === 'object' && ml !== null && 'createContext' in ml &&
-      typeof ml.createContext === 'function',
+      typeof ml.createContext === 'function' && (!pagesInt4 ||
+        ('isSecureContext' in globalThis && globalThis.isSecureContext &&
+          typeof Float16Array === 'function')),
     webgpu: typeof gpu === 'object' && gpu !== null &&
       'requestAdapter' in gpu && typeof gpu.requestAdapter === 'function',
   };
@@ -131,7 +138,8 @@ export function restoreRuntime(
   const safe: RuntimeSelection = { model: q4, backend: 'cpu' };
   if (saved === null) {
     return {
-      selection: caps.webnn ? { model: fp16, backend: 'webnn' } : safe,
+      selection: supportedRuntime(catalog,
+        { model: fp16, backend: 'webnn' }, caps) ?? safe,
       notice: null,
     };
   }

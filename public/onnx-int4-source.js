@@ -4,10 +4,14 @@ import { downloadFiles } from './downloads.js';
 import { publicPackedSource } from './onnx-packed-source.js';
 import { createInt4Verifier } from './components/int4-verification.ts';
 import {
+  matchPagesInt4, pagesInt4, pagesInt4Headers,
+} from './components/pages-int4-profile.ts';
+import pins from './k2-packed-manifest.json' with { type: 'json' };
+import {
   int4PackNamespace, int4ProjectionNamespace, onnxCache,
 } from './components/int4-pack-cache.ts';
 import {
-  onnxCacheKey, openONNXAsset, stageONNXFiles, usesPackedInt4,
+  onnxCacheKey, openONNXAsset, selectedONNXSource, stageONNXFiles, usesPackedInt4,
 } from './onnx-source.js';
 
 export { layout };
@@ -80,40 +84,52 @@ export function createQ4Packer() {
   };
 }
 
-const commonFilesForInt4 = fp16Files => fp16Files.filter(f => f.path !== 'model.onnx' && !Object.hasOwn(layout.weights, f.path));
+export const pagesCommonInt4Files = pagesInt4 ?
+  pins.files.filter(file => file.kind === 'common') : undefined;
+const commonFilesForInt4 = fp16Files => pagesCommonInt4Files ??
+  fp16Files.filter(f => f.path !== 'model.onnx' && !Object.hasOwn(layout.weights, f.path));
 const projectionKey = (id, file) =>
   onnxCacheKey(int4ProjectionNamespace(id, file.hash), file);
+const match = (cache, key, file) => pagesInt4
+  ? matchPagesInt4(cache, key, file.hash ?? file.sha256, file.bytes)
+  : cache.match(key);
 
 // Use only a complete already-prepared set. A public legacy model must also
 // work offline; never check the server manifest or mix common namespaces.
 export async function cachedInt4(source, fp16Files, signal, packedOnly = false) {
+  if (pagesInt4 && source !== selectedONNXSource()) return;
   const cache = await caches.open(onnxCache);
   const keys = new Map();
   for (const file of projections) {
     signal.throwIfAborted();
     const key = projectionKey(source.id, file);
-    if (!(await cache.match(key))) return;
-    keys.set(file.path, key);
+    if (!(await match(cache, key, file))) return;
+    keys.set(file.path, { key, file });
   }
   const common = commonFilesForInt4(fp16Files);
-  const namespaces = packedOnly ? [int4PackNamespace]
+  const namespaces = pagesInt4 ? [source.id] : packedOnly ? [int4PackNamespace]
     : source.id === 'public' ? [int4PackNamespace, 'public'] : [source.id];
   for (const id of namespaces) {
     const found = new Map();
     for (const file of common) {
       signal.throwIfAborted();
       const key = onnxCacheKey(id, file);
-      if (!(await cache.match(key))) break;
-      found.set(file.path, key);
+      if (!(await match(cache, key, file))) break;
+      found.set(file.path, { key, file });
     }
     if (found.size === common.length) {
       for (const [path, key] of found) keys.set(path, key);
-      return path => keys.has(path) ? cache.match(keys.get(path)) : undefined;
+      return path => {
+        const entry = keys.get(path);
+        return entry && match(cache, entry.key, entry.file);
+      };
     }
   }
 }
 
 export async function stageInt4(source, fp16Files, status, progress, signal) {
+  if (pagesInt4 && source !== selectedONNXSource())
+    throw new Error('Pages INT4 requires the pinned checkpoint conversion source.');
   const common = commonFilesForInt4(fp16Files);
   const commonSize = common.reduce((sum, f) => sum + f.bytes, 0);
   const total = commonSize + projections.reduce((sum, f) => sum + f.bytes, 0);
@@ -126,7 +142,8 @@ export async function stageInt4(source, fp16Files, status, progress, signal) {
   const packer = createQ4Packer();
   const verifier = createInt4Verifier();
   try {
-    const prepacked = await publicPackedSource(source, signal, fetch, verifier);
+    const prepacked = pagesInt4 ? undefined :
+      await publicPackedSource(source, signal, fetch, verifier);
     const action = prepacked?.label;
     const cache = await caches.open(onnxCache);
     const key = f => projectionKey(source.id, f);
@@ -134,7 +151,7 @@ export async function stageInt4(source, fp16Files, status, progress, signal) {
     let saved = 0;
     for (const file of projections) {
       signal.throwIfAborted();
-      if (await cache.match(key(file))) saved += file.bytes;
+      if (await match(cache, key(file), file)) saved += file.bytes;
       else missing.push(file);
     }
     const readCommon = await stageONNXFiles(prepacked ?? source, common,
@@ -146,10 +163,11 @@ export async function stageInt4(source, fp16Files, status, progress, signal) {
       status(prepacked ? 'Downloading prepacked INT4 model…' : 'Preparing INT4 · ' + file.original);
       // Prefer a cached FP16 tensor or a local INT4 export. A fresh public install
       // converts one checkpoint tensor at a time, without persisting the raw copy.
-      const local = source.local?.get(file.path);
-      const cached = local || prepacked ? undefined : await cache.match(onnxCacheKey(source.id, raw));
+      const local = pagesInt4 ? undefined : source.local?.get(file.path);
+      const cached = pagesInt4 || local || prepacked ? undefined :
+        await cache.match(onnxCacheKey(source.id, raw));
       let direct = prepacked ? await prepacked.open(file.path, signal) : local && new Response(await local.arrayBuffer());
-      if (!direct && !cached && source.base) {
+      if (!pagesInt4 && !direct && !cached && source.base) {
         const response = await fetch(new URL(file.path, source.base), { signal, credentials: 'omit' });
         if (response.ok) direct = response;
         else {
@@ -167,12 +185,16 @@ export async function stageInt4(source, fp16Files, status, progress, signal) {
       const verified = await verifier.verify(packed, file.hash, signal,
         'INT4 integrity check failed for ' + file.original);
       signal.throwIfAborted();
-      await cache.put(key(file), new Response(verified));
+      await cache.put(key(file), new Response(verified, pagesInt4 ?
+        { headers: pagesInt4Headers(file.hash, file.bytes) } : undefined));
       saved += file.bytes;
       progress({ loaded: saved, total, action });
     }
     const files = new Map(projections.map(f => [f.path, f]));
-    return path => files.has(path) ? cache.match(key(files.get(path))) : readCommon(path);
+    return path => {
+      const file = files.get(path);
+      return file ? match(cache, key(file), file) : readCommon(path);
+    };
   } finally {
     packer.close();
     verifier.close();

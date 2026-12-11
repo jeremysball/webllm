@@ -13,19 +13,45 @@ const manifest = [];
 
 const publicDirectory = new URL('./public/', import.meta.url);
 const assetsDirectory = new URL('assets/', publicDirectory);
-const workerBuild = { outputFiles: [] };
-const workerURL = () => null;
-const noPrivateInt4Layout = {
-  name: 'unavailable-private-int4-layout',
+const layoutBytes = await readFile(new URL('pages-int4-layout.json', publicDirectory));
+if (createHash('sha256').update(layoutBytes).digest('hex') !==
+    '4a8dcbd8aa253d8ec2a2e4fb08b98600ba324b8dad983677b343b2d9975ff987')
+  throw new Error('Pages INT4 graph metadata does not match the public exporter pin.');
+const pagesInt4Layout = {
+  name: 'pinned-pages-int4-layout',
   setup(builder) {
     builder.onResolve({filter: /layout[.]json$/}, ({path}) =>
       path === '../onnx-export/k2-horizon-0.9b-int4/layout.json'
-        ? {path, namespace: 'unavailable'} : undefined);
-    builder.onLoad({filter: /.*/, namespace: 'unavailable'}, () => ({
-      contents: 'export default {weights:{}};',
+        ? {path, namespace: 'pages-int4'} : undefined);
+    builder.onLoad({filter: /.*/, namespace: 'pages-int4'}, () => ({
+      contents: layoutBytes, loader: 'json',
     }));
   },
 };
+const k2License = await readFile(new URL('packed-notices/LICENSE', import.meta.url), 'utf8');
+const pagesK2Notice = [
+  'K2 Horizon 0.9B — Pages INT4 preparation',
+  'Upstream: Institute of Foundation Models (IFM)',
+  'https://huggingface.co/IFM/K2-Horizon-0.9B/tree/6b4f28e81b8a77c8b44465a93a452eea198d4ceb',
+  'Apache License 2.0; the pinned upstream text follows.',
+  'Pages distributes derivative INT4 graph metadata, not model weights.',
+  'Prepare downloads pinned IFM BF16 ranges and tokenizers. It converts the',
+  'weights and normalizes the tokenizers locally for this derivative export.',
+  'This is not an official IFM INT4 distribution or an IFM endorsement.',
+].join('\n');
+const workerBuild = await build({
+  entryPoints: {
+    'onnx-pack-worker': 'public/onnx-pack-worker.js',
+    'int4-verify-worker': 'public/components/int4-verify-worker.ts',
+  },
+  outdir: fileURLToPath(assetsDirectory),
+  entryNames: '[name]-[hash]', bundle: true, format: 'esm', minify: true,
+  legalComments: 'inline',
+  banner: {js: '/*! ' + pagesK2Notice + '\n\n' + k2License + '*/'},
+  write: false,
+});
+const workerURL = name => './assets/' + basename(workerBuild.outputFiles
+  .find(({path}) => basename(path).startsWith(name + '-')).path);
 const uiBuild = await build({
   entryPoints: ['public/components/ui.ts'],
   outdir: fileURLToPath(assetsDirectory),
@@ -50,12 +76,13 @@ const { outputFiles, metafile } = await build({
   chunkNames: '[name]-[hash]',
   bundle: true,
   splitting: true,
-  plugins: [noPrivateInt4Layout],
+  plugins: [pagesInt4Layout],
   format: 'esm',
   minify: true,
   define: {
     __ONNX_FILES__: JSON.stringify(manifest),
-    __LINUX_WORKER_URL__: JSON.stringify(workerURL('linux-worker')),
+    __PAGES_INT4__: 'true',
+    __LINUX_WORKER_URL__: 'null',
     __INT4_PACK_WORKER_URL__: JSON.stringify(workerURL('onnx-pack-worker')),
     __INT4_VERIFY_WORKER_URL__: JSON.stringify(workerURL('int4-verify-worker')),
     __OMP_CAPABILITIES__: JSON.stringify(ompCapabilities),
