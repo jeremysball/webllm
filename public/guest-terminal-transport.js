@@ -27,9 +27,45 @@ export async function settleTerminalVM(initialized, destroy, limit = 2000) {
  } finally { clearTimeout(timeout); }
 }
 
-export async function openGuestTerminal({directory,model,assets,signal,onData,onState=()=>{},progress=()=>{}}) {
- if(typeof model?.createChatCompletion!=='function'||typeof onData!=='function')
-   throw new Error('Terminal needs a loaded local model and output handler.');
+// The bundled guest reads a byte count followed by OpenAI SSE, including
+// for diagnostics. Never pass through exception text or fabricate tool calls.
+export function terminalResponder(getModel, paths, options, send) {
+ let previous, bridge;
+ return async req => {
+  let bytes;
+  try {
+   const model = getModel?.();
+   if (!model) throw new Error('No model');
+   if (previous !== model || !bridge) {
+    bridge = createOMPReadBridge(model, paths, options);
+    previous = model;
+   }
+   bytes = await bridge(req);
+   if (bytes.length > stageBytes) throw new Error('Response too large');
+  } catch {
+   bridge = undefined;
+   const content = 'OMP error: K2 unavailable or request rejected. ' +
+    'Check Optional OMP model. No model answer was returned.';
+   const chunks = [
+    {delta: {role: 'assistant', content}, finish_reason: null},
+    {delta: {}, finish_reason: 'stop'},
+   ].map(choice => ({
+    id: 'omp-error', object: 'chat.completion.chunk', created: 0, model: 'k2',
+    choices: [{index: 0, ...choice}],
+   }));
+   bytes = encoder.encode(chunks.map(chunk =>
+    `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n');
+  }
+  options.signal.throwIfAborted();
+  send(encoder.encode(bytes.length + '\n'));
+  send(bytes);
+ };
+}
+
+export async function openGuestTerminal({
+ directory, getModel, assets, signal, onData, onState=()=>{}, progress=()=>{},
+}) {
+ if (typeof onData !== 'function') throw new Error('Missing output handler.');
  const local=new AbortController();
  const binding=AbortSignal.any([local.signal,signal]);
  const abort=()=>{void close();}; binding.addEventListener('abort',abort,{once:true});
@@ -74,7 +110,8 @@ export async function openGuestTerminal({directory,model,assets,signal,onData,on
   const wasmUrl=url(assets.wasm.slice(0,assets.wasm.size,'application/wasm'));
   const initrd=url(new Blob([assets.baseInitrd,assets.terminalInitrd,packed]));
   onState({phase:'booting',message:'Starting Linux…'});
-  const createModelBridge=createOMPReadBridge(model,snapshot.allowedPaths,{signal:binding,progress});
+  const respond = terminalResponder(getModel, snapshot.allowedPaths,
+   {signal: binding, progress}, bytes => vm.serial_send_bytes(1, bytes));
   const decoder=new TextDecoder(); let prelude='', diagnostics='';
   await new Promise((resolve,reject)=>{
     rejectBoot=reject;
@@ -111,15 +148,11 @@ export async function openGuestTerminal({directory,model,assets,signal,onData,on
       if(active||!wire.startsWith('OMP_REQUEST '))throw new Error('Unexpected guest model request.');
       const req=JSON.parse(wire.slice(12));
       if(req.model!=='k2')throw new Error('Only this browser’s K2 model is available.');
-      active=createModelBridge(req).then(bytes=>{
-        binding.throwIfAborted();
-        if(bytes.length>stageBytes)throw new Error('Guest model response too large.');
-        vm.serial_send_bytes(1,encoder.encode(bytes.length+'\n'));vm.serial_send_bytes(1,bytes);
-      });
+      active=respond(req);
       void active.then(()=>{active=undefined;},e=>{active=undefined;if(!closed)void close(e);});
     },e=>{if(!closed)void close(e);});
   });
-  onState({phase:'ready',message:'Linux ready. Type omp to start the local agent.'});
+  onState({phase:'ready',message:'Linux is ready.'});
   return {
    write(input){
     if(closed||typeof input!=='string')return;

@@ -1,9 +1,10 @@
 // Observe only the MLContext owned by this model. A WebNN tensor handle and
 // the physical device reported by its compiled graph are distinct observations.
-export function observeDispatch(context) {
+export function observeDispatch(context, {allReads = false} = {}) {
   const dispatch = context.dispatch;
   if (typeof dispatch !== 'function') return;
   let calls = 0, callsWithDevices = 0, capacity = 0, reads = 0;
+  let readTensorCalls = 0;
   const devices = new Set(), cacheDevices = new Set();
   function isKV(tensor) {
     const shape = tensor?.shape;
@@ -29,6 +30,7 @@ export function observeDispatch(context) {
   if (typeof read === 'function') {
     try {
       Object.defineProperty(context, 'readTensor', { configurable: true, value(tensor, ...args) {
+        if (allReads) readTensorCalls++;
         if (capacity && isKV(tensor)) reads++;
         return read.call(this, tensor, ...args);
       } });
@@ -37,9 +39,10 @@ export function observeDispatch(context) {
   }
   return {
     watchKV(slots) { capacity = slots; },
-    reset() { calls = callsWithDevices = reads = 0; devices.clear(); cacheDevices.clear(); },
+    reset() { calls = callsWithDevices = reads = readTensorCalls = 0; devices.clear(); cacheDevices.clear(); },
     report() {
-      return { calls, callsWithDevices, devices: [...devices], ...(capacity ? {
+      return { calls, callsWithDevices, devices: [...devices],
+        ...(allReads && observesReads ? {readTensorCalls} : {}), ...(capacity ? {
         cacheDevices: [...cacheDevices], cacheReads: observesReads ? reads : undefined,
       } : {}) };
     },

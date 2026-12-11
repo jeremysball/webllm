@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="lustreware">
 <head>
   <meta charset="utf-8">
-  <base href="/wllama/">
+  <base href="/webllm/">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#080808">
   <script>try { if (localStorage.getItem('k2-paper') === '1') document.documentElement.dataset.lwSurface = 'paper'; } catch {}</script>
@@ -10,17 +10,44 @@
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <title>WebLLM</title>
-  <!-- terminal-styles -->
+  <!-- lustreware-foundations -->
   <style>
+    @font-face {
+      font-family: "Public Sans";
+      src: url("./fonts/public-sans-2.001/PublicSans-Regular.woff2")
+        format("woff2");
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Public Sans";
+      src: url("./fonts/public-sans-2.001/PublicSans-Bold.woff2")
+        format("woff2");
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Public Sans";
+      src: url("./fonts/public-sans-2.001/PublicSans-Italic.woff2")
+        format("woff2");
+      font-style: italic;
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Public Sans";
+      src: url("./fonts/public-sans-2.001/PublicSans-BoldItalic.woff2")
+        format("woff2");
+      font-style: italic;
+      font-weight: 700;
+      font-display: swap;
+    }
+    :root[data-reading-font=public-sans] .reading-prose {
+      font-family: "Public Sans", var(--reading);
+    }
     :root {
-      --lw-canvas: #15171a;
-      --lw-panel: #1e2024;
-      --lw-raised: #272a30;
-      --lw-fg: #f0f2f4;
-      --lw-muted: #bdc4cd;
-      --lw-rule: #535b65;
-      --lw-edge: #8e99a7;
-      --lw-font-copy: system-ui, sans-serif;
       --page: var(--lw-canvas);
       --surface: #111110;
       --text: var(--lw-fg);
@@ -30,8 +57,27 @@
       --control-edge: #050505;
       --send-fill: #dedbd4;
       --send-text: #181715;
-      --accent: #60dff8;
-      --send-focus: #004b7e;
+      --lw-focus: var(--lw-spectrum-violet);
+      --lw-focus-on-active: #6625af;
+      --accent: var(--lw-focus);
+      --wa-focus-ring: var(--lw-outline) solid var(--lw-focus);
+      --wa-focus-ring-offset: var(--lw-outline-offset);
+      --selection-fill: #b975ff;
+      --selection-ink: #140d1e;
+      --selection-plate: var(--control-fill);
+      --selection-spectrum: repeating-linear-gradient(90deg in srgb,
+        var(--lw-spectrum-violet) 0%, var(--lw-spectrum-orchid) 4%,
+        var(--lw-spectrum-magenta) 8%, var(--lw-spectrum-rose) 12%,
+        var(--lw-spectrum-orange) 16%, var(--lw-spectrum-amber) 20%,
+        var(--lw-spectrum-chartreuse) 24%, var(--lw-spectrum-lime) 28%,
+        var(--lw-spectrum-jade) 32%, var(--lw-spectrum-cyan) 36%,
+        var(--lw-spectrum-azure) 40%, var(--lw-spectrum-indigo) 44%,
+        var(--lw-spectrum-violet) 50%);
+      --selection-edge:
+        linear-gradient(var(--selection-plate), var(--selection-plate))
+          center / calc(100% - 4px) calc(100% - 4px) no-repeat,
+        var(--selection-spectrum) left center / 200% 100% no-repeat;
+      --selection-sweep: selection-spectrum-sweep 9s linear infinite;
       --transfer-spectrum: linear-gradient(90deg, #a882ff, #00def8);
       --receipt-tool: #60dff8;
       --receipt-done: #b8ed75;
@@ -42,23 +88,30 @@
       accent-color: var(--accent);
     }
     :root[data-lw-surface=paper] {
-      --lw-canvas: #f7f8fa;
-      --lw-panel: #ffffff;
-      --lw-raised: #e6e9ee;
-      --lw-fg: #21262c;
-      --lw-muted: #4d5662;
-      --lw-rule: #b5bdc8;
-      --lw-edge: #6a7581;
       --surface: var(--lw-panel);
       --control-fill: var(--lw-raised);
       --control-edge: var(--line);
       --send-fill: #302d28;
       --send-text: #fff8ea;
-      --accent: #004d82;
-      --send-focus: #60dff8;
+      --lw-focus: #6625af;
+      --lw-focus-on-active: var(--selection-fill);
       --transfer-spectrum: linear-gradient(90deg, #6625af, #006481);
       --receipt-tool: #006481;
       --receipt-done: #487018;
+    }
+    .lustreware::selection,
+    .lustreware ::selection {
+      background-color: var(--selection-fill);
+      color: var(--selection-ink);
+    }
+    @media (forced-colors: active) {
+      :root, :root[data-lw-surface=paper] {
+        --lw-focus: Highlight;
+        --lw-focus-on-active: Highlight;
+        --selection-fill: Highlight;
+        --selection-ink: HighlightText;
+        accent-color: auto;
+      }
     }
     *, *::before, *::after { box-sizing: border-box }
     body, h1, h2, h3, p, pre, figure, dl, dd { margin: 0 }
@@ -75,7 +128,6 @@
       clip-path: inset(50%);
       white-space: nowrap;
     }
-    :root :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
     button, input, select, textarea { font: inherit; color: inherit }
     button, select, textarea, input[type=file], input[type=url] {
       border: 1px solid var(--control-edge);
@@ -84,28 +136,92 @@
     }
     button, select, summary { cursor: pointer }
     button, select { min-height: 2.75rem; padding: .5rem .75rem }
-    /* Chromium's customizable picker keeps native option and keyboard semantics. */
+    /* Keep the platform picker in forced colors and on older browsers. */
     @supports (appearance: base-select) and selector(::picker(select)) {
-      #backend, #backend::picker(select) { appearance: base-select }
-      #backend::picker(select) {
-        background: var(--surface); border: 1px solid var(--control-edge); color: var(--text);
+      @media (forced-colors: none) {
+        select:not([multiple], [size]),
+        select:not([multiple], [size])::picker(select) {
+          appearance: base-select;
+        }
+        select:not([multiple], [size]) {
+          -webkit-tap-highlight-color: transparent;
+        }
+        select:not([multiple], [size]):open {
+          outline: 2px solid var(--muted);
+          outline-offset: -2px;
+        }
+        select::picker(select) {
+          padding: 0;
+          border: 1px solid var(--control-edge);
+          border-radius: 0;
+          background: var(--surface);
+          color: var(--text);
+        }
+        select:open option {
+          padding: .55rem .65rem;
+          min-height: 2.75rem;
+        }
+        select:open option::checkmark {
+          color: inherit;
+          order: 1;
+          margin-inline-start: auto;
+        }
       }
-      #backend option { padding: .55rem .65rem; min-height: 2.75rem; color: var(--text) }
-      #backend option:disabled { color: var(--muted) }
-      #backend option:not(:disabled):is(:hover, :focus-visible) { background-color: var(--control-fill) }
-      #backend option:checked {
-        background: var(--transfer-spectrum) left .65rem bottom .25rem / 2.5rem 2px no-repeat, var(--control-fill);
+    }
+    .lustreware wa-option:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -4px;
+    }
+    @media (forced-colors: none) {
+      :is(select:not([multiple], [size]):open option, wa-option, wa-radio) {
+        background-color: var(--selection-plate);
+        color: var(--text);
       }
-      #backend option:focus-visible { outline: 1px solid var(--text); outline-offset: -1px }
-      #backend option::checkmark { color: var(--text); order: 1; margin-inline-start: auto }
-      @media (forced-colors: active) {
-        #backend option:checked { background: Highlight; color: HighlightText }
-        #backend option:focus-visible { outline-color: Highlight }
+      :is(select:open option:disabled, wa-option[aria-disabled=true],
+          wa-radio[aria-disabled=true]) {
+        color: var(--muted);
       }
+      .lustreware select:open option:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: -4px;
+      }
+      .lustreware wa-radio:focus-visible { outline-color: currentColor }
+      wa-radio { --wa-focus-ring: none }
+      wa-option { transition: none }
+      wa-radio::part(checked-icon) {
+        fill: none;
+        background-color: var(--text);
+        clip-path: polygon(5% 48%, 19% 34%, 41% 56%, 81% 16%, 95% 30%,
+          41% 84%);
+      }
+      [data-selection-mouse] :is(
+        select:not([multiple], [size]):open option:not(:disabled),
+        wa-option:not([aria-disabled=true]), wa-radio:not([aria-disabled=true])
+      ):hover {
+        background: var(--selection-edge) var(--selection-plate);
+        animation: var(--selection-sweep);
+      }
+    }
+    /* The mouse event is authoritative even on primary-touch hardware. */
+    @media (forced-colors: none) {
+      [data-selection-mouse] webllm-runtime-picker {
+        --runtime-picker-edge: var(--selection-edge);
+        --runtime-picker-sweep: var(--selection-sweep);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      :root { --selection-sweep: none }
+    }
+    @keyframes selection-spectrum-sweep {
+      from { background-position: center, right center }
+      to { background-position: center, left center }
     }
     button { line-height: 1.2 }
     button.primary { color: var(--send-text); background: var(--send-fill); border-color: var(--send-fill); font-weight: 650 }
-    button.primary:focus-visible { outline-color: var(--send-focus); outline-offset: -4px }
+    button.primary:focus-visible {
+      outline-color: var(--lw-focus-on-active);
+      outline-offset: -4px;
+    }
     button.quiet { border-color: transparent; background: transparent }
     button:disabled { opacity: .55; cursor: not-allowed }
     @media (hover:hover) {
@@ -139,6 +255,7 @@
       font-size: .875rem;
       text-decoration: none;
     }
+    webllm-theme-toggle { display: contents }
     #theme-toggle[aria-pressed=true] { color: var(--text); background: var(--control-fill) }
     main { padding-block: clamp(.75rem, 2.5vw, 2rem) 2.5rem }
 
@@ -170,6 +287,9 @@
     .history:has(#empty-chat[hidden]) { margin-block: .5rem .75rem }
 
     #chat-form { display: grid; gap: .25rem; padding: .5rem; background: var(--surface); border: 1px solid var(--control-edge) }
+    :root:not([data-lw-surface=paper]) #chat-form {
+      background: #181817;
+    }
     #chat-form:has(#prompt:focus) { border-color: var(--accent) }
     #prompt { display: block; border: 0; padding: .625rem; min-height: 4.5rem; background: transparent; resize: vertical; caret-color: var(--accent) }
     #prompt:focus-visible { outline-offset: -2px }
@@ -188,10 +308,10 @@
 
     #folder-status[data-error], #status:not(:empty),
     #webnn-status:not(:empty), #photo-status:not(:empty) { margin-top: .5rem }
-    #status[data-error], #folder-status[data-error], #offline-status[data-state=error] { color: var(--text); font-weight: 600 }
+    #status[data-error], #prepare-status[data-error], #folder-status[data-error], #offline-status[data-state=error] { color: var(--text); font-weight: 600 }
     .chat:has(#stop-chat:enabled) #status { color: var(--accent) }
     progress { width: 100%; height: .5rem; display: block; margin-block: .5rem }
-    .work-feedback:has(#status:not(:empty)) {
+    .work-feedback:has(#status:not(:empty)), #prepare-feedback {
       margin-top: .5rem;
       padding: .625rem .75rem;
       background: var(--surface);
@@ -206,20 +326,20 @@
       transform-origin: left; transform: scaleX(var(--transferred, 0));
     }
     .transfer-meter[data-flow] .transfer-ink { transition: transform 160ms cubic-bezier(.16, 1, .3, 1) }
-    #status[data-receipt]::before {
+    :is(#status, #prepare-status)[data-receipt]::before {
       content: ""; display: inline-block; width: .5em; height: .5em; margin-inline-end: .55em;
       vertical-align: .13em; background: var(--receipt-ink);
     }
     [data-receipt=tool] { --receipt-ink: var(--receipt-tool) }
     [data-receipt=done] { --receipt-ink: var(--receipt-done) }
-    #status[data-receipt]::before { animation: receipt-strike 230ms cubic-bezier(.16, 1, .3, 1) both }
+    :is(#status, #prepare-status)[data-receipt]::before { animation: receipt-strike 230ms cubic-bezier(.16, 1, .3, 1) both }
     @keyframes receipt-strike {
       from { transform: scaleY(.35); opacity: .55 }
       to { transform: scaleY(1); opacity: 1 }
     }
     @media (prefers-reduced-motion: reduce) {
       .transfer-meter[data-flow] .transfer-ink { transition: none }
-      #status[data-receipt]::before { animation: none }
+      :is(#status, #prepare-status)[data-receipt]::before { animation: none }
     }
     @media (forced-colors: active) {
       .transfer-ink { display: none }
@@ -234,6 +354,20 @@
     .app-feedback { margin-top: .5rem }
     .settings-panel { border-top: 1px solid var(--line) }
     .settings-panel > summary { font: 400 1.0625rem/1.4 var(--lw-font-copy) }
+    webllm-reading-font {
+      display: grid;
+      gap: .5rem;
+      padding-block: .5rem 1rem;
+    }
+    webllm-reading-font wa-radio-group {
+      --wa-form-control-toggle-size: 1em;
+      --wa-form-control-border-width: 1px;
+      --wa-form-control-border-style: solid;
+      --wa-form-control-border-color: var(--muted);
+      --wa-form-control-background-color: var(--control-fill);
+      --wa-form-control-activated-color: var(--text);
+      --wa-form-control-value-color: var(--text);
+    }
     #settings-dialog {
       position: fixed;
       inset-block-start: max(1rem, (100dvh - 48rem) / 2);
@@ -249,6 +383,16 @@
       overscroll-behavior: contain;
       scroll-padding-block: 4.5rem .75rem;
       scrollbar-color: var(--lw-edge) transparent;
+    }
+    #settings-dialog[open] {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #settings-dialog[data-packages-only] .settings-panel:not(
+      #terminal-packages-panel) { display: none }
+    #settings-dialog[data-packages-only] #settings-tabs::part(nav) {
+      display: none;
     }
     #settings-dialog::backdrop { background: rgb(0 0 0 / .6) }
     .settings-header {
@@ -274,41 +418,89 @@
       font: inherit;
     }
     #settings-close::part(button):focus-visible {
-      outline: 2px solid var(--text);
-      outline-offset: 2px;
+      outline: var(--wa-focus-ring);
+      outline-offset: var(--wa-focus-ring-offset);
     }
-    .settings-body { padding: 0 var(--gutter) .75rem }
+    .settings-body {
+      padding: 0 var(--gutter) .75rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      /* Local covers mask each fixed edge only at its scroll boundary. */
+      background:
+        linear-gradient(var(--surface) 40%, transparent) top / 100% 18px local,
+        linear-gradient(transparent, var(--surface) 60%) bottom / 100% 18px local,
+        linear-gradient(var(--line), transparent) top / 100% 7px scroll,
+        linear-gradient(transparent, var(--line)) bottom / 100% 7px scroll;
+      background-repeat: no-repeat;
+    }
+    #settings-tabs {
+      --indicator-color: var(--text);
+      --track-color: var(--line);
+    }
+    #settings-tabs > wa-tab {
+      --wa-color-neutral-on-quiet: var(--muted);
+      --wa-color-brand-on-quiet: var(--text);
+      --wa-focus-ring: var(--lw-outline) solid var(--lw-focus);
+      --wa-focus-ring-offset: var(--lw-outline-offset);
+    }
+    #settings-tabs > wa-tab-panel { --padding: 0 }
+    #settings-toys > section { padding-block: .5rem 1rem }
     .settings-panel:first-of-type { border-top: 0 }
     .settings, .diagnostics, .photo-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
     .settings, .diagnostics, .app-controls { padding-block: .5rem 1rem }
-    .settings-note, .model-control { grid-column: 1 / -1 }
-    .model-control { min-width: 0 }
+    .settings-note { grid-column: 1 / -1 }
     #onnx-source-panel, #photo-form { display: grid; gap: .75rem }
     #onnx-source-panel label:has(input:disabled) { display: none }
-    #prepare-feedback .work-feedback { margin-top: 0 }
-    #prepare-feedback:has(#stop-preparing:not([hidden])) {
-      padding-block: .25rem;
-    }
+    #prepare-feedback { border-inline-start: 2px solid var(--line) }
+    .prepare-heading { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline }
+    #prepare-status { flex: 1 1 14rem; overflow-wrap: anywhere }
+    #prepare-elapsed { white-space: nowrap; font-variant-numeric: tabular-nums }
+    .prepare-actions { display: flex; gap: .25rem .75rem; flex-wrap: wrap; align-items: baseline }
+    #prepare-details > summary { padding-block: .5rem; cursor: pointer }
+    #prepare-details[open] { flex-basis: 100% }
     .app-notices { display: grid; gap: .25rem }
-    .app-notices:has(#offline-status:not([data-state=ready]), #update-status:not([hidden])) { padding-block: .625rem }
+    .app-notices:has(#offline-retry:not([hidden]), #update-status:not([hidden])) { padding-block: .625rem }
     .offline-row { display: flex; align-items: center; gap: 0 .75rem; flex-wrap: wrap }
     #offline-retry, #open-latest { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .875rem }
     #offline-ready { margin-bottom: .5rem }
     #install-help { margin-top: .75rem }
-    .diagnostics .hint { margin-block: .375rem .75rem }
+    .diagnostics .hint, #settings-toys .hint { margin-block: .375rem .75rem }
     input[type=file] { padding: .5rem }
     .photo-previews { margin-top: 1rem }
     canvas { display: block; width: 100%; height: auto }
 
     #terminal-panel { min-width: 0; margin-block: .875rem .5rem }
-    .terminal-toolbar { justify-content: space-between; gap: .25rem .75rem }
+    .terminal-toolbar {
+      justify-content: space-between;
+      gap: .25rem .75rem;
+      margin-block: .5rem .75rem;
+    }
+    #terminal-model-transfer { appearance: none; border: 0; height: 4px }
+    #terminal-model-transfer::-webkit-progress-bar {
+      background: var(--control-fill);
+    }
+    #terminal-model-transfer::-webkit-progress-value {
+      background: var(--transfer-spectrum);
+    }
+    #terminal-model-transfer::-moz-progress-bar {
+      background: var(--transfer-spectrum);
+    }
     .terminal-help .hint + .hint { margin-top: .4rem }
     .terminal-help summary { font-size: .875rem; color: var(--muted) }
-    #terminal-screen { min-width: 0; min-block-size: 15rem; height: clamp(15rem, 46dvh, 35rem); margin-block: .625rem; padding: .65rem; background: var(--surface); resize: vertical; overflow: hidden; --terminal-selection: #5d699b }
+    #terminal-screen {
+      min-width: 0;
+      min-block-size: 15rem;
+      height: clamp(15rem, 46dvh, 35rem);
+      margin-block: .625rem;
+      padding: .65rem;
+      background: var(--surface);
+      resize: vertical;
+      overflow: hidden;
+      --terminal-selection: #594071;
+    }
     #terminal-screen .xterm { height: 100% }
     #terminal-screen:focus-within { box-shadow: inset 0 -1px 0 var(--muted) }
-    [data-lw-surface=paper] #terminal-screen { --terminal-selection: #c6cef2 }
-    #terminal-placeholder { padding-block: .65rem }
+    [data-lw-surface=paper] #terminal-screen { --terminal-selection: #dbc6f4 }
 
     .message-prose { max-width: 70ch; white-space: pre-wrap }
     .message-label, .code-header { color: var(--muted); font-size: .875rem }
@@ -329,7 +521,6 @@
     #composer-thinking .turn-thinking { padding-inline: .625rem; border-block-start: 1px solid var(--line) }
     .message .turn-thinking { margin-block-start: .5rem }
     .turn-thinking summary { min-block-size: 2.75rem; padding-block: .625rem; width: fit-content }
-    .turn-thinking summary:focus-visible { outline-color: var(--text) }
     .thinking-state { color: var(--muted); margin-inline-start: .5rem; font-size: .75rem }
     .thinking-state:empty { display: none }
     .thinking-excerpts { max-block-size: min(28dvh, 12rem); overflow: auto }
@@ -344,6 +535,14 @@
     .message-archive pre { white-space: pre-wrap; overflow-wrap: anywhere }
 
     @media (max-width: 36rem) {
+      .history:has(article) { border-block-start: 1px solid var(--line) }
+      .history article .message-label, .history #streamed-label {
+        position: sticky;
+        inset-block-start: 0;
+        background: var(--page);
+      }
+      .history article .message-label { display: block }
+      .history .message--user .message-label { background: var(--control-fill) }
       .state-strip, .settings, .diagnostics { grid-template-columns: minmax(0, 1fr) }
       .state-strip > div { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: baseline; gap: .5rem }
       .state-strip dd { margin: 0 }
@@ -364,7 +563,10 @@
           <button id="models-control" type="button" aria-haspopup="dialog"
             aria-controls="settings-dialog">Settings</button>
         </webllm-settings-menu>
-        <button id="theme-toggle" class="quiet" type="button" aria-label="Paper theme" aria-pressed="false">Paper</button>
+        <webllm-theme-toggle>
+          <button id="theme-toggle" class="quiet" type="button"
+            aria-label="Paper theme" aria-pressed="false">Paper</button>
+        </webllm-theme-toggle>
       </nav>
     </div>
   </header>
@@ -376,11 +578,6 @@
     <div class="app-feedback">
       <div id="app-notice-home">
         <div class="app-notices" id="app-notices">
-          <div class="offline-row">
-            <p id="offline-status" role="status">Checking offline files…</p>
-            <a id="offline-retry" href="./" hidden>Retry</a>
-          </div>
-          <p id="update-status" role="status" hidden></p>
           <div id="update-notice-actions" class="actions" hidden>
             <button id="reload-app" type="button" hidden>Reload to update</button>
             <a id="open-latest" href="./latest" target="_blank" rel="noopener" hidden>Open latest in a new tab</a>
@@ -388,8 +585,24 @@
         </div>
       </div>
       <div id="prepare-feedback-home">
-        <div id="prepare-feedback">
-          <button id="stop-preparing" type="button" hidden>Stop preparation</button>
+        <div id="prepare-feedback" hidden>
+          <div class="prepare-heading">
+            <p id="prepare-status" role="status"></p>
+            <span class="hint" id="prepare-elapsed"></span>
+          </div>
+          <div class="transfer-meter">
+            <progress id="prepare-progress" aria-label="Model file transfer"
+              max="100" hidden></progress>
+            <span class="transfer-ink" aria-hidden="true"></span>
+          </div>
+          <div class="prepare-actions">
+            <button id="stop-preparing" type="button" hidden>Stop preparation</button>
+            <wa-button id="retry-preparation" size="small" hidden>Retry preparation</wa-button>
+            <details id="prepare-details">
+              <summary>Details</summary>
+              <webllm-model-prepare-details></webllm-model-prepare-details>
+            </details>
+          </div>
         </div>
       </div>
     </div>
@@ -405,27 +618,40 @@
         <pre id="output" aria-label="Model output"></pre>
       </div>
       <section id="terminal-panel" aria-labelledby="chat-heading" hidden>
+        <p id="terminal-availability" class="hint" role="status"></p>
         <div class="actions terminal-toolbar">
           <div class="actions">
             <button id="terminal-start" class="primary" type="button" hidden>Start terminal</button>
-            <button id="terminal-preset" class="primary" type="button" aria-describedby="terminal-requirement" hidden></button>
+            <button id="terminal-packages-settings" class="primary" hidden
+              aria-haspopup="dialog" aria-controls="settings-dialog">
+              Install Terminal
+            </button>
             <button id="terminal-stop" class="quiet" type="button" hidden>Stop terminal</button>
             <button id="terminal-clear" class="quiet" type="button" aria-label="Clear terminal display" hidden>Clear</button>
           </div>
           <button id="terminal-project" class="quiet" type="button" hidden aria-describedby="project-summary">Open project folder</button>
         </div>
-        <p id="terminal-availability" class="hint" role="status"></p>
-        <button id="terminal-packages-settings" type="button" class="quiet"
-          aria-haspopup="dialog" aria-controls="settings-dialog">
-          Terminal packages
-        </button>
-        <p id="terminal-requirement" class="hint" hidden>This terminal needs K2 Horizon 0.9B Q4 on CPU or WebGPU. Switching models won’t start a download.</p>
-        <p id="terminal-placeholder" class="hint">Start Linux, then type <code>omp</code> to use K2. The Linux package must already be imported. Model files are separate.</p>
         <div id="terminal-screen" aria-label="Browser Linux terminal" hidden></div>
         <div id="terminal-feedback"></div>
         <p id="folder-status" role="status"></p>
+        <details id="terminal-inference" hidden>
+          <summary>Optional OMP model</summary>
+          <label>Run K2 Horizon Q4 on
+            <select id="terminal-device">
+              <option value="cpu">CPU</option>
+              <option value="gpu">WebGPU</option>
+            </select>
+          </label>
+          <button id="terminal-prepare" type="button">Prepare K2 Q4</button>
+          <button id="terminal-cancel" type="button" hidden>Stop model loading</button>
+          <progress id="terminal-model-transfer" hidden
+            aria-label="K2 model download"></progress>
+          <p id="terminal-model-status" role="status"></p>
+        </details>
         <details class="terminal-help">
-          <summary>Terminal files and keyboard</summary>
+          <summary>Terminal help</summary>
+          <p class="hint">Use Linux without a model, or prepare K2 Q4 and
+            type <code>omp</code> in the shell to use the local agent.</p>
           <p class="hint">Choose a project before starting to give OMP a read-only copy of eligible text files. Reopen the folder to refresh that copy. Shell changes stay in Linux and aren’t saved back to your computer.</p>
           <p class="hint" id="project-exclusions"></p>
           <p class="hint"><kbd>Shift</kbd> + <kbd>Esc</kbd> moves focus out of the terminal.</p>
@@ -470,36 +696,72 @@
       <h2 id="settings-title" tabindex="-1" autofocus>Settings</h2>
       <wa-button id="settings-close" appearance="plain">Close</wa-button>
     </header>
-    <div class="settings-body">
+    <wa-tab-group id="settings-tabs" class="settings-body" active="general"
+      without-scroll-controls>
+      <wa-tab id="settings-general-tab" slot="nav" panel="general" active>
+        General
+      </wa-tab>
+      <wa-tab id="settings-toys-tab" slot="nav" panel="toys">Toys</wa-tab>
+    <wa-tab-panel id="settings-general" name="general" active>
       <div id="settings-app-notices"></div>
       <div id="settings-prepare-fallback"></div>
       <details class="settings-panel" id="model-settings">
         <summary>Model settings</summary>
         <div class="settings">
-          <label class="model-control" id="gguf-model">Model <select id="model" form="chat-form" aria-describedby="onnx-model"></select></label>
-          <label>Backend <select id="backend" form="chat-form"><option value="webnn">WebNN (request NPU)</option><option value="gpu">WebGPU</option><option value="cpu" selected>GGUF CPU (Wasm)</option>
-          <option value="onnx-cpu">ONNX CPU (Wasm, experimental)</option></select></label>
+          <webllm-runtime-picker class="settings-note"></webllm-runtime-picker>
+          <p id="runtime-fallback" class="hint settings-note"
+            role="status" hidden></p>
+          <p id="onnx-model" class="hint settings-note"></p>
           <div id="onnx-source-panel" class="settings-note" hidden>
-            <label>K2 ONNX model source <select id="onnx-source"><option value="public">Hugging Face · official K2 checkpoint</option><option value="drive">Import an exported ZIP</option><option value="local">Files on this device</option><option value="mirror">HTTPS model mirror</option></select></label>
-            <p id="onnx-drive-help" class="hint" hidden>Export or obtain the ONNX files separately, extract the ZIP, and select its model folder below.</p>
+            <details id="model-source-options">
+              <summary>Change model source</summary>
+            <label>K2 ONNX model source
+              <select id="onnx-source">
+                <option value="public">Hugging Face</option>
+                <option value="convert">Hugging Face · INT4 conversion (2.16 GB)</option>
+                <option value="drive">Google Drive · download and import ZIP</option>
+                <option value="local">Import unpacked model folder</option>
+                <option value="mirror">HTTPS mirror for legacy exports</option>
+              </select>
+            </label>
+              <p class="hint">Downloads go directly to this browser.
+                Imported files stay on this device.</p>
+            </details>
+            <details class="settings-panel" id="int4-source-panel" hidden>
+              <summary>Prepacked INT4 source</summary>
+              <webllm-int4-source-settings></webllm-int4-source-settings>
+              <p class="hint" id="int4-pack-status" role="status"></p>
+              <wa-button id="check-int4-pack">Check saved INT4 pack</wa-button>
+            </details>
+            <p id="onnx-drive-help" hidden></p>
+            <p class="hint" id="folder-requirement" hidden>Select the folder
+              containing model.onnx, tokenizer files and weights.</p>
             <label>Unpacked K2 export <input id="onnx-folder" type="file" webkitdirectory multiple></label>
             <label>Model directory URL <input id="onnx-mirror" type="url" placeholder="https://models.example.org/k2/" spellcheck="false"></label>
-            <p class="hint">Hugging Face and HTTPS mirrors download directly to this browser. For local imports, select the folder containing <code>model.onnx</code>, the tokenizer files and the weights. Imported files stay on this device.</p>
           </div>
-          <p id="onnx-model" class="hint settings-note"></p>
           <div class="actions settings-note">
             <button id="prepare-model" type="button">Prepare model</button>
           </div>
           <div class="settings-note" id="settings-prepare-feedback"></div>
         </div>
       </details>
+      <details class="settings-panel">
+        <summary>Reading font</summary>
+        <webllm-reading-font></webllm-reading-font>
+      </details>
       <details class="settings-panel" id="terminal-packages-panel">
         <summary>Terminal packages</summary>
         <webllm-terminal-packages></webllm-terminal-packages>
       </details>
+      <div id="package-notices"></div>
         <details class="settings-panel" id="app-status">
           <summary>App status</summary>
           <div class="app-controls">
+            <div class="offline-row">
+              <p id="offline-status" role="status">Checking offline files…</p>
+              <a id="offline-retry" href="./" hidden>Retry</a>
+            </div>
+            <p id="update-status" role="status" hidden></p>
             <p class="hint" id="offline-detail" hidden></p>
             <p class="hint" id="offline-ready" hidden>App saved for offline use. Models are saved separately.</p>
 
@@ -522,16 +784,28 @@
         <div class="diagnostics">
           <section aria-labelledby="webnn-heading">
             <h3 id="webnn-heading">WebNN NPU check</h3>
-            <p class="hint">Run a small matrix multiplication with an NPU request. No model download is needed.</p>
+            <details><summary>What this checks</summary>
+              <p class="hint">Runs a small matrix multiplication with an NPU
+                request. No model download is needed.</p>
+            </details>
             <button id="check-npu" type="button">Check WebNN NPU</button>
             <p id="webnn-status" role="status"></p>
           </section>
-          <section aria-labelledby="webnn-benchmark-heading">
+          <section aria-labelledby="webnn-benchmark-heading" hidden>
             <h3 id="webnn-benchmark-heading">K2 ONNX timing</h3>
-            <p class="hint">Select a prepared K2 Horizon 0.9B model. FP16 supports WebNN
-              and experimental ONNX CPU; INT4 requires WebNN. This test
-              never downloads model files or uses your chat.</p>
-            <button id="run-webnn-benchmark" type="button">Run fixed benchmark</button>
+            <p class="hint">Select a prepared K2 Horizon 0.9B model.
+              FP16 supports WebNN and experimental ONNX CPU;
+              INT4 requires WebNN.</p>
+            <details><summary>About the timing test</summary>
+              <p class="hint">The test never downloads model files or uses
+                your chat.</p>
+            </details>
+            <label>Test <select id="webnn-test">
+              <option value="fixed">Fixed benchmark</option>
+              <option value="host">FP16 KV: host then resident</option>
+              <option value="resident">FP16 KV: resident then host</option>
+            </select></label>
+            <button id="run-webnn-benchmark" type="button">Run test</button>
             <button id="stop-webnn-benchmark" type="button" hidden>Stop benchmark</button>
             <p id="webnn-benchmark-status" role="status"></p>
             <div id="webnn-benchmark-export" hidden>
@@ -539,26 +813,41 @@
               <button id="save-webnn-benchmark" type="button">Download JSON</button>
             </div>
           </section>
-          <section aria-labelledby="photo-heading">
-            <h3 id="photo-heading">Detect edges in a photo</h3>
-            <p class="hint">Choose a photo from your device. The image stays in this browser.</p>
-            <form id="photo-form" aria-labelledby="photo-heading">
-              <label>Photo <input id="photo-file" type="file" accept="image/*" required></label>
-              <label>Backend <select id="photo-backend">
-                <option value="npu">WebNN (request NPU)</option>
-                <option value="cpu">JavaScript (CPU)</option>
-              </select></label>
-              <div class="actions"><button type="submit">Run edge detection</button></div>
-            </form>
-            <p id="photo-status" role="status"></p>
-            <div id="photo-previews" class="photo-previews" hidden>
-              <figure><canvas id="photo-original" aria-label="Imported photo"></canvas><figcaption>Imported photo</figcaption></figure>
-              <figure><canvas id="photo-edges" aria-label="Detected edges"></canvas><figcaption>Detected edges</figcaption></figure>
-            </div>
-          </section>
         </div>
       </details>
-    </div>
+    </wa-tab-panel>
+    <wa-tab-panel id="settings-toys" name="toys">
+      <section aria-labelledby="photo-heading">
+        <h3 id="photo-heading">Detect edges in a photo</h3>
+        <p class="hint">
+          Choose a photo from your device. The image stays in this browser.
+        </p>
+        <form id="photo-form" aria-labelledby="photo-heading">
+          <label>Photo
+            <input id="photo-file" type="file" accept="image/*" required>
+          </label>
+          <label>Backend <select id="photo-backend">
+            <option value="npu">WebNN (request NPU)</option>
+            <option value="cpu">JavaScript (CPU)</option>
+          </select></label>
+          <div class="actions">
+            <button type="submit">Run edge detection</button>
+          </div>
+        </form>
+        <p id="photo-status" role="status"></p>
+        <div id="photo-previews" class="photo-previews" hidden>
+          <figure>
+            <canvas id="photo-original" aria-label="Imported photo"></canvas>
+            <figcaption>Imported photo</figcaption>
+          </figure>
+          <figure>
+            <canvas id="photo-edges" aria-label="Detected edges"></canvas>
+            <figcaption>Detected edges</figcaption>
+          </figure>
+        </div>
+      </section>
+    </wa-tab-panel>
+    </wa-tab-group>
   </dialog>
   <footer class="frame">
     <p class="hint" id="build-timestamp"><webllm-build-stamp>Built <!-- build-timestamp --></webllm-build-stamp></p>
@@ -570,9 +859,11 @@
         status.dataset.state = 'error';
         status.textContent = 'Offline setup could not start. Check the connection to the app and retry.';
         document.querySelector('#offline-retry').hidden = false;
+        document.querySelector('#app-notices').prepend(status.parentElement);
       }
     }, 15000);
   </script>
+  <style>#terminal-tab{display:none!important}</style>
   <!-- app-scripts -->
 </body>
 </html>

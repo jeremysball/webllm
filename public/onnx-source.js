@@ -1,6 +1,9 @@
 import { downloadFiles, fetchAsset } from './downloads.js';
 
 const preferencesKey = 'k2-onnx-source-v1';
+export const packedGitHubRef = '5be7df04c9fcadd130881f67889710cf7627ba09';
+const packedDirectory = 'https://raw.githubusercontent.com/jeremysball/' +
+  'webllm-int4-assets/' + packedGitHubRef + '/k2-horizon-09b-int4-v1/';
 let controls;
 
 export function mirrorDirectory(value) {
@@ -22,7 +25,9 @@ export function bindONNXSourceControls() {
   const driveHelp = document.querySelector('#onnx-drive-help');
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey));
-    if (['public', 'local', 'mirror', 'drive'].includes(saved?.mode)) mode.value = saved.mode;
+    if (['public', 'convert', 'local', 'mirror', 'drive'].includes(saved?.mode)) {
+      mode.value = saved.mode;
+    }
     mirror.value = saved?.mirror ?? '';
   } catch {}
   function update() {
@@ -30,7 +35,9 @@ export function bindONNXSourceControls() {
     folder.disabled = mode.value !== 'local' && mode.value !== 'drive';
     if (driveHelp) driveHelp.hidden = mode.value !== 'drive';
     try {
-      localStorage.setItem(preferencesKey, JSON.stringify({ mode: mode.value, mirror: mirror.value }));
+      localStorage.setItem(preferencesKey, JSON.stringify({
+        mode: mode.value, mirror: mirror.value,
+      }));
     } catch {}
   }
   mode.addEventListener('change', update);
@@ -41,10 +48,15 @@ export function bindONNXSourceControls() {
 export function selectedONNXSource() {
   bindONNXSourceControls();
   const mode = controls?.mode.value ?? 'public';
-  if (mode === 'public') {
+  if (mode === 'public' || mode === 'convert') {
     return {
-      id: mode,
-      open: async (path, signal) => (await import('./k2-checkpoint.js')).openCheckpointAsset(path, signal),
+      id: 'public',
+      packedDirectory,
+      allowConversion: mode === 'convert',
+      async open(path, signal, onVerified) {
+        const { openCheckpointAsset } = await import('./k2-checkpoint.js');
+        return openCheckpointAsset(path, signal, undefined, onVerified);
+      },
     };
   }
   if (mode === 'mirror') {
@@ -59,11 +71,14 @@ export function selectedONNXSource() {
   return { id: 'local', local };
 }
 
+export const usesPackedInt4 = source =>
+  source.id === 'public' && !source.allowConversion;
+
 export const onnxCacheKey = (id, { path, bytes }) =>
   new URL(`./.onnx-cache/${encodeURIComponent(id)}/${bytes}/${path}`, document.baseURI);
 
-export async function openONNXAsset(source, path, signal) {
-  if (source.open) return source.open(path, signal);
+export async function openONNXAsset(source, path, signal, onVerified) {
+  if (source.open) return source.open(path, signal, onVerified);
   if (source.base) {
     try { return await fetchAsset(source.base, path, signal); }
     catch (error) {
@@ -78,7 +93,7 @@ export async function openONNXAsset(source, path, signal) {
   return new Response(await file.arrayBuffer());
 }
 
-export async function stageONNXFiles(source, files, onProgress, signal) {
+export async function stageONNXFiles(source, files, onProgress, signal, preparation) {
   signal.throwIfAborted();
   const cache = await caches.open('k2-onnx-export-v1');
   // Cache keys belong to the app origin, not to a mirror or the service worker shell.
@@ -94,9 +109,19 @@ export async function stageONNXFiles(source, files, onProgress, signal) {
     if (await cache.match(key(file))) loaded += file.bytes;
     else missing.push(file);
   }
-  onProgress({ loaded, total });
+  onProgress?.({ loaded, total });
+  if (preparation) {
+    preparation.measure('Files found in model cache', files.length - missing.length, 'files');
+    if (loaded) {
+      preparation.from(missing.length ? 'Some model files found in the browser cache'
+        : 'Complete model found in the browser cache');
+    }
+  }
 
   if (missing.length) {
+    preparation?.phase(source.local ? 'Importing and saving ONNX files'
+      : source.open ? 'Fetching checkpoint and saving ONNX files'
+      : 'Downloading and saving ONNX files');
     if (source.local) {
       for (const { path, bytes } of missing) {
         const file = source.local.get(path);
@@ -104,14 +129,34 @@ export async function stageONNXFiles(source, files, onProgress, signal) {
         if (file.size !== bytes) throw new Error(`${path} does not match this K2 FP16 ONNX export (${bytes.toLocaleString()} bytes required).`);
       }
     }
-    await downloadFiles(null, missing, ({ loaded: incoming }) => onProgress({ loaded: loaded + incoming, total }), signal, {
-      open: (path, fileSignal) => openONNXAsset(source, path, fileSignal),
+    let savedFiles = 0, savedBytes = 0, verifiedBlocks = 0, verifiedBytes = 0;
+    const verified = preparation && source.open ? bytes => {
+      preparation.from('Checkpoint source verified · may also include saved app or model files');
+      preparation.measure('Checkpoint blocks SHA-256 checked', ++verifiedBlocks, 'blocks');
+      preparation.measure('Checkpoint bytes SHA-256 checked', verifiedBytes += bytes, 'bytes');
+    } : undefined;
+    await downloadFiles(null, missing, ({ loaded: incoming, total: expected }) => {
+      onProgress?.({ loaded: loaded + incoming, total });
+      if (!preparation) return;
+      if (incoming && source.local) {
+        preparation.from(loaded ? 'Local folder and browser cache' : 'Local folder');
+      } else if (incoming && source.base) {
+        preparation.from(loaded ? 'Selected network source and browser cache' : 'Selected network source');
+      }
+      preparation.measure('Bytes read for staging', incoming, 'bytes', expected);
+      preparation.progress(incoming, expected);
+    }, signal, {
+      open: (path, fileSignal) => openONNXAsset(source, path, fileSignal, verified),
+      onSaved: preparation && (file => {
+        preparation.measure('Files size-checked and saved', ++savedFiles, 'files', missing.length);
+        preparation.measure('Bytes size-checked and saved', savedBytes += file.bytes, 'bytes');
+      }),
       store: async (file, body) => {
         // Chromium can reject file-backed responses in Cache.put when offline.
         const response = new Response(body);
         await cache.put(key(file), source.local ? new Response(await response.arrayBuffer()) : response);
       },
-      idleTimeout: source.local ? undefined : 20_000,
+      idleTimeout: source.local ? undefined : (source.idleTimeout ?? 20_000),
     });
   }
   return (path) => cache.match(key(manifest.get(path)));

@@ -49,6 +49,8 @@ const offlineReady = document.querySelector('#offline-ready');
 const offlineDetail = document.querySelector('#offline-detail');
 const updateStatus = document.querySelector('#update-status');
 const pageRelease = document.querySelector('meta[name="offline-release"]')?.content;
+const appNotices = document.querySelector('#app-notices');
+const statusPanel = document.querySelector('#app-status .app-controls');
 
 function deadline(work, ms) {
   let timer;
@@ -104,6 +106,11 @@ if (location.pathname !== '/wllama' && offlineStatus) {
     if (updateActions) updateActions.hidden = false;
     function updateMessage(text, escape = false) {
       if (!updateStatus) return;
+      const destination = escape || updateReady ? appNotices : statusPanel;
+      if (updateStatus.parentElement !== destination) {
+        destination.insertBefore(updateStatus, destination === appNotices
+          ? updateNoticeActions : destination.firstChild);
+      }
       updateStatus.textContent = text;
       updateStatus.hidden = false;
       if (latestLink) latestLink.hidden = !escape && !updateReady;
@@ -180,6 +187,8 @@ if (location.pathname !== '/wllama' && offlineStatus) {
       if (checking || settled) return;
       checking = true;
       clearTimeout(retry);
+      if (offlineStatus.parentElement.parentElement !== statusPanel)
+        statusPanel.prepend(offlineStatus.parentElement);
       retryLink.hidden = true;
       offlineStatus.dataset.state = 'working';
       offlineDetail.hidden = true;
@@ -199,6 +208,7 @@ if (location.pathname !== '/wllama' && offlineStatus) {
           offlineStatus.dataset.state = 'error';
           offlineStatus.textContent = 'A different app version is saved. Reload to open it.';
           retryLink.textContent = 'Reload';
+          appNotices.prepend(offlineStatus.parentElement);
           retryLink.hidden = false;
           settled = true;
           return;
@@ -213,8 +223,9 @@ if (location.pathname !== '/wllama' && offlineStatus) {
         settled = true;
       } catch (error) {
         offlineStatus.dataset.state = 'error';
-        offlineStatus.textContent = (shellSaved ? 'App saved. Offline files incomplete' : 'Offline setup paused')
-          + '. Select Retry to check again.';
+        offlineStatus.textContent = shellSaved
+          ? 'App saved. Offline files incomplete.' : 'Offline setup paused.';
+        appNotices.prepend(offlineStatus.parentElement);
         offlineDetail.textContent = 'Offline setup details: ' + error.message;
         offlineDetail.hidden = false;
         retryLink.hidden = false;
@@ -243,7 +254,7 @@ if (location.pathname !== '/wllama' && offlineStatus) {
         function announce() {
           if (updateReady) return;
           if (current.waiting) updateMessage('Update saved. Close the other app windows to activate it, or open the latest in a new tab.', true);
-          else if (current.installing) updateMessage('Saving the new app version…', true);
+          else if (current.installing) updateMessage('Saving the new app version…');
         }
         function followInstaller() {
           const installer = current.installing;

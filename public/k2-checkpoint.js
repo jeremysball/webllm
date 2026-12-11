@@ -18,7 +18,7 @@ function conversionTable() {
 
 // Each range is one BF16 checkpoint tensor. Deliver only FP16 blocks whose
 // SHA-256 matches the validated ONNX export, even when the connection cuts out.
-export async function openCheckpointAsset(path, signal, fetcher = fetch) {
+export async function openCheckpointAsset(path, signal, fetcher = fetch, onVerified) {
   if (shellFiles.has(path)) {
     const response = await fetcher(new URL('./onnx/' + path, document.baseURI), { signal });
     if (!response.ok) throw new Error('The saved app is missing ' + path + '. Reconnect to the app host to repair it.');
@@ -63,6 +63,7 @@ export async function openCheckpointAsset(path, signal, fetcher = fetch) {
         for (let i = 0; i < words.length; i++) words[i] = table[words[i]];
         const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer));
         if (btoa(String.fromCharCode(...digest)) !== hashes[block++]) throw new Error('Checkpoint integrity check failed for ' + path + '.');
+        onVerified?.(buffer.byteLength);
         position += buffer.length;
         stream.enqueue(buffer);
       } catch (error) {

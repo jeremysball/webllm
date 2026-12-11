@@ -1,4 +1,4 @@
-import {openTerminalPackages} from './terminal-packages.js';
+import {openTerminalPackages, terminalRelease} from './terminal-packages.js';
 import type {TerminalAsset} from './terminal-packages.js';
 
 export interface TerminalBootAssets {
@@ -11,6 +11,15 @@ export interface TerminalBootAssets {
   readonly terminalInitrd: Blob;
 }
 
+export async function terminalInstalled(): Promise<boolean> {
+  const store = await openTerminalPackages();
+  try {
+    return (await store.status())?.version === terminalRelease.version;
+  } finally {
+    store.close();
+  }
+}
+
 export async function loadTerminalBootAssets(
   signal: AbortSignal,
 ): Promise<TerminalBootAssets> {
@@ -20,7 +29,7 @@ export async function loadTerminalBootAssets(
     signal.throwIfAborted();
     const active = await store.status();
     signal.throwIfAborted();
-    if (!active) {
+    if (active?.version !== terminalRelease.version) {
       throw new Error('Install a Terminal package before starting Terminal.');
     }
     const {version} = active;

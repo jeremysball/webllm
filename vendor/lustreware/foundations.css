@@ -1,0 +1,306 @@
+.lustreware {
+  --lw-font-copy: "Courier New", monospace;
+  --lw-font-display: system-ui, sans-serif;
+  --lw-text-small: 0.875rem;
+  --lw-text-body: 1.125rem;
+  --lw-text-label: 1.125rem;
+  --lw-text-title: 2rem;
+  --lw-text-display: 6rem;
+  --lw-leading-compact: 1.36;
+  --lw-leading-standard: 1.55;
+  --lw-leading-open: 1.95;
+  --lw-tracking-display: -0.028em;
+  --lw-measure: 64ch;
+
+  --lw-space-1: 0.25rem;
+  --lw-space-2: 0.5rem;
+  --lw-space-3: 0.75rem;
+  --lw-space-4: 1rem;
+  --lw-space-6: 1.5rem;
+  --lw-space-8: 2rem;
+  --lw-space-12: 3rem;
+  --lw-space-16: 4rem;
+  --lw-radius: 0px;
+  --lw-target: 2.75rem;
+  --lw-outline: 2px;
+  --lw-outline-offset: 3px;
+  --lw-duration: 140ms;
+  --lw-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  --lw-spectrum-violet: #a240ff;
+  --lw-spectrum-orchid: #f019cb;
+  --lw-spectrum-magenta: #ff008a;
+  --lw-spectrum-rose: #ff405c;
+  --lw-spectrum-orange: #ff7f16;
+  --lw-spectrum-amber: #ffc600;
+  --lw-spectrum-chartreuse: #d4ff00;
+  --lw-spectrum-lime: #75fa26;
+  --lw-spectrum-jade: #16ed99;
+  --lw-spectrum-cyan: #00e5ff;
+  --lw-spectrum-azure: #268fff;
+  --lw-spectrum-indigo: #535cff;
+}
+
+.lustreware,
+.lustreware [data-lw-surface="ink"] {
+  color-scheme: dark;
+  --lw-canvas: #080808;
+  --lw-panel: #151412;
+  --lw-raised: #24221e;
+  --lw-fg: #f5f1e7;
+  --lw-muted: #bdb7aa;
+  --lw-rule: #3e3a32;
+  --lw-edge: #837d6f;
+  --lw-active-bg: #f5f1e7;
+  --lw-active-fg: #211e19;
+  --lw-active-hover: #ded6c5;
+  --lw-focus: var(--lw-spectrum-cyan);
+  --lw-focus-on-active: #005366;
+  --lw-danger: #ff9aac;
+  --lw-caution: #f6ce7c;
+  --lw-success: #a9e6c4;
+}
+
+.lustreware[data-lw-surface="paper"],
+.lustreware [data-lw-surface="paper"] {
+  color-scheme: light;
+  --lw-canvas: #f2ecdd;
+  --lw-panel: #faf5e9;
+  --lw-raised: #e7dfcb;
+  --lw-fg: #211e19;
+  --lw-muted: #575044;
+  --lw-rule: #bfb39c;
+  --lw-edge: #827765;
+  --lw-active-bg: #211e19;
+  --lw-active-fg: #f5f1e7;
+  --lw-active-hover: #3a342a;
+  --lw-focus: #005366;
+  --lw-focus-on-active: var(--lw-spectrum-cyan);
+  --lw-danger: #8c2038;
+  --lw-caution: #704300;
+  --lw-success: #19543c;
+}
+
+.lustreware {
+  background-color: var(--lw-canvas);
+  color: var(--lw-fg);
+  font: 400 var(--lw-text-body) / var(--lw-leading-standard) var(--lw-font-copy);
+  font-kerning: normal;
+  font-synthesis: none;
+}
+
+.lustreware [data-lw-surface] {
+  background-color: var(--lw-canvas);
+  color: var(--lw-fg);
+}
+
+.lustreware ::selection {
+  background-color: var(--lw-active-bg);
+  color: var(--lw-active-fg);
+}
+
+.lustreware :focus-visible,
+.lustreware .lw-focus-sample {
+  outline: var(--lw-outline) solid var(--lw-focus);
+  outline-offset: var(--lw-outline-offset);
+}
+
+.lustreware .lw-display {
+  font: 400 var(--lw-display-size, var(--lw-text-title)) / var(--lw-display-leading, 0.98) var(--lw-font-display);
+  letter-spacing: var(--lw-tracking-display);
+  text-transform: uppercase;
+}
+
+.lustreware .lw-reading {
+  max-inline-size: var(--lw-measure);
+  line-height: var(--lw-reading-leading, var(--lw-leading-standard));
+}
+
+.lustreware .lw-data {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+}
+
+.lustreware .lw-mark {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--lw-mark-width, 1.5rem);
+  aspect-ratio: 40 / 42;
+  background-color: currentColor;
+  /* Inline copy of mark.svg so CSS masking also works in local-file viewers. */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 42'%3E%3Cpath d='M3 3h7v24l5 5h22v7H12l-9-9Z M13 3h7v17l4 4h13v6H21l-8-8Z M23 3h7v12l3 3h4v4h-7l-7-7Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.lustreware .lw-register {
+  block-size: var(--lw-register-height, 3px);
+  background: linear-gradient(to right,
+    var(--lw-spectrum-violet) 0% 8.333%,
+    var(--lw-spectrum-orchid) 8.333% 16.667%,
+    var(--lw-spectrum-magenta) 16.667% 25%,
+    var(--lw-spectrum-rose) 25% 33.333%,
+    var(--lw-spectrum-orange) 33.333% 41.667%,
+    var(--lw-spectrum-amber) 41.667% 50%,
+    var(--lw-spectrum-chartreuse) 50% 58.333%,
+    var(--lw-spectrum-lime) 58.333% 66.667%,
+    var(--lw-spectrum-jade) 66.667% 75%,
+    var(--lw-spectrum-cyan) 75% 83.333%,
+    var(--lw-spectrum-azure) 83.333% 91.667%,
+    var(--lw-spectrum-indigo) 91.667% 100%
+  );
+  mask-image: repeating-linear-gradient(
+    to right,
+    black 0 calc(100% / 36 - min(2px, 0.45%)),
+    transparent calc(100% / 36 - min(2px, 0.45%)) calc(100% / 36)
+  );
+}
+
+.lustreware .lw-stamp {
+  --lw-ink-1: var(--lw-spectrum-violet);
+  --lw-ink-2: var(--lw-spectrum-orchid);
+  --lw-ink-3: var(--lw-spectrum-magenta);
+  display: inline-block;
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 0.875rem;
+  background: linear-gradient(to right,
+    var(--lw-ink-1) 0% 33.333%,
+    var(--lw-ink-2) 33.333% 66.667%,
+    var(--lw-ink-3) 66.667% 100%
+  );
+}
+
+.lustreware .lw-stamp[data-lw-ink="magenta"] {
+  --lw-ink-1: var(--lw-spectrum-magenta);
+  --lw-ink-2: var(--lw-spectrum-rose);
+  --lw-ink-3: var(--lw-spectrum-orange);
+}
+
+.lustreware .lw-stamp[data-lw-ink="orange"] {
+  --lw-ink-1: var(--lw-spectrum-orange);
+  --lw-ink-2: var(--lw-spectrum-amber);
+  --lw-ink-3: var(--lw-spectrum-chartreuse);
+}
+
+.lustreware .lw-stamp[data-lw-ink="chartreuse"] {
+  --lw-ink-1: var(--lw-spectrum-chartreuse);
+  --lw-ink-2: var(--lw-spectrum-lime);
+  --lw-ink-3: var(--lw-spectrum-jade);
+}
+
+.lustreware .lw-stamp[data-lw-ink="jade"] {
+  --lw-ink-1: var(--lw-spectrum-jade);
+  --lw-ink-2: var(--lw-spectrum-cyan);
+  --lw-ink-3: var(--lw-spectrum-azure);
+}
+
+.lustreware .lw-stamp[data-lw-ink="azure"] {
+  --lw-ink-1: var(--lw-spectrum-azure);
+  --lw-ink-2: var(--lw-spectrum-indigo);
+  --lw-ink-3: var(--lw-spectrum-violet);
+}
+
+.lustreware .lw-control {
+  display: inline-flex;
+  min-block-size: var(--lw-target);
+  min-inline-size: var(--lw-target);
+  align-items: center;
+  justify-content: center;
+  padding: var(--lw-space-2) var(--lw-space-4);
+  border: 1px solid var(--lw-edge);
+  border-radius: var(--lw-radius);
+  background-color: var(--lw-panel);
+  color: var(--lw-fg);
+  font: inherit;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.lustreware .lw-control:is([data-lw-emphasis="primary"], [aria-pressed="true"]) {
+  border-color: var(--lw-active-bg);
+  background-color: var(--lw-active-bg);
+  color: var(--lw-active-fg);
+}
+
+.lustreware .lw-control:is([data-lw-emphasis="primary"], [aria-pressed="true"]):focus-visible:not(:disabled, [aria-disabled="true"]) {
+  outline-color: var(--lw-focus-on-active);
+  outline-offset: -4px;
+}
+
+.lustreware .lw-control:is(button, a) {
+  cursor: pointer;
+  transition: background-color var(--lw-duration) var(--lw-ease);
+}
+
+@media (hover: hover) {
+  .lustreware .lw-control:is(button, a):not(:disabled, [aria-disabled="true"]):hover {
+    background-color: var(--lw-raised);
+  }
+
+  .lustreware .lw-control:is(button, a):is([data-lw-emphasis="primary"], [aria-pressed="true"]):not(:disabled, [aria-disabled="true"]):hover {
+    background-color: var(--lw-active-hover);
+  }
+}
+
+.lustreware .lw-control:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--lw-rule);
+  background-color: var(--lw-panel);
+  color: var(--lw-muted);
+  cursor: default;
+}
+
+.lustreware .lw-control[aria-invalid="true"] {
+  border-color: var(--lw-danger);
+}
+
+.lustreware [data-lw-tone="danger"] { color: var(--lw-danger); }
+.lustreware [data-lw-tone="caution"] { color: var(--lw-caution); }
+.lustreware [data-lw-tone="success"] { color: var(--lw-success); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lustreware { --lw-duration: 0ms; }
+}
+
+@media (forced-colors: active) {
+  .lustreware .lw-mark {
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+  .lustreware .lw-control[aria-pressed="true"] {
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .lustreware :focus-visible,
+  .lustreware .lw-focus-sample {
+    outline-color: Highlight;
+  }
+  .lustreware .lw-control:is([data-lw-emphasis="primary"], [aria-pressed="true"]):focus-visible:not(:disabled, [aria-disabled="true"]) {
+    outline-color: Highlight;
+    outline-offset: var(--lw-outline-offset);
+  }
+}
+
+@media print {
+  .lustreware,
+  .lustreware[data-lw-surface],
+  .lustreware [data-lw-surface] {
+    --lw-canvas: #fff;
+    --lw-panel: #fff;
+    --lw-raised: #fff;
+    --lw-fg: #000;
+    --lw-muted: #252525;
+    --lw-rule: #777;
+    --lw-edge: #333;
+    --lw-active-bg: #000;
+    --lw-active-fg: #fff;
+    --lw-danger: #000;
+    --lw-caution: #000;
+    --lw-success: #000;
+    color-scheme: light;
+  }
+
+  .lustreware .lw-mark { print-color-adjust: exact; }
+  .lustreware .lw-register,
+  .lustreware .lw-stamp { display: none; }
+}

@@ -1,7 +1,10 @@
 import {LitElement, css, html, nothing} from 'lit';
 import type {TemplateResult} from 'lit';
 import '@awesome.me/webawesome/dist/components/button/button.js';
-import {openTerminalPackages, terminalRelease} from './terminal-packages.js';
+import {
+  downloadTerminalArchive, openTerminalPackages, terminalArchiveUrl,
+  terminalRelease,
+} from './terminal-packages.js';
 import type {TerminalPackages} from './terminal-packages.js';
 
 // The released Drive copies use distinct sizes, independent of file names.
@@ -26,6 +29,8 @@ export class WebllmTerminalPackages extends LitElement {
     version: {state: true},
     pending: {state: true},
     message: {state: true},
+    downloadController: {state: true},
+    downloadPercent: {state: true},
   };
 
   static override styles = css`
@@ -37,6 +42,8 @@ export class WebllmTerminalPackages extends LitElement {
     .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
     p { margin: .5rem 0; overflow-wrap: anywhere }
     p[role=status]:empty { display: none }
+    progress { accent-color: var(--accent); vertical-align: middle; }
+    summary { min-height: 2.75rem; align-content: center; cursor: pointer }
     wa-button::part(button) {
       min-block-size: 2.75rem;
       padding-inline: .75rem;
@@ -46,7 +53,7 @@ export class WebllmTerminalPackages extends LitElement {
       color: var(--text);
       font: inherit;
     }
-    #import::part(button) {
+    .primary::part(button) {
       border-color: var(--send-fill);
       background: var(--send-fill);
       color: var(--send-text);
@@ -60,12 +67,15 @@ export class WebllmTerminalPackages extends LitElement {
   private declare version: string | null | undefined;
   private declare pending: boolean;
   private declare message: string;
+  private declare downloadController: AbortController | undefined;
+  private declare downloadPercent: number;
 
   constructor() {
     super();
     this.version = undefined;
     this.pending = false;
     this.message = '';
+    this.downloadPercent = 0;
   }
 
   override connectedCallback(): void {
@@ -75,34 +85,46 @@ export class WebllmTerminalPackages extends LitElement {
 
   // Call when reopening settings without reconnecting this element.
   refresh(): Promise<void> {
-    return this.run('Checking for an installed runtime', 'Check failed');
+    return this.run('Checking for an installed runtime', 'Check failed',
+      () => this.withPackages());
+  }
+
+  private async withPackages(
+    action?: (packages: TerminalPackages) => Promise<string>,
+  ): Promise<string> {
+    const packages = await openTerminalPackages();
+    try {
+      const result = action ? await action(packages) : '';
+      this.version = (await packages.status())?.version ?? null;
+      if (action) this.dispatchEvent(new Event('terminal-package-change', {
+        bubbles: true, composed: true,
+      }));
+      return result;
+    } finally {
+      packages.close();
+    }
   }
 
   private async run(
     pending: string, failure: string,
-    action?: (packages: TerminalPackages) => Promise<string>,
+    action: () => Promise<string>,
     focusId?: string,
   ): Promise<void> {
     if (this.pending) return;
     this.pending = true;
     this.message = `${pending}…`;
-    let packages: TerminalPackages | undefined;
     try {
-      packages = await openTerminalPackages();
-      const result = action ? await action(packages) : '';
-      this.version = (await packages.status())?.version ?? null;
-      this.message = result;
+      this.message = await action();
     } catch (error: unknown) {
       const detail = error instanceof Error ? error.message : 'Try again.';
       this.message = `${failure}: ${detail}`;
     } finally {
-      packages?.close();
       this.pending = false;
     }
     if (focusId) {
       await this.updateComplete;
       this.restoreFocus(focusId === 'remove' && !this.version
-        ? 'import' : focusId);
+        ? terminalArchiveUrl ? 'download' : 'import' : focusId);
     }
   }
 
@@ -128,20 +150,52 @@ export class WebllmTerminalPackages extends LitElement {
       this.restoreFocus('import');
       return;
     }
-    void this.run('Importing Terminal ZIP', 'Import failed', async packages => {
-      const installed = await packages.install(selectedArchive(files));
+    void this.run('Importing Terminal ZIP', 'Import failed',
+      () => this.install(selectedArchive(files)), 'import');
+  }
+
+  private install(archive: Blob): Promise<string> {
+    return this.withPackages(async packages => {
+      const installed = await packages.install(archive);
       return `Installed runtime ${installed.version}.`;
-    }, 'import');
+    });
+  }
+
+  private downloadPackage(): void {
+    const url = terminalArchiveUrl;
+    if (!url) return;
+    void this.run('Downloading Terminal ZIP', 'Download or install failed',
+      async () => {
+        const controller = new AbortController();
+        this.downloadPercent = 0;
+        this.downloadController = controller;
+        let archive: Blob;
+        try {
+          const total = terminalRelease.archiveBytes;
+          archive = await downloadTerminalArchive(url, total, controller.signal,
+            received => { this.downloadPercent = Math.floor(
+              received / total * 100,
+            ); });
+        } catch (error: unknown) {
+          if (controller.signal.aborted) return 'Download canceled.';
+          throw error;
+        } finally {
+          this.downloadController = undefined;
+        }
+        this.message = 'Verifying and installing Terminal ZIP…';
+        return this.install(archive);
+      }, 'download');
   }
 
   private removePackage(): void {
     const version = this.version;
     if (!version) return;
-    void this.run('Removing runtime', 'Remove failed', async packages => {
-      const removed = await packages.remove(version);
-      return removed ? `Removed runtime ${version}.`
-        : `Runtime ${version} was already removed.`;
-    }, 'remove');
+    void this.run('Removing runtime', 'Remove failed',
+      () => this.withPackages(async packages => {
+        const removed = await packages.remove(version);
+        return removed ? `Removed runtime ${version}.`
+          : `Runtime ${version} was already removed.`;
+      }), 'remove');
   }
 
   protected override render(): TemplateResult {
@@ -149,13 +203,16 @@ export class WebllmTerminalPackages extends LitElement {
       : this.version === null ? 'No Terminal runtime installed.'
       : `Installed runtime: ${this.version}`;
     return html`
-      <p>Model files are managed separately. Importing or removing the
-        Terminal runtime does not change your project files.</p>
-      <p>Choose one complete ZIP, or download both Terminal package parts
-        and select them together. Keep them as separate files.</p>
       <p>${status}</p>
       <div class="actions">
-        <wa-button id="import" ?disabled=${this.pending}
+        ${terminalArchiveUrl ? html`
+          <wa-button id="download" class="primary" ?disabled=${this.pending}
+            @click=${() => { this.downloadPackage(); }}>
+            Download and install from GitHub
+          </wa-button>
+        ` : nothing}
+        <wa-button id="import" class=${terminalArchiveUrl ? '' : 'primary'}
+          ?disabled=${this.pending}
           @click=${() => { this.chooseFile(); }}>Import Terminal ZIP</wa-button>
         ${this.version ? html`
           <wa-button id="remove" ?disabled=${this.pending}
@@ -163,12 +220,29 @@ export class WebllmTerminalPackages extends LitElement {
             Remove ${this.version}
           </wa-button>
         ` : nothing}
+        ${this.downloadController ? html`
+          <wa-button id="cancel-download"
+            @click=${() => { this.downloadController?.abort(); }}>
+            Cancel download
+          </wa-button>
+        ` : nothing}
       </div>
       <input type="file" hidden multiple
         accept=".zip,.bin,application/zip"
         @change=${(event: Event) => { this.importFile(event); }}
         @cancel=${() => { this.restoreFocus('import'); }}>
+      ${this.downloadController ? html`
+        <p><progress max="100" .value=${this.downloadPercent}
+          aria-label="Terminal ZIP download"></progress>
+          <span aria-hidden="true">${this.downloadPercent}%</span></p>
+      ` : nothing}
       <p role="status" aria-live="polite" aria-atomic="true">${this.message}</p>
+      <details><summary>ZIP and package parts</summary>
+        <p>Choose one complete ZIP, or download both Terminal package parts
+          from Drive and select them together. Keep them as separate files.</p>
+        <p>Importing or removing the Terminal runtime does not change
+          your models or project files.</p>
+      </details>
     `;
   }
 }

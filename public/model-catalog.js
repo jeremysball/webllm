@@ -32,21 +32,21 @@ export const models = [
     'bartowski/Llama-3.2-3B-Instruct-GGUF', '5ab33fa94d1d04e903623ae72c95d1696f09f9e8', 'Llama-3.2-3B-Instruct-Q4_K_M.gguf'),
   gguf('qwen3-4b', 'Qwen3 4B Instruct 2507 Q4', 2497281120,
     'unsloth/Qwen3-4B-Instruct-2507-GGUF', 'a06e946bb6b655725eafa393f4a9745d460374c9', 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf'),
-];
+].filter(model => model.url);
 
 export function selectRuntime({ model, backend } = {}, webnnAvailable, changed) {
-  const available = (device) => device !== 'webnn' || webnnAvailable;
+  const available = (device) => wasmBackends.includes(device);
   const savedWebNNUnavailable = backend === 'webnn' && !webnnAvailable;
   let selected = savedWebNNUnavailable && !changed ? undefined :
     models.find(({id, backends}) => id === model && backends.some(available));
-  const devices = ['cpu', 'gpu', 'webnn', 'onnx-cpu'];
+  const devices = ['cpu', 'gpu'];
   let device = available(backend) && devices.includes(backend) ?
     backend : undefined;
   if (changed === 'backend' && device && !selected?.backends.includes(device)) {
     selected = ['webnn', 'onnx-cpu'].includes(device) ? onnx : k2Small;
   }
   selected ??= device === 'onnx-cpu' || device === 'webnn' ||
-    (!device && webnnAvailable) ? onnx : k2Small;
+    false ? onnx : k2Small;
   if (!selected.backends.includes(device)) {
     device = selected.backends.find(available);
   }

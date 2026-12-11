@@ -15,7 +15,7 @@ export async function fetchAsset(base, path, signal) {
 
 // The manifests describe decoded bytes, independent of HTTP compression or cache hits.
 export async function downloadFiles(base, files, onProgress, signal, {
-  open = (path, fileSignal) => fetchAsset(base, path, fileSignal), store, idleTimeout,
+  open = (path, fileSignal) => fetchAsset(base, path, fileSignal), store, idleTimeout, onSaved,
 } = {}) {
   const controller = new AbortController();
   const abort = () => controller.abort(signal.reason);
@@ -66,6 +66,7 @@ export async function downloadFiles(base, files, onProgress, signal, {
           flush: finish,
         }), { signal: fileSignal });
         await store(file, body);
+        onSaved?.(file);
       } else {
         const reader = response.body.getReader();
         const data = new Uint8Array(bytes);
@@ -106,6 +107,8 @@ export async function downloadFiles(base, files, onProgress, signal, {
   } catch (error) {
     controller.abort(error);
     await Promise.allSettled(workers);
+    // Include the final partial read, even if it fell in the throttle window.
+    if (onSaved) onProgress({ loaded, total });
     throw error;
   } finally {
     signal?.removeEventListener('abort', abort);

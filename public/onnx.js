@@ -7,6 +7,7 @@ import { observeDispatch } from './webnn-dispatch.js';
 import { createDecodeTimings } from './webnn-timing.js';
 import { createInt4Model } from './onnx-int4.js';
 import { cachedInt4 } from './onnx-int4-source.js';
+import {runPinnedKV} from './components/webnn-kv-probe.ts';
 
 const modelFiles = __ONNX_FILES__;
 const contextLimit = 4096;
@@ -374,4 +375,43 @@ export async function runWebNNBenchmark(prepared, signal, onStatus, event) {
     throw new Error('WebNN benchmark must complete local preflight before launch.');
   await generate(fixedPrompt, fixedOutput, onStatus, event, signal, preset, true, turn, prepared.setup.backend);
   return prepared.setup;
+}
+
+export async function runFP16KV(reverse, signal, progress, handoff, report) {
+  if (!navigator.ml || typeof Float16Array === 'undefined') {
+    throw new Error('FP16 WebNN is unavailable.');
+  }
+  const source = selectedONNXSource();
+  const read = await cachedFP16(source, signal);
+  signal.throwIfAborted();
+  if (!read) throw new Error('Prepare this FP16 source before running.');
+  const url = new URL(wasmURL());
+  const version = document.querySelector('meta[name="onnx-runtime-version"]');
+  if (!version?.content) throw new Error('Missing saved runtime version.');
+  url.searchParams.set('version', version.content);
+  const scope = new URL('./', document.baseURI).pathname;
+  const runtime = await caches.match(url, {
+    cacheName:'k2-horizon-runtimes:' + scope,
+  });
+  if (!runtime?.ok) throw new Error('Saved WebNN runtime is missing.');
+  signal.throwIfAborted();
+  await releaseONNX();
+  await paintCheckpoint(signal);
+  return runPinnedKV({reverse, signal, report, makeInputs, progress,
+    checkpoint:paintCheckpoint, outputNames:cacheNames.map(k => 'present.' + k),
+    logitsView(t) {
+      if (t.type !== 'float16') throw new Error('Expected FP16 logits');
+      return new Float16Array(t.data.buffer, t.data.byteOffset, t.data.length);
+    },
+  }, {files:modelFiles, read, runtime, handoff, wasm:ort.env.wasm,
+    observe:ctx => observeDispatch(ctx, {allReads:true}),
+    context:() => navigator.ml.createContext({
+      deviceType:'npu',
+    }),
+    compile:(graph, externalData, context, binding) =>
+      ort.InferenceSession.create(graph, {externalData, ...binding,
+        executionProviders:[{name:'webnn', deviceType:'npu', context}],
+        graphOptimizationLevel:'disabled',
+      }),
+  });
 }

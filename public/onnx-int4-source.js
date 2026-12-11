@@ -1,11 +1,17 @@
 import layout from '../onnx-export/k2-horizon-0.9b-int4/layout.json' with { type: 'json' };
 import { createPackJob } from './onnx-pack-kernel.js';
 import { downloadFiles } from './downloads.js';
-import { packedManifest, publicPackedSource } from './onnx-packed-source.js';
-import { onnxCacheKey, openONNXAsset, stageONNXFiles } from './onnx-source.js';
+import { publicPackedSource } from './onnx-packed-source.js';
+import { createInt4Verifier } from './components/int4-verification.ts';
+import {
+  int4PackNamespace, int4ProjectionNamespace, onnxCache,
+} from './components/int4-pack-cache.ts';
+import {
+  onnxCacheKey, openONNXAsset, stageONNXFiles, usesPackedInt4,
+} from './onnx-source.js';
 
 export { layout };
-const projections = Object.entries(layout?.weights ?? {}).map(([path, [rows, cols, hash]]) =>
+const projections = Object.entries(layout.weights).map(([path, [rows, cols, hash]]) =>
   ({ path: path + '.q4', original: path, rows, cols, hash, bytes: rows * cols * 18 / 32 }));
 
 // Keep the existing cooperative path for contexts without a dedicated worker.
@@ -75,12 +81,13 @@ export function createQ4Packer() {
 }
 
 const commonFilesForInt4 = fp16Files => fp16Files.filter(f => f.path !== 'model.onnx' && !Object.hasOwn(layout.weights, f.path));
-const projectionKey = (id, file) => onnxCacheKey(id + '/q4-32/' + file.hash, file);
+const projectionKey = (id, file) =>
+  onnxCacheKey(int4ProjectionNamespace(id, file.hash), file);
 
 // Use only a complete already-prepared set. A public legacy model must also
 // work offline; never check the server manifest or mix common namespaces.
-export async function cachedInt4(source, fp16Files, signal) {
-  const cache = await caches.open('k2-onnx-export-v1');
+export async function cachedInt4(source, fp16Files, signal, packedOnly = false) {
+  const cache = await caches.open(onnxCache);
   const keys = new Map();
   for (const file of projections) {
     signal.throwIfAborted();
@@ -89,7 +96,8 @@ export async function cachedInt4(source, fp16Files, signal) {
     keys.set(file.path, key);
   }
   const common = commonFilesForInt4(fp16Files);
-  const namespaces = source.id === 'public' ? ['public/' + packedManifest.version, 'public'] : [source.id];
+  const namespaces = packedOnly ? [int4PackNamespace]
+    : source.id === 'public' ? [int4PackNamespace, 'public'] : [source.id];
   for (const id of namespaces) {
     const found = new Map();
     for (const file of common) {
@@ -106,30 +114,32 @@ export async function cachedInt4(source, fp16Files, signal) {
 }
 
 export async function stageInt4(source, fp16Files, status, progress, signal) {
-  if (!layout) throw new Error('Supply the local INT4 layout before building.');
   const common = commonFilesForInt4(fp16Files);
   const commonSize = common.reduce((sum, f) => sum + f.bytes, 0);
   const total = commonSize + projections.reduce((sum, f) => sum + f.bytes, 0);
-  const prepared = await cachedInt4(source, fp16Files, signal);
+  const prepared = await cachedInt4(source, fp16Files, signal,
+    usesPackedInt4(source));
   if (prepared) {
     progress({loaded:total,total,action:'Using saved INT4 model'});
     return prepared;
   }
-  const prepacked = await publicPackedSource(source, signal);
-  const action = prepacked?.label;
-  const cache = await caches.open('k2-onnx-export-v1');
-  const key = f => projectionKey(source.id, f);
-  const missing = [];
-  let saved = 0;
-  for (const file of projections) {
-    signal.throwIfAborted();
-    if (await cache.match(key(file))) saved += file.bytes;
-    else missing.push(file);
-  }
-  const readCommon = await stageONNXFiles(prepacked ?? source, common, e => progress({ loaded: saved + e.loaded, total, action }), signal);
-  saved += commonSize;
   const packer = createQ4Packer();
+  const verifier = createInt4Verifier();
   try {
+    const prepacked = await publicPackedSource(source, signal, fetch, verifier);
+    const action = prepacked?.label;
+    const cache = await caches.open(onnxCache);
+    const key = f => projectionKey(source.id, f);
+    const missing = [];
+    let saved = 0;
+    for (const file of projections) {
+      signal.throwIfAborted();
+      if (await cache.match(key(file))) saved += file.bytes;
+      else missing.push(file);
+    }
+    const readCommon = await stageONNXFiles(prepacked ?? source, common,
+      e => progress({ loaded: saved + e.loaded, total, action }), signal);
+    saved += commonSize;
     for (const file of missing) {
       signal.throwIfAborted();
       const raw = { path: file.original, bytes: file.rows * file.cols * 2 };
@@ -154,15 +164,17 @@ export async function stageInt4(source, fp16Files, status, progress, signal) {
         idleTimeout: source.local ? undefined : 20_000,
       });
       const packed = direct ? parts.get(input.path) : await packer.pack(parts.get(input.path), signal);
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', packed));
-      const hash = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
-      if (hash !== file.hash) throw new Error('INT4 integrity check failed for ' + file.original);
+      const verified = await verifier.verify(packed, file.hash, signal,
+        'INT4 integrity check failed for ' + file.original);
       signal.throwIfAborted();
-      await cache.put(key(file), new Response(packed));
+      await cache.put(key(file), new Response(verified));
       saved += file.bytes;
       progress({ loaded: saved, total, action });
     }
-  } finally { packer.close(); }
-  const files = new Map(projections.map(f => [f.path, f]));
-  return path => files.has(path) ? cache.match(key(files.get(path))) : readCommon(path);
+    const files = new Map(projections.map(f => [f.path, f]));
+    return path => files.has(path) ? cache.match(key(files.get(path))) : readCommon(path);
+  } finally {
+    packer.close();
+    verifier.close();
+  }
 }

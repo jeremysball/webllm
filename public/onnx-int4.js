@@ -7,7 +7,7 @@ const bucketFor = required => Math.max(64, 2 ** Math.ceil(Math.log2(required)));
 const graph = name => Uint8Array.from(atob(layout.graphs[name]), c => c.charCodeAt(0));
 
 const heads = 8, channels = 64, hiddenSize = 1536;
-const weightNames = Object.keys(layout?.weights ?? {}).filter(path => path.startsWith('model.model.layers.0.'))
+const weightNames = Object.keys(layout.weights).filter(path => path.startsWith('model.model.layers.0.'))
   .map(path => path.slice('model.model.layers.0.'.length) + '.q4');
 weightNames.push('input_layernorm.weight', 'post_attention_layernorm.weight');
 

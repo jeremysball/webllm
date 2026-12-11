@@ -2,6 +2,7 @@ import { LitElement, css, html } from 'lit';
 import type { TemplateResult } from 'lit';
 import { WebllmTerminalPackages } from './terminal-package-settings.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
+import '@awesome.me/webawesome/dist/components/tab-group/tab-group.js';
 
 function move(id: string, destination: string): void {
   const element = document.getElementById(id);
@@ -20,13 +21,16 @@ function trapTab(event: KeyboardEvent, dialog: HTMLDialogElement,
   if (!event.shiftKey && event.target === close) return;
 
   const controls = dialog.querySelectorAll<HTMLElement>(
-    'summary, button, input, select, a[href], wa-button',
+    'summary, button, input, select, a[href], wa-button, ' +
+    'webllm-terminal-packages',
   );
   for (let i = controls.length - 1; i >= 0; i--) {
-    const last = controls[i];
+    const control = controls[i];
+    const last = control instanceof WebllmTerminalPackages
+      ? control.shadowRoot?.querySelector('summary') : control;
     if (!last || last.matches(':disabled') || last.closest('[inert]') ||
       !last.checkVisibility({ visibilityProperty: true })) continue;
-    if (event.shiftKey || event.target === last) {
+    if (event.shiftKey || event.composedPath().includes(last)) {
       event.preventDefault();
       (event.shiftKey ? last : close).focus();
     }
@@ -111,6 +115,7 @@ class SettingsMenu extends LitElement {
     const close = dialog.querySelector('wa-button');
     if (!menu || !opener || !item || !title || !close) return;
 
+    const tabs = dialog.querySelector('wa-tab-group');
     const modelSettings = dialog.querySelector('#model-settings');
     const packageSettings = dialog.querySelector('#terminal-packages-panel');
     const packageTrigger =
@@ -120,24 +125,33 @@ class SettingsMenu extends LitElement {
     const placePreparation = (): void => {
       const expanded = modelSettings instanceof HTMLDetailsElement &&
         modelSettings.open;
-      const slot = expanded ? 'settings-prepare-feedback'
-        : 'settings-prepare-fallback';
+      const slot = dialog.hasAttribute('data-packages-only')
+        ? 'package-notices' : expanded ? 'settings-prepare-feedback'
+          : 'settings-prepare-fallback';
       move('prepare-feedback', dialog.open ? slot : 'prepare-feedback-home');
     };
     modelSettings?.addEventListener('toggle', placePreparation);
-    const openSettings = (returnTo: HTMLElement = opener): void => {
+    const openSettings = (intent: 'full' | 'packages' = 'full'): void => {
       if (dialog.open) return;
       menu.open = false;
-      returnFocus = returnTo;
-      opener.focus({ preventScroll: true });
+      const scoped = intent === 'packages';
+      returnFocus = scoped && packageTrigger instanceof HTMLElement
+        ? packageTrigger : opener;
+      dialog.toggleAttribute('data-packages-only', scoped);
+      title.textContent = scoped ? 'Terminal installer' : 'Settings';
       if (modelSettings instanceof HTMLDetailsElement) {
-        modelSettings.open = true;
+        modelSettings.open = !scoped;
       }
-      move('app-notices', 'settings-app-notices');
+      if (scoped && packageSettings instanceof HTMLDetailsElement) {
+        packageSettings.open = true;
+      }
+      move('app-notices', scoped ? 'package-notices' : 'settings-app-notices');
       dialog.showModal();
       placePreparation();
-      title.focus({ preventScroll: true });
-      dialog.scrollTop = 0;
+      const target = scoped
+        ? packageSettings?.querySelector('summary') : title;
+      target?.focus({preventScroll: true});
+      dialog.querySelector('.settings-body')?.scrollTo(0, 0);
       if (packages instanceof WebllmTerminalPackages) void packages.refresh();
     };
     this.addEventListener('click', (event): void => {
@@ -145,11 +159,7 @@ class SettingsMenu extends LitElement {
     });
     if (packageTrigger instanceof HTMLElement) {
       packageTrigger.addEventListener('click', (): void => {
-        openSettings(packageTrigger);
-        if (packageSettings instanceof HTMLDetailsElement) {
-          packageSettings.open = true;
-          packageSettings.querySelector('summary')?.focus();
-        }
+        openSettings('packages');
       });
     }
     const revealByHash = (): void => {
@@ -159,9 +169,14 @@ class SettingsMenu extends LitElement {
     revealByHash();
     close.addEventListener('click', (): void => { dialog.close(); });
     dialog.addEventListener('close', (): void => {
+      if (tabs) tabs.active = 'general';
       move('prepare-feedback', 'prepare-feedback-home');
       move('app-notices', 'app-notice-home');
-      returnFocus.focus({ preventScroll: true });
+      if (returnFocus === packageTrigger && returnFocus.hidden) {
+        document.getElementById('terminal-start')?.focus({preventScroll: true});
+      } else {
+        returnFocus.focus({preventScroll: true});
+      }
     });
     dialog.addEventListener('keydown', (event): void => {
       trapTab(event, dialog, close, title);
