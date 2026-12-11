@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { models } from '../public/model-catalog.js';
 import {
   RuntimeDiagnostics, classifyError, errorClasses, readableFailure,
 } from '../public/components/runtime-diagnostics.ts';
@@ -323,4 +324,16 @@ test('an ONNX selection is not reported as a Wllama provider', () => {
   assert.equal(view.selectedBackend, 'webnn');
   diagnostics.chat.backend({ selected: 'cpu' });
   assert.equal(read(diagnostics).owners.chat.provider, 'wllama');
+});
+
+test('every catalog model name survives sanitizing, so none is hidden', () => {
+  for (const { name } of models) {
+    const { diagnostics } = fresh();
+    diagnostics.chat.cached(name);
+    assert.equal(read(diagnostics).owners.chat.cachedModel, name);
+  }
+  // A name that is not a plain label is dropped rather than echoed.
+  const { diagnostics } = fresh();
+  diagnostics.chat.cached('https://example.test/a/b.gguf');
+  assert.equal(read(diagnostics).owners.chat.cachedModel, undefined);
 });

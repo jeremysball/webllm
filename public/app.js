@@ -13,6 +13,8 @@ import {formatFP16KVProgress} from './components/webnn-pair-progress.ts';
 import {bindModelPreparation} from './components/model-prepare-controls.ts';
 import { prepareGGUF } from './components/prepare-gguf.ts';
 import './components/model-prepare-details.ts';
+import { RuntimeDiagnostics } from './components/runtime-diagnostics.ts';
+import './components/runtime-diagnostics-panel.ts';
 import {loadTerminalBootAssets, terminalInstalled}
   from './components/terminal-boot-assets.js';
 import {createTerminalScreen} from './terminal-screen.js';
@@ -55,6 +57,17 @@ let packageState = 'checking', packageCheck = 0;
 let ompModel, modelController;
 const terminalFeedback = document.querySelector('#terminal-feedback');
 const terminalModelId = '0.9B/1B-Q4_K_M';
+// Chat and OMP run separate Wllama workers, so each owner has its own phase.
+const runtimeDiagnostics = new RuntimeDiagnostics({
+  build: document.querySelector('meta[name="offline-release"]')?.content,
+});
+for (const panel of document.querySelectorAll('webllm-runtime-diagnostics')) {
+  panel.diagnostics = runtimeDiagnostics;
+}
+const ompModelName = () =>
+  models.find(candidate => candidate.id === terminalModelId).name;
+// OMP loads only the Q4 above, however Chat's selection is cached.
+runtimeDiagnostics.omp.notPrepared(ompModelName());
 const terminalStop = document.querySelector('#terminal-stop');
 const terminalClear = document.querySelector('#terminal-clear');
 const terminalHost = document.querySelector('#terminal-screen');
@@ -239,6 +252,14 @@ function showGuestProgress(detail) {
 }
 function generationProgress(data) {
   if (request?.signal.aborted) return;
+  // Counts and flags only: no streamed text enters the diagnostics.
+  if (!isONNX(runtime.backend)) {
+    runtimeDiagnostics.chat.observeGeneration({
+      prompt: data.prompt !== undefined,
+      tokens: typeof data.tokens === 'number' ? data.tokens : undefined,
+      visible: typeof data.text === 'string' && data.text.length > 0,
+    });
+  }
   tracking?.update(data);
   if (data.phase && status.textContent !== data.phase) status.textContent = data.phase;
   if (typeof data.text !== 'string' || data.text === output.textContent) return;
@@ -422,6 +443,9 @@ async function cacheGGUF(instance, entry, signal) {
     return await instance.modelManager.getModelOrDownload({ url: entry.url }, {
       signal, retries: 2,
       progressCallback: ({ loaded }) => {
+        const chat = runtimeDiagnostics.chat;
+        if (chat.state.phase === 'checking-cache') chat.enter('downloading');
+        chat.progress(loaded, entry.bytes);
         if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes });
       },
     });
@@ -464,7 +488,10 @@ const preparation = bindModelPreparation(document, {
           signal.throwIfAborted();
           await prepareONNX(run, signal, entry.id);
         } else {
-          await prepareGGUF(ggufEngine().modelManager, entry.url, signal, run);
+          runtimeDiagnostics.chat.backend({ selected: device });
+          await prepareGGUF(ggufEngine().modelManager, entry.url, signal, run,
+            runtimeDiagnostics.chat);
+          runtimeDiagnostics.chat.cached(entry.name);
         }
       },
       after() {
@@ -651,9 +678,13 @@ async function loadLocalModel(entry, device, signal) {
       loadedModel = undefined;
     }
     const instance = ggufEngine();
+    runtimeDiagnostics.chat.backend({ selected: device });
+    runtimeDiagnostics.chat.startPreparation();
     const cached = await cacheGGUF(instance, entry, signal);
     signal.throwIfAborted();
     await showModelPhase('Initializing local model…', signal);
+    runtimeDiagnostics.chat.cached(entry.name);
+    runtimeDiagnostics.chat.enter('loading');
     try {
       await instance.loadModel(cached, {
         n_ctx: entry.contextTokens,
@@ -670,6 +701,8 @@ async function loadLocalModel(entry, device, signal) {
       throw error;
     }
     loadedModel = modelKey;
+    runtimeDiagnostics.chat.loaded(entry.name);
+    runtimeDiagnostics.chat.backend({ loaded: device });
     signal.throwIfAborted();
   }
 
@@ -693,7 +726,10 @@ function selectTerminal(show) {
     modelController?.abort();
     const instance = ompModel;
     ompModel = undefined;
-    if (instance) void instance.exit().catch(() => {});
+    if (instance) {
+      void instance.exit().catch(() => {});
+      runtimeDiagnostics.omp.notPrepared(ompModelName());
+    }
     if (!modelController) {
       terminalPrepare.disabled = terminalDevice.disabled = false;
       modelStatus.textContent = '';
@@ -715,6 +751,10 @@ terminalPrepare.addEventListener('click', async () => {
   terminalCancel.hidden = false;
   terminalCancel.disabled = false;
   let instance, url;
+  const omp = runtimeDiagnostics.omp;
+  omp.startPreparation();
+  omp.requireModel(entry.name);
+  omp.backend({ selected: terminalDevice.value });
   try {
     modelStatus.textContent = 'Preparing K2 Q4…';
     const {prepareTerminalWasm} =
@@ -732,18 +772,24 @@ terminalPrepare.addEventListener('click', async () => {
       m.validate() === 'valid';
     const saved = (await manager.getModels()).find(compatible);
     signal.throwIfAborted();
+    omp.event(saved ? 'cache-hit' : 'cache-miss');
+    if (!saved) omp.enter('downloading');
     const cached = saved ?? await manager.getModelOrDownload({url: entry.url},
       {signal, progressCallback: ({loaded, total}) => {
         if (signal.aborted || !Number.isFinite(loaded) ||
             !Number.isFinite(total) || total <= 0 || loaded < 0) return;
+        omp.progress(loaded, total);
         terminalModelTransfer.max = total;
         terminalModelTransfer.value = Math.min(loaded, total);
         terminalModelTransfer.hidden = false;
       }});
     terminalModelTransfer.hidden = true;
     signal.throwIfAborted();
+    omp.enter('verifying');
     if (!compatible(cached)) throw new Error('Invalid local K2 Q4 package.');
+    omp.cached(entry.name);
     modelStatus.textContent = 'Loading K2 Q4…';
+    omp.enter('loading');
     await paintCheckpoint(signal);
     await instance.loadModel(cached, {
       n_ctx: entry.contextTokens, jinja: true,
@@ -753,8 +799,11 @@ terminalPrepare.addEventListener('click', async () => {
     signal.throwIfAborted();
     if (!instance.getChatTemplate()) throw new Error('Missing K2 template.');
     ompModel = instance;
+    omp.loaded(entry.name);
+    omp.backend({ loaded: terminalDevice.value });
     modelStatus.textContent = 'K2 Q4 is ready for OMP.';
   } catch (error) {
+    omp.fail(error);
     modelStatus.textContent = signal.aborted
       ? 'Model preparation canceled.' : `OMP unavailable: ${error.message}`;
     await instance?.exit().catch(() => {});
@@ -819,7 +868,12 @@ async function startTerminal() {
     await showModelPhase('Starting Linux…', signal);
     const session = await openGuestTerminal({
       getModel: () => ompModel, directory: projectDirectory, assets, signal,
-      onData(data) { if (!signal.aborted) terminalScreen.output(data); },
+      diagnostics: runtimeDiagnostics.omp,
+      onData(data) {
+        if (signal.aborted) return;
+        terminalScreen.output(data);
+        runtimeDiagnostics.omp.visibleOutput();
+      },
       onState(state) {
         if (signal.aborted) return;
         if (Number.isFinite(state.loaded) && Number.isFinite(state.total) && state.total > 0) showDownload(state, 'Downloading Linux files');
@@ -878,17 +932,22 @@ form.addEventListener('submit', async (event) => {
         generationProgress, request.signal, entry.id, device));
       return;
     }
+    runtimeDiagnostics.chat.beginRequest();
     await loadLocalModel(entry, device, request.signal);
 
     setStatus('Generating…');
+    runtimeDiagnostics.chat.inferenceStarted();
     const result = await completeChat(engine, {
       messages: context, abortSignal: request.signal, max_tokens: 512, seed: 42,
     }, generationProgress);
+    runtimeDiagnostics.chat.inferenceFinished();
+    runtimeDiagnostics.chat.enter('ready');
     output.textContent = result.choices[0].message.content ?? '';
     const limited = result.choices[0].finish_reason === 'length';
     setStatus(limited ? 'Generation reached the output limit.' : 'Generation complete.', false, limited ? undefined : 'done');
   } catch (error) {
     failed = true;
+    if (!isONNX(device)) runtimeDiagnostics.chat.fail(error);
     if (!request.signal.aborted) tracking.record('error', undefined, error.message || String(error));
     if (device === 'onnx-cpu' && !request.signal.aborted &&
         onnx?.classifyONNXFailure(error).failure === 'allocation') {
