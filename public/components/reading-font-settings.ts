@@ -381,6 +381,16 @@ class WebllmReadingFont extends LitElement {
           --wa-form-control-value-color: var(--text);
           --wa-focus-ring: var(--lw-outline) solid var(--lw-focus);
           --wa-focus-ring-offset: var(--lw-outline-offset);
+          --show-duration: 0ms;
+          --hide-duration: 0ms;
+        }
+        webllm-reading-font wa-select::part(listbox) {
+          background: var(--surface, #111110);
+        }
+        @media (forced-colors: active) {
+          webllm-reading-font wa-select::part(listbox) {
+            background: Canvas;
+          }
         }
         webllm-reading-font wa-select::part(display-input),
         webllm-reading-font wa-option::part(label) {
