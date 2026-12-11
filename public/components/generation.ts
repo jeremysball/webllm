@@ -125,6 +125,9 @@ interface Interval {observed: number; duration: HTMLSpanElement}
 
 const maxRows = 120;
 const maxChars = 4000;
+const clock = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
 
 function clip(text: string, limit: number): string {
   return text.length > limit ? text.slice(0, limit) + '… [excerpt]' : text;
@@ -197,27 +200,22 @@ export function trackGeneration(
   list.replaceChildren();
   activity.hidden = false;
   activity.open = false;
-  function stamp(
-    element: HTMLElement, text: unknown, limit: number, observed: number,
-  ) {
+  function stamp(element: HTMLElement, text: string, limit: number) {
     const time = document.createElement('time');
-    const elapsed = ((observed - started) / 1000).toFixed(2);
-    time.dateTime = 'PT' + elapsed + 'S';
-    time.textContent = '+' + elapsed + 's';
-    element.append(time, ' · ' + clip(String(text), limit));
+    const date = new Date();
+    time.dateTime = date.toISOString();
+    time.textContent = clock.format(date);
+    element.append(time, ' · ' + clip(text, limit));
   }
-  function makeRow(text: string, observed?: number) {
+  function makeRow(text?: string) {
     const row = document.createElement('li');
-    if (text && observed !== undefined) stamp(row, text, 200, observed);
+    if (text) stamp(row, text, 200);
     list.append(row);
     if (list.childElementCount > maxRows) list.firstElementChild?.remove();
     return row;
   }
-  function log(text: string, observed = performance.now()) {
-    makeRow(text, observed);
-  }
   function interval(text: string, observed: number) {
-    const row = makeRow(text, observed);
+    const row = makeRow(text);
     const duration = document.createElement('span');
     duration.title = 'Elapsed time observed in this browser.';
     row.append(duration);
@@ -242,11 +240,11 @@ export function trackGeneration(
     phaseInterval = interval(value, observed);
   }
   function bodyFor(label: string) {
-    const row = makeRow('');
+    const row = makeRow();
     const details = document.createElement('details');
     details.className = 'generation-detail';
     const summary = document.createElement('summary');
-    stamp(summary, label, 160, performance.now());
+    stamp(summary, label, 160);
     const body = document.createElement('pre');
     details.append(summary, body);
     row.append(details);
@@ -261,7 +259,7 @@ export function trackGeneration(
     if (!Object.hasOwn(eventKinds, kind)) return;
     const title = eventKinds[kind] +
       (typeof label === 'string' && label ? ' · ' + label : '');
-    if (value === undefined) log(title);
+    if (value === undefined) makeRow(title);
     else bodyFor(title).textContent = excerpt(value);
   }
   function showReasoning(text: string, delta: boolean) {
@@ -351,7 +349,7 @@ export function trackGeneration(
       )) {
         const observed = performance.now();
         firstToken = observed - started;
-        log('First token observed', observed);
+        makeRow('First token observed');
       }
       if (typeof data.reasoning === 'string') {
         showReasoning(data.reasoning, false);
@@ -361,10 +359,10 @@ export function trackGeneration(
       if (typeof data.stopReason === 'string') record('stop', data.stopReason);
       if (data.prompt) prompt = data.prompt;
       if (data.run) {
-        if (data.run.stage !== run?.stage) log(runDetail(data.run));
+        if (data.run.stage !== run?.stage) makeRow(runDetail(data.run));
         run = data.run;
       }
-      // Measure delivered tokens using the same wall clock for every backend.
+      // Measure delivered tokens using the same monotonic clock.
       // Exclude loading, prompt processing and repeated final counts.
       if (count !== undefined && Number.isFinite(count) && count !== tokens) {
         tokens = count;
@@ -391,10 +389,11 @@ export function trackGeneration(
       } else paintDuration(phaseInterval, observed, false);
       clearReasoning();
       if (run?.steady) {
-        log('WebNN decode median ' + String(Math.round(run.steady.medianMs)) +
-          ' ms across ' + String(run.steady.samples) + ' tokens', observed);
+        makeRow('WebNN decode median ' +
+          String(Math.round(run.steady.medianMs)) + ' ms across ' +
+          String(run.steady.samples) + ' tokens');
       }
-      if (phase !== value) log(value, observed);
+      if (phase !== value) makeRow(value);
       phase = value;
       render();
     },
