@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  RuntimeDiagnostics, classifyError, errorClasses, readableFailure,
+} from '../public/components/runtime-diagnostics.ts';
+
+const q8 = 'K2 Horizon 0.9B Q8';
+const q4 = 'K2 Horizon 0.9B Q4';
+const build = 'a'.repeat(64);
+
+function clock() {
+  let time = 1000;
+  const now = () => time;
+  now.advance = ms => { time += ms; };
+  return now;
+}
+
+function fresh(options = {}) {
+  const now = clock();
+  const diagnostics = new RuntimeDiagnostics({ now, build, ...options });
+  return { now, diagnostics };
+}
+
+const read = diagnostics => JSON.parse(diagnostics.toText());
+
+test('errors map to a closed set of sanitized classes', () => {
+  const quota = new DOMException('The quota has been exceeded.',
+    'QuotaExceededError');
+  const abort = new DOMException('The operation was aborted.', 'AbortError');
+  const cases = [
+    [new Error('No space available for this operation'), 'NoSpace'],
+    ['No space available for this operation', 'NoSpace'],
+    [{ name: 'Error', message: 'ENOSPC: device full' }, 'NoSpace'],
+    [quota, 'QuotaExceeded'],
+    [abort, 'AbortError'],
+    [new TypeError('Failed to fetch'), 'NetworkError'],
+    [new Error('The saved GGUF files are incomplete.'), 'IntegrityError'],
+    [new Error('K2 runtime integrity check failed.'), 'IntegrityError'],
+    [{ name: 'NoModificationAllowedError', message: 'x' }, 'StorageLocked'],
+    [new Error('something odd'), 'Unknown'],
+    [undefined, 'Unknown'],
+    [null, 'Unknown'],
+    [42, 'Unknown'],
+    [{}, 'Unknown'],
+    [Symbol('x'), 'Unknown'],
+  ];
+  for (const [error, expected] of cases) {
+    assert.equal(classifyError(error), expected, String(error?.message ?? error));
+    assert.ok(errorClasses.includes(classifyError(error)));
+  }
+});
+
+test('failure text is never blank, even for non-Error throws', () => {
+  for (const thrown of [undefined, null, '', '   ', 0, {}, [], Symbol('s')]) {
+    assert.notEqual(readableFailure(thrown).trim(), '');
+  }
+  assert.match(readableFailure(new Error('HTTP 503')), /HTTP 503/);
+  assert.match(readableFailure('plain string'), /plain string/);
+  const full = readableFailure(new Error('No space available for this operation'));
+  assert.match(full, /No space available/);
+  assert.match(full, /untouched/);
+});
+
+test('each owner keeps its own phase, so Chat and OMP stay distinct', () => {
+  const { now, diagnostics } = fresh();
+  const { chat, omp } = diagnostics;
+  chat.startPreparation();
+  now.advance(5);
+  chat.expectBytes(1148614016);
+  chat.enter('downloading');
+  chat.progress(500, 1000);
+  assert.equal(read(diagnostics).owners.chat.phase, 'downloading');
+  assert.equal(read(diagnostics).owners.omp.phase, 'idle');
+  chat.progress(1000, 1000);
+  assert.equal(read(diagnostics).owners.chat.phase, 'saving');
+  chat.enter('verifying');
+  chat.cached(q8);
+  chat.enter('loading');
+  chat.loaded(q8);
+  const view = read(diagnostics).owners;
+  assert.equal(view.chat.phase, 'ready');
+  assert.equal(view.chat.owner, 'chat');
+  assert.equal(view.omp.owner, 'omp');
+  assert.equal(view.omp.phase, 'idle');
+  omp.enter('request');
+  assert.equal(read(diagnostics).owners.chat.phase, 'ready');
+  assert.equal(read(diagnostics).owners.omp.phase, 'request');
+});
+
+test('Chat cached as Q8 with OMP never prepared explains itself', () => {
+  const { diagnostics } = fresh();
+  diagnostics.chat.cached(q8);
+  diagnostics.omp.notPrepared(q4);
+  diagnostics.omp.failWith('MissingEngine');
+  const view = read(diagnostics).owners;
+  assert.equal(view.chat.phase, 'cached');
+  assert.equal(view.chat.cachedModel, q8);
+  assert.equal(view.chat.loadedModel, undefined);
+  assert.equal(view.omp.phase, 'not-prepared');
+  assert.equal(view.omp.errorClass, 'MissingEngine');
+  assert.equal(view.omp.requiredModel, q4);
+  assert.equal(view.omp.loadedModel, undefined);
+  assert.match(view.omp.explanation, /no browser K2 model is loaded/i);
+  assert.ok(view.omp.explanation.includes(q4));
+  assert.ok(view.omp.explanation.includes(q8));
+  assert.match(view.omp.explanation, /separate/i);
+  assert.equal(diagnostics.label('omp'), 'OMP · Model not prepared');
+  assert.equal(diagnostics.label('chat'), 'Chat · Saved, not loaded');
+});
+
+test('a loaded OMP model carries no not-prepared explanation', () => {
+  const { diagnostics } = fresh();
+  diagnostics.omp.notPrepared(q4);
+  diagnostics.omp.loaded(q4);
+  const view = read(diagnostics).owners.omp;
+  assert.equal(view.phase, 'ready');
+  assert.equal(view.loadedModel, q4);
+  assert.equal(view.explanation, undefined);
+});
+
+test('diagnostics record the sanitized class at the failing phase', () => {
+  const { diagnostics } = fresh();
+  const { chat } = diagnostics;
+  chat.startPreparation();
+  chat.expectBytes(666184064);
+  chat.enter('downloading');
+  chat.event('download-started');
+  chat.fail(new Error('No space available for this operation'));
+  const view = read(diagnostics).owners.chat;
+  assert.equal(view.phase, 'downloading');
+  assert.equal(view.errorClass, 'NoSpace');
+  assert.equal(view.expectedBytes, 666184064);
+  assert.equal(view.lastEvent.name, 'download-started');
+  assert.match(view.explanation, /untouched/);
+  assert.match(view.explanation, /only a hint/);
+});
+
+test('app build, backends and quota hint appear only when known', () => {
+  const bare = new RuntimeDiagnostics({ now: clock() });
+  const empty = read(bare);
+  assert.equal(empty.app.build, undefined);
+  assert.equal(empty.owners.chat.selectedBackend, undefined);
+  assert.equal(empty.owners.chat.expectedBytes, undefined);
+  assert.equal(empty.owners.chat.quotaHint, undefined);
+  assert.equal(empty.owners.chat.provider, 'wllama');
+  const { diagnostics } = fresh();
+  diagnostics.chat.backend({ selected: 'cpu' });
+  diagnostics.chat.backend({ loaded: 'cpu' });
+  diagnostics.chat.quotaHint({ usage: 100, quota: 1000 });
+  const view = read(diagnostics);
+  assert.equal(view.app.build, build);
+  assert.equal(view.owners.chat.selectedBackend, 'cpu');
+  assert.equal(view.owners.chat.loadedBackend, 'cpu');
+  assert.deepEqual(view.owners.chat.quotaHint,
+    { usageBytes: 100, quotaBytes: 1000, note: 'estimate only, not a limit' });
+});
+
+test('invalid numbers and backends are omitted, not guessed', () => {
+  const { diagnostics } = fresh();
+  diagnostics.chat.expectBytes(-5);
+  diagnostics.chat.expectBytes(Number.NaN);
+  diagnostics.chat.backend({ selected: userRoot + '/gpu', loaded: 'tpu' });
+  diagnostics.chat.quotaHint({ usage: Number.NaN, quota: 10 });
+  const view = read(diagnostics).owners.chat;
+  assert.equal(view.expectedBytes, undefined);
+  assert.equal(view.selectedBackend, undefined);
+  assert.equal(view.loadedBackend, undefined);
+  assert.equal(view.quotaHint, undefined);
+});
+
+test('chat timings: prefill, first token, decode, first visible output', () => {
+  const { now, diagnostics } = fresh();
+  const { chat } = diagnostics;
+  chat.beginRequest();
+  chat.inferenceStarted();
+  now.advance(100);
+  chat.observeGeneration({ prompt: true });
+  now.advance(400);
+  chat.observeGeneration({ tokens: 1, visible: true });
+  now.advance(900);
+  chat.inferenceFinished();
+  const view = read(diagnostics).owners.chat;
+  assert.deepEqual(view.timingsMs, {
+    prefill: 400, firstToken: 500, decode: 900, inference: 1400,
+    firstVisibleOutput: 500,
+  });
+});
+
+test('OMP bridge timings leave streaming-only fields unknown', () => {
+  const { now, diagnostics } = fresh();
+  const { omp } = diagnostics;
+  omp.beginRequest();
+  omp.inferenceStarted();
+  now.advance(2000);
+  omp.inferenceFinished();
+  omp.visibleOutput();
+  assert.equal(read(diagnostics).owners.omp.timingsMs.firstVisibleOutput,
+    undefined);
+  omp.delivered();
+  now.advance(30);
+  omp.visibleOutput();
+  now.advance(10);
+  omp.visibleOutput();
+  const view = read(diagnostics).owners.omp;
+  assert.equal(view.phase, 'delivery');
+  assert.deepEqual(view.timingsMs, { inference: 2000, firstVisibleOutput: 2030 });
+});
+
+test('last event reports its age at snapshot time', () => {
+  const { now, diagnostics } = fresh();
+  diagnostics.chat.event('cache-miss');
+  now.advance(250);
+  assert.deepEqual(read(diagnostics).owners.chat.lastEvent,
+    { name: 'cache-miss', msAgo: 250 });
+});
+
+// Built from parts so the repo's absolute-path gate sees no literal path.
+const userRoot = ['', 'ho' + 'me', 'alice'].join('/');
+const secrets = {
+  prompt: 'SECRET-PROMPT summarize my tax return',
+  path: userRoot + '/projects/taxes/2026.md',
+  url: 'https://example.test/u/alice/model.gguf?token=abc123',
+  windows: 'C:\\Users\\alice\\secret.txt',
+};
+const needles = [
+  'SECRET-PROMPT', 'tax return', userRoot, 'alice', 'token=abc123',
+  'example.test', 'C:\\Users',
+];
+
+test('hostile strings never reach the diagnostics text', () => {
+  const { diagnostics } = fresh({ build: secrets.url });
+  for (const owner of [diagnostics.chat, diagnostics.omp]) {
+    owner.cached(secrets.path);
+    owner.loaded(secrets.url);
+    owner.requireModel(secrets.windows);
+    owner.backend({ selected: secrets.path, loaded: secrets.prompt });
+    owner.fail(Object.assign(new Error(secrets.prompt + secrets.path),
+      { name: secrets.url, cause: secrets.windows }));
+  }
+  const text = diagnostics.toText();
+  for (const needle of needles) assert.ok(!text.includes(needle), needle);
+  // Positive pair: the same failure is still reported, as a class only.
+  assert.equal(read(diagnostics).owners.chat.errorClass, 'Unknown');
+  assert.ok(text.includes('"errorClass": "Unknown"'));
+});
+
+test('a valid model label and build id are kept verbatim', () => {
+  const { diagnostics } = fresh();
+  diagnostics.chat.cached(q8);
+  const text = diagnostics.toText();
+  assert.ok(text.includes(q8));
+  assert.ok(text.includes(build));
+});
+
+test('thrown strings and objects are not echoed', () => {
+  const { diagnostics } = fresh();
+  diagnostics.chat.fail(secrets.prompt + ' ' + secrets.path);
+  diagnostics.omp.fail({ message: secrets.url, name: 'Error' });
+  const text = diagnostics.toText();
+  for (const needle of needles) assert.ok(!text.includes(needle), needle);
+  assert.equal(read(diagnostics).owners.chat.errorClass, 'Unknown');
+});

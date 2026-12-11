@@ -1,0 +1,476 @@
+// Runtime phase state and copyable diagnostics for the two Wllama owners.
+// Chat and OMP run separate Wllama workers, so each owner has its own phase.
+// Everything that reaches the diagnostics text passes through a closed set
+// (phase, event, backend, error class) or a strict validator. Raw prompts,
+// message text, paths, URLs and error messages are never stored.
+
+export const owners = ['chat', 'omp'] as const;
+export type RuntimeOwner = typeof owners[number];
+
+export const phases = [
+  'idle', 'not-prepared', 'checking-cache', 'downloading', 'saving',
+  'verifying', 'cached', 'loading', 'ready', 'request', 'inference',
+  'delivery',
+] as const;
+export type RuntimePhase = typeof phases[number];
+
+const eventNames = [
+  'cache-hit', 'cache-miss', 'download-started', 'saved', 'verified',
+  'load-started', 'load-finished', 'request-received', 'inference-started',
+  'inference-finished', 'delivered', 'aborted',
+] as const;
+export type RuntimeEvent = typeof eventNames[number] | `phase:${RuntimePhase}`;
+
+export const errorClasses = [
+  'NoSpace', 'QuotaExceeded', 'StorageLocked', 'NetworkError',
+  'IntegrityError', 'AbortError', 'MissingEngine', 'RequestFailed',
+  'ResponseTooLarge', 'Unknown',
+] as const;
+export type ErrorClass = typeof errorClasses[number];
+
+const backends = ['cpu', 'gpu', 'webnn', 'onnx-cpu'];
+const buildPattern = /^[\da-f]{64}$/u;
+// Catalog display names only. No slash, backslash or colon, so no path or URL.
+const labelPattern = /^[A-Za-z\d][A-Za-z\d .+_-]{0,63}$/u;
+
+function isPhase(value: unknown): value is RuntimePhase {
+  return phases.some(phase => phase === value);
+}
+
+function isEvent(value: unknown): value is RuntimeEvent {
+  return eventNames.some(name => name === value) ||
+    (typeof value === 'string' && value.startsWith('phase:') &&
+      isPhase(value.slice('phase:'.length)));
+}
+
+function isErrorClass(value: unknown): value is ErrorClass {
+  return errorClasses.some(name => name === value);
+}
+
+function text(value: unknown, key: 'name' | 'message'): string {
+  if (typeof value === 'string') return key === 'message' ? value : '';
+  if (typeof value !== 'object' || value === null) return '';
+  if (key === 'name') {
+    return 'name' in value && typeof value.name === 'string' ? value.name : '';
+  }
+  return 'message' in value && typeof value.message === 'string'
+    ? value.message : '';
+}
+
+// The result is one of a fixed set of names; the message is only inspected.
+export function classifyError(error: unknown): ErrorClass {
+  const name = text(error, 'name');
+  const message = text(error, 'message');
+  if (name === 'AbortError') return 'AbortError';
+  if (name === 'QuotaExceededError') return 'QuotaExceeded';
+  if (name === 'NoModificationAllowedError') return 'StorageLocked';
+  if (/no space available|enospc|storage is full|disk (is )?full/iu
+    .test(message)) return 'NoSpace';
+  if (/quota/iu.test(message)) return 'QuotaExceeded';
+  if (/integrity|incomplete|checksum|hash mismatch|invalid local/iu
+    .test(message)) return 'IntegrityError';
+  if (/\bHTTP \d{3}\b|download failed|could not download/iu
+    .test(message) ||
+    (name === 'TypeError' && /fetch|network|load failed/iu.test(message))) {
+    return 'NetworkError';
+  }
+  return 'Unknown';
+}
+
+const classSentence: Record<ErrorClass, string> = {
+  NoSpace: 'The browser has no space left to save this file.',
+  QuotaExceeded: 'The browser storage quota was exceeded.',
+  StorageLocked: 'Another tab or worker is holding the stored file.',
+  NetworkError: 'The network request failed.',
+  IntegrityError: 'The saved files failed their size or integrity check.',
+  AbortError: 'The operation was stopped.',
+  MissingEngine: 'No browser K2 model is loaded.',
+  RequestFailed: 'The browser K2 request failed or was rejected.',
+  ResponseTooLarge: 'The model response was too large to deliver.',
+  Unknown: 'The operation failed for an unrecognized reason.',
+};
+
+const storageGuidance = 'Other saved models, chats and project files were ' +
+  'left untouched. Free browser storage or choose a smaller model, then ' +
+  'retry.';
+
+export function isStorageFailure(cls: ErrorClass): boolean {
+  return cls === 'NoSpace' || cls === 'QuotaExceeded';
+}
+
+// For the person's own screen only. Diagnostics never use this text.
+export function readableFailure(error: unknown): string {
+  const raw = text(error, 'message').trim();
+  const cls = classifyError(error);
+  const base = raw || classSentence[cls];
+  return isStorageFailure(cls) ? `${base} ${storageGuidance}` : base;
+}
+
+interface Timings {
+  prefill?: number;
+  firstToken?: number;
+  decode?: number;
+  inference?: number;
+  firstVisibleOutput?: number;
+}
+
+interface Quota {
+  readonly usage: number;
+  readonly quota: number;
+}
+
+interface OwnerState {
+  phase: RuntimePhase;
+  selectedBackend?: string;
+  loadedBackend?: string;
+  cachedModel?: string;
+  loadedModel?: string;
+  requiredModel?: string;
+  expectedBytes?: number;
+  loadedBytes?: number;
+  lastEvent?: { name: RuntimeEvent; at: number };
+  errorClass?: ErrorClass;
+  quota?: Quota;
+  timings: Timings;
+  requestAt?: number;
+  inferenceAt?: number;
+  prefillAt?: number;
+  firstTokenAt?: number;
+  deliveredAt?: number;
+}
+
+function bytes(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) &&
+    value >= 0 ? value : undefined;
+}
+
+function label(value: unknown): string | undefined {
+  return typeof value === 'string' && labelPattern.test(value)
+    ? value : undefined;
+}
+
+function backend(value: unknown): string | undefined {
+  return typeof value === 'string' && backends.includes(value)
+    ? value : undefined;
+}
+
+export interface GenerationObservation {
+  readonly prompt?: boolean;
+  readonly tokens?: number;
+  readonly visible?: boolean;
+}
+
+export class OwnerRecorder {
+  readonly state: OwnerState = { phase: 'idle', timings: {} };
+  private readonly now: () => number;
+
+  constructor(now: () => number) {
+    this.now = now;
+  }
+
+  enter(phase: RuntimePhase): void {
+    if (!isPhase(phase)) return;
+    this.state.phase = phase;
+    this.event(`phase:${phase}`);
+  }
+
+  event(name: RuntimeEvent): void {
+    if (isEvent(name)) this.state.lastEvent = { name, at: this.now() };
+  }
+
+  // A new preparation clears the previous attempt's transient facts only.
+  startPreparation(): void {
+    const { state } = this;
+    delete state.errorClass;
+    delete state.expectedBytes;
+    delete state.loadedBytes;
+    state.timings = {};
+    this.enter('checking-cache');
+  }
+
+  expectBytes(value: number): void {
+    const expected = bytes(value);
+    if (expected !== undefined) this.state.expectedBytes = expected;
+  }
+
+  progress(loaded: number, total?: number): void {
+    const { state } = this;
+    const done = bytes(loaded);
+    const expected = bytes(total);
+    if (done !== undefined) state.loadedBytes = done;
+    if (expected !== undefined && expected > 0) {
+      state.expectedBytes ??= expected;
+      if (state.phase === 'downloading' && done !== undefined &&
+        done >= expected) this.enter('saving');
+    }
+  }
+
+  backend(selection: { selected?: string; loaded?: string }): void {
+    const selected = backend(selection.selected);
+    const loaded = backend(selection.loaded);
+    if (selected) this.state.selectedBackend = selected;
+    if (loaded) this.state.loadedBackend = loaded;
+  }
+
+  quotaHint({ usage, quota }: { usage: number; quota: number }): void {
+    const used = bytes(usage);
+    const limit = bytes(quota);
+    if (used !== undefined && limit !== undefined) {
+      this.state.quota = { usage: used, quota: limit };
+    }
+  }
+
+  requireModel(name: string): void {
+    const value = label(name);
+    if (value) this.state.requiredModel = value;
+  }
+
+  cached(name: string): void {
+    const value = label(name);
+    if (value) this.state.cachedModel = value;
+    this.enter('cached');
+  }
+
+  loaded(name: string): void {
+    const value = label(name);
+    if (value) this.state.loadedModel = value;
+    this.enter('ready');
+  }
+
+  notPrepared(required: string): void {
+    delete this.state.loadedModel;
+    delete this.state.errorClass;
+    this.requireModel(required);
+    this.enter('not-prepared');
+  }
+
+  beginRequest(): void {
+    const { state } = this;
+    delete state.errorClass;
+    delete state.inferenceAt;
+    delete state.prefillAt;
+    delete state.firstTokenAt;
+    delete state.deliveredAt;
+    state.timings = {};
+    state.requestAt = this.now();
+    this.event('request-received');
+    this.enter('request');
+  }
+
+  inferenceStarted(): void {
+    this.state.inferenceAt = this.now();
+    this.enter('inference');
+    this.event('inference-started');
+  }
+
+  // Counts and flags only. Streamed text never enters the recorder.
+  observeGeneration({ prompt, tokens, visible }: GenerationObservation): void {
+    const { state } = this;
+    const at = this.now();
+    if (prompt === true && state.prefillAt === undefined &&
+      state.firstTokenAt === undefined) state.prefillAt = at;
+    const token = (tokens !== undefined && Number.isFinite(tokens) &&
+      tokens > 0) || visible === true;
+    if (token && state.firstTokenAt === undefined) {
+      state.firstTokenAt = at;
+      state.timings.firstToken = at - (state.inferenceAt ?? state.requestAt ??
+        at);
+      if (state.prefillAt !== undefined) {
+        state.timings.prefill = at - state.prefillAt;
+      }
+    }
+    if (visible === true) this.markVisible(at);
+  }
+
+  inferenceFinished(): void {
+    const { state } = this;
+    const at = this.now();
+    if (state.inferenceAt !== undefined) {
+      state.timings.inference = at - state.inferenceAt;
+    }
+    if (state.firstTokenAt !== undefined) {
+      state.timings.decode = at - state.firstTokenAt;
+    }
+    this.event('inference-finished');
+  }
+
+  delivered(): void {
+    this.state.deliveredAt = this.now();
+    this.enter('delivery');
+    this.event('delivered');
+  }
+
+  // OMP output counts only after the response reached the guest.
+  visibleOutput(): void {
+    if (this.state.deliveredAt === undefined) return;
+    this.markVisible(this.now());
+  }
+
+  private markVisible(at: number): void {
+    const { state } = this;
+    if (state.requestAt === undefined ||
+      state.timings.firstVisibleOutput !== undefined) return;
+    state.timings.firstVisibleOutput = at - state.requestAt;
+  }
+
+  fail(error: unknown): void {
+    this.failWith(classifyError(error));
+  }
+
+  failWith(cls: ErrorClass): void {
+    if (!isErrorClass(cls)) return;
+    this.state.errorClass = cls;
+    if (cls === 'MissingEngine') this.state.phase = 'not-prepared';
+  }
+}
+
+const ownerNames: Record<RuntimeOwner, string> = { chat: 'Chat', omp: 'OMP' };
+const phaseLabels: Record<RuntimePhase, string> = {
+  'idle': 'Idle',
+  'not-prepared': 'Model not prepared',
+  'checking-cache': 'Checking cache',
+  'downloading': 'Downloading',
+  'saving': 'Saving to browser storage',
+  'verifying': 'Closing and verifying files',
+  'cached': 'Saved, not loaded',
+  'loading': 'Loading into Wllama',
+  'ready': 'Ready',
+  'request': 'Request received',
+  'inference': 'Running inference',
+  'delivery': 'Delivered to terminal',
+};
+
+export interface OwnerView {
+  readonly owner: RuntimeOwner;
+  readonly provider: 'wllama';
+  readonly route: 'chat' | 'omp-bridge';
+  readonly phase: RuntimePhase;
+  readonly selectedBackend: string | undefined;
+  readonly loadedBackend: string | undefined;
+  readonly cachedModel: string | undefined;
+  readonly loadedModel: string | undefined;
+  readonly requiredModel: string | undefined;
+  readonly expectedBytes: number | undefined;
+  readonly loadedBytes: number | undefined;
+  readonly lastEvent: { name: RuntimeEvent; msAgo: number } | undefined;
+  readonly errorClass: ErrorClass | undefined;
+  readonly explanation: string | undefined;
+  readonly timingsMs: Timings | undefined;
+  readonly quotaHint: {
+    usageBytes: number; quotaBytes: number; note: string;
+  } | undefined;
+}
+
+export interface DiagnosticsSnapshot {
+  readonly schema: 1;
+  readonly app: { readonly build: string | undefined };
+  readonly owners: Record<RuntimeOwner, OwnerView>;
+}
+
+export interface DiagnosticsOptions {
+  readonly now?: () => number;
+  readonly build?: string;
+}
+
+function roundTimings(timings: Timings): Timings | undefined {
+  const keys = ['prefill', 'firstToken', 'decode', 'inference',
+    'firstVisibleOutput'] as const;
+  const result: Timings = {};
+  for (const key of keys) {
+    const value = timings[key];
+    if (value !== undefined) result[key] = Math.round(value);
+  }
+  return keys.some(key => result[key] !== undefined) ? result : undefined;
+}
+
+const failureExplanations: Partial<Record<ErrorClass, string>> = {
+  NoSpace: 'Browser storage rejected the save. ' + storageGuidance +
+    ' A storage quota estimate is only a hint.',
+  QuotaExceeded: 'Browser storage rejected the save. ' + storageGuidance +
+    ' A storage quota estimate is only a hint.',
+  StorageLocked: 'Another tab or worker holds the stored file. Close other ' +
+    'tabs of this app and retry.',
+  NetworkError: 'A network request failed before the files were complete.',
+  IntegrityError: 'The files failed their size or integrity check.',
+  RequestFailed: 'The browser K2 request failed or was rejected before ' +
+    'a model answer.',
+  ResponseTooLarge: 'The model response exceeded the terminal delivery ' +
+    'limit.',
+};
+
+function notPreparedExplanation(omp: OwnerState, chat: OwnerState): string {
+  const required = omp.requiredModel;
+  let message = 'No browser K2 model is loaded for OMP.';
+  if (required) message += ` OMP needs ${required}.`;
+  const cached = chat.cachedModel;
+  if (cached && cached !== required) {
+    message += ` Chat has ${cached} saved. Chat and OMP use separate ` +
+      'Wllama workers, so that file does not satisfy OMP.';
+  }
+  return message + ' Prepare it under Optional OMP model.';
+}
+
+export class RuntimeDiagnostics {
+  readonly chat: OwnerRecorder;
+  readonly omp: OwnerRecorder;
+  private readonly now: () => number;
+  private readonly build: string | undefined;
+
+  constructor({ now = () => performance.now(), build }: DiagnosticsOptions
+    = {}) {
+    this.now = now;
+    this.build = typeof build === 'string' && buildPattern.test(build)
+      ? build : undefined;
+    this.chat = new OwnerRecorder(now);
+    this.omp = new OwnerRecorder(now);
+  }
+
+  label(owner: RuntimeOwner): string {
+    return `${ownerNames[owner]} · ${phaseLabels[this[owner].state.phase]}`;
+  }
+
+  private view(owner: RuntimeOwner): OwnerView {
+    const state = this[owner].state;
+    const at = this.now();
+    const { timings } = state;
+    const cls = state.errorClass;
+    let explanation: string | undefined;
+    if (owner === 'omp' && state.phase === 'not-prepared') {
+      explanation = notPreparedExplanation(state, this.chat.state);
+    } else if (cls) explanation = failureExplanations[cls];
+    return {
+      owner, provider: 'wllama',
+      route: owner === 'chat' ? 'chat' : 'omp-bridge',
+      phase: state.phase,
+      selectedBackend: state.selectedBackend,
+      loadedBackend: state.loadedBackend,
+      cachedModel: state.cachedModel,
+      loadedModel: state.loadedModel,
+      requiredModel: state.requiredModel,
+      expectedBytes: state.expectedBytes,
+      loadedBytes: state.loadedBytes,
+      lastEvent: state.lastEvent && {
+        name: state.lastEvent.name, msAgo: Math.round(at - state.lastEvent.at),
+      },
+      errorClass: cls,
+      explanation,
+      timingsMs: roundTimings(timings),
+      quotaHint: state.quota && {
+        usageBytes: state.quota.usage, quotaBytes: state.quota.quota,
+        note: 'estimate only, not a limit',
+      },
+    };
+  }
+
+  snapshot(): DiagnosticsSnapshot {
+    return {
+      schema: 1, app: { build: this.build },
+      owners: { chat: this.view('chat'), omp: this.view('omp') },
+    };
+  }
+
+  // Unknown fields are left out, never guessed.
+  toText(): string {
+    return JSON.stringify(this.snapshot(), null, 2);
+  }
+}
