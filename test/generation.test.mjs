@@ -46,7 +46,7 @@ test('displays wall-clock decode rate without inflating it on repeated counts', 
   let now = 0;
   t.mock.method(performance, 'now', () => now);
   const log = { replaceChildren() {}, append() {} };
-  globalThis.document = { createElement: () => ({}) };
+  globalThis.document = { createElement: () => ({ append() {} }) };
   const metrics = {};
   const tracker = trackGeneration('K2', metrics, { querySelector: () => log });
   t.after(() => {
