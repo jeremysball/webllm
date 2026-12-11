@@ -129,6 +129,7 @@ interface Quota {
 
 interface OwnerState {
   phase: RuntimePhase;
+  provider?: 'wllama' | 'onnx-runtime';
   selectedBackend?: string;
   loadedBackend?: string;
   cachedModel?: string;
@@ -251,7 +252,11 @@ export class OwnerRecorder {
   backend(selection: { selected?: string; loaded?: string }): void {
     const selected = backend(selection.selected);
     const loaded = backend(selection.loaded);
-    if (selected) this.state.selectedBackend = selected;
+    if (selected) {
+      this.state.selectedBackend = selected;
+      this.state.provider = onnxBackends.includes(selected)
+        ? 'onnx-runtime' : 'wllama';
+    }
     if (loaded) this.state.loadedBackend = loaded;
     this.changed();
   }
@@ -411,7 +416,7 @@ const phaseLabels: Record<RuntimePhase, string> = {
 
 export interface OwnerView {
   readonly owner: RuntimeOwner;
-  readonly provider: 'wllama' | 'onnx-runtime';
+  readonly provider: 'wllama' | 'onnx-runtime' | undefined;
   readonly route: 'chat' | 'omp-bridge';
   readonly phase: RuntimePhase;
   readonly selectedBackend: string | undefined;
@@ -530,8 +535,8 @@ export class RuntimeDiagnostics {
     } else if (cls) explanation = failureExplanations[cls];
     return {
       owner,
-      provider: onnxBackends.includes(state.selectedBackend ?? '')
-        ? 'onnx-runtime' : 'wllama',
+      // OMP only ever runs the Wllama bridge; Chat is unknown until it runs.
+      provider: owner === 'omp' ? 'wllama' : state.provider,
       route: owner === 'chat' ? 'chat' : 'omp-bridge',
       phase: state.phase,
       selectedBackend: state.selectedBackend,

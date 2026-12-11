@@ -144,7 +144,7 @@ test('app build, backends and quota hint appear only when known', () => {
   assert.equal(empty.owners.chat.selectedBackend, undefined);
   assert.equal(empty.owners.chat.expectedBytes, undefined);
   assert.equal(empty.owners.chat.quotaHint, undefined);
-  assert.equal(empty.owners.chat.provider, 'wllama');
+  assert.equal(empty.owners.chat.provider, undefined);
   const { diagnostics } = fresh();
   diagnostics.chat.backend({ selected: 'cpu' });
   diagnostics.chat.backend({ loaded: 'cpu' });
@@ -318,7 +318,7 @@ test('every mutator notifies, so a view never goes stale', () => {
 
 test('an ONNX selection is not reported as a Wllama provider', () => {
   const { diagnostics } = fresh();
-  assert.equal(read(diagnostics).owners.chat.provider, 'wllama');
+  assert.equal(read(diagnostics).owners.chat.provider, undefined);
   diagnostics.chat.backend({ selected: 'webnn' });
   const view = read(diagnostics).owners.chat;
   assert.equal(view.provider, 'onnx-runtime');
@@ -425,6 +425,21 @@ test('a missing engine goes through the phase event like any change', () => {
   assert.equal(view.lastEvent.name, 'phase:not-prepared');
   assert.equal(view.lastEvent.msAgo, 0);
 });
+
+test('Chat provider is unknown until a run picks one; OMP is always Wllama',
+  () => {
+    const { diagnostics } = fresh();
+    const before = read(diagnostics).owners;
+    assert.equal(before.chat.provider, undefined);
+    assert.equal(before.omp.provider, 'wllama');
+    diagnostics.chat.backend({ selected: 'onnx-cpu' });
+    assert.equal(read(diagnostics).owners.chat.provider, 'onnx-runtime');
+    diagnostics.chat.backend({ selected: 'gpu' });
+    assert.equal(read(diagnostics).owners.chat.provider, 'wllama');
+    // An invalid selection says nothing, so the last known provider stays.
+    diagnostics.chat.backend({ selected: 'quantum' });
+    assert.equal(read(diagnostics).owners.chat.provider, 'wllama');
+  });
 
 test('a failed model switch no longer reports the old model as loaded', () => {
   const { diagnostics } = fresh();
