@@ -1,4 +1,6 @@
-import {captureOMPProject} from './omp-snapshot.js';
+import {captureOMPProject, cpio} from './omp-snapshot.js';
+import {packTerminalCoreApplets} from
+  './components/terminal-core-applets.js';
 import {createOMPReadBridge} from './terminal-model-bridge.js';
 
 const encoder=new TextEncoder();
@@ -102,13 +104,19 @@ export async function openGuestTerminal({
     directory, 'Guest terminal snapshot', binding, { allowUnselected: true },
   );
   progress({kind:'phase',label:'Read-only project staged',value:{files:snapshot.allowedPaths.size,bytes:snapshot.copied,skipped:snapshot.skipped}});
-  const packed=await new Response(snapshot.archive.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  const [applets, packed] = await Promise.all([
+    packTerminalCoreApplets(cpio),
+    new Response(snapshot.archive.stream()
+      .pipeThrough(new CompressionStream('gzip'))).blob(),
+  ]);
   binding.throwIfAborted();
   const moduleUrl=url(new Blob([assets.libv86],{type:'text/javascript'}));
   const {V86}=await import(moduleUrl);
   binding.throwIfAborted();
   const wasmUrl=url(assets.wasm.slice(0,assets.wasm.size,'application/wasm'));
-  const initrd=url(new Blob([assets.baseInitrd,assets.terminalInitrd,packed]));
+  const initrd=url(new Blob([
+    assets.baseInitrd, assets.terminalInitrd, applets, packed,
+  ]));
   onState({phase:'booting',message:'Starting Linux…'});
   const respond = terminalResponder(getModel, snapshot.allowedPaths,
    {signal: binding, progress}, bytes => vm.serial_send_bytes(1, bytes));
