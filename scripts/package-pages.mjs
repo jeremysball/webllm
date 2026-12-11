@@ -11,6 +11,7 @@ const array = label => JSON.parse(sw.match(new RegExp(
 const pins = array('fileInfo');
 const copies = new Map([
   ['index.html', 'public/index.bundled.html'],
+  ['latest/index.html', 'public/index.bundled.html'],
   ['sw.js', 'public/sw.bundled.js'],
   ['manifest.webmanifest','public/manifest.webmanifest'],
   ['icon-192.png','public/icon-192.png'],

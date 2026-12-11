@@ -120,7 +120,7 @@ if (location.pathname !== '/wllama' && offlineStatus) {
       const current = workers.controller;
       if (current?.scriptURL !== workerURL) return;
       const version = await askWorker(current, 'offline-release');
-      if (version !== pageRelease && location.pathname.endsWith('/latest')) {
+      if (version !== pageRelease && /\/latest\/?$/.test(location.pathname)) {
         updateMessage('Latest app is open here. The installed app will use it once its update finishes.');
       } else if (version !== pageRelease) {
         updateReady = true;
@@ -294,6 +294,6 @@ if (location.pathname !== '/wllama' && offlineStatus) {
     });
     setInterval(checkForUpdate, 300_000);
     void check();
-    void checkForUpdate(location.pathname.endsWith('/latest'));
+    void checkForUpdate(/\/latest\/?$/.test(location.pathname));
   }
 }
