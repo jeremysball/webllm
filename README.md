@@ -29,11 +29,11 @@ Unix seconds to make the build timestamp reproducible.
 
 ## Optional local assets
 
-- **Terminal:** Open **Menu → Settings → Terminal packages** and import a
-  compatible verified ZIP obtained separately, or both of its matching parts.
-  This export contains no ZIP or download service. The installed package is
-  saved in the browser. The Terminal also needs a supported browser and the
-  indicated prepared GGUF model.
+- **Terminal:** Open **Menu → Settings → Terminal packages** to download the
+  pinned runtime package from GitHub, or import a compatible verified ZIP.
+  The downloaded package, Linux guest, and files stay within the browser.
+  The terminal shell can run without a model; local OMP prompts require a
+  compatible prepared GGUF model.
 - **ONNX:** The ONNX options in this export are disabled until a complete
   matching FP16 export is supplied in `onnx-export/k2-horizon-0.9b-fp16/`
   before running the build and the server. Keep the model graph, tokenizer
@@ -52,9 +52,11 @@ No project software license has been selected.
 The [public web app](https://jeremysball.github.io/webllm/) is built and
 published automatically when a reviewed change reaches this repository's
 `main`. It includes the current browser Chat, grouped GGUF model picker,
-Settings and photo edge detection under Toys. The public bundle uses system
-headings and redistributable open reading/mono fonts. It does not host
-model weights, local ONNX exports, the Linux/OMP guest, or private fonts.
+Settings, Terminal, and photo edge detection under Toys. The public bundle
+uses system headings and redistributable open reading/mono fonts. It does not
+host model weights, local ONNX exports, the Linux/OMP guest, or private fonts.
+The app's service worker establishes the isolation needed by compatible
+browsers. It may reload the app once for this on first visit.
 The selected GGUF model downloads from its named Hugging Face source when
 you choose Prepare, and inference runs in the browser where supported.
 Pages runs on a different origin from any previous install, with separate

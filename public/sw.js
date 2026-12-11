@@ -182,7 +182,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || !url.pathname.startsWith(scopePath)) return;
   const path = url.pathname.slice(scopePath.length);
   if ((event.request.mode === 'navigate' && path === '') || assets.has(path)) {
-    event.respondWith((async () =>
+    event.respondWith(/* pages-isolation */(async () =>
       await caches.match(new URL(path, shellURL), { cacheName: shellCache }) ?? fetch(event.request))());
   } else if (/^assets\/[A-Za-z0-9._-]+-[A-Z0-9]{8}\.js$/.test(path)) {
     event.respondWith((async () => {

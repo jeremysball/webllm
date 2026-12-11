@@ -32,7 +32,15 @@ const uiBuild = await build({
   entryNames: '[name]-[hash]', bundle: true, format: 'esm', minify: true, write: false,
   legalComments: 'inline',
 });
-const ompCapabilities = null;
+// Does not embed or distribute a guest; the browser verifies the pinned public package.
+const ompCapabilities = { version: 'omp-read-1', terminal: true };
+const isolation = await build({
+  entryPoints: ['public/components/pages-isolation.ts'],
+  outdir: fileURLToPath(assetsDirectory),
+  entryNames: '[name]-[hash]', bundle: true, format: 'esm', minify: true,
+  write: false,
+});
+
 const entryPoints = ['public/pwa.js', 'public/app.js', 'public/photo.js', 'public/npu.js'];
 const { outputFiles, metafile } = await build({
   absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
@@ -64,7 +72,7 @@ async function publish(url, content) {
 }
 
 await mkdir(assetsDirectory, { recursive: true });
-const bundles = [...workerBuild.outputFiles, ...outputFiles, ...uiBuild.outputFiles];
+const bundles = [...workerBuild.outputFiles, ...outputFiles, ...uiBuild.outputFiles, ...isolation.outputFiles];
 await Promise.all(bundles.map(({ path, contents }) =>
   publish(new URL(basename(path), assetsDirectory), contents)
 ));
@@ -73,6 +81,8 @@ const scripts = Object.entries(metafile.outputs)
   .filter(([, metadata]) => entryPoints.includes(metadata.entryPoint))
   .map(([path]) => `<script type="module" src="./assets/${basename(path)}"></script>`)
   .concat(uiBuild.outputFiles.map(({ path }) => `<script type="module" src="./assets/${basename(path)}"></script>`))
+  .concat(isolation.outputFiles.map(({path}) =>
+    '<script type="module" src="./assets/' + basename(path) + '"></script>'))
   .join('\n');
 const template = await readFile(new URL('index.html', publicDirectory), 'utf8');
 const foundations = await readFile(
@@ -81,7 +91,18 @@ const terminalCSS = await readFile(new URL('./vendor/xterm/xterm.css', import.me
 const html = template.replace('<!-- lustreware-foundations -->', () => '<style>' + foundations + '\n' + terminalCSS + '</style>')
   .replace('<!-- build-timestamp -->', () => buildTimestamp)
   .replace('<!-- app-scripts -->', () => scripts);
-const worker = await readFile(new URL('sw.js', publicDirectory), 'utf8');
+const workerSource = await readFile(new URL('sw.js', publicDirectory), 'utf8');
+const seam = 'event.respondWith(/* pages-isolation */';
+if (workerSource.split(seam).length !== 2)
+  throw new Error('Expected exactly one mapped Pages worker response hook.');
+const { outputFiles: [wrapper] } = await build({
+  entryPoints: ['public/components/pages-isolation-response.ts'],
+  bundle: true, format: 'iife', globalName: 'pagesIsolation', minify: true,
+  write: false,
+});
+const worker = wrapper.text + workerSource.replace(seam,
+  'pagesIsolation.respond(event, path, ');
+
 const runtimeFiles = [
   ['runtime/wasm/wllama.wasm',
     'node_modules/@wllama/wllama/esm/wasm/wllama.wasm'],
