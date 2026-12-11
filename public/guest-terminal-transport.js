@@ -1,6 +1,6 @@
 import {captureOMPProject, cpio} from './omp-snapshot.js';
 import {packTerminalCoreApplets} from
-  './components/terminal-core-applets.js';
+  './components/terminal-core-applets.ts';
 import {createOMPReadBridge} from './terminal-model-bridge.js';
 
 const encoder=new TextEncoder();
