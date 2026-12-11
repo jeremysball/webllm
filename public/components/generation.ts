@@ -125,9 +125,6 @@ interface Interval {observed: number; duration: HTMLSpanElement}
 
 const maxRows = 120;
 const maxChars = 4000;
-const clock = new Intl.DateTimeFormat(undefined, {
-  hour: '2-digit', minute: '2-digit', second: '2-digit',
-});
 
 function clip(text: string, limit: number): string {
   return text.length > limit ? text.slice(0, limit) + '… [excerpt]' : text;
@@ -138,6 +135,29 @@ function excerpt(value: unknown): string {
   catch { return '[details unavailable]'; }
 }
 function seconds(ms: number): string { return (ms / 1000).toFixed(1) + ' s'; }
+// Event stamps count whole seconds from the run's monotonic origin.
+function elapsedSeconds(ms: number): number {
+  return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 1000)) : 0;
+}
+function compactElapsed(total: number): string {
+  const rest = String(total % 60).padStart(2, '0');
+  if (total < 60) return ':' + rest;
+  return String(Math.floor(total / 60)) + ':' + rest;
+}
+function isoElapsed(total: number): string {
+  const minutes = Math.floor(total / 60);
+  return 'PT' + (minutes ? String(minutes) + 'M' : '') +
+    String(total % 60) + 'S';
+}
+function countOf(n: number, unit: string): string {
+  return String(n) + ' ' + unit + (n === 1 ? '' : 's');
+}
+function spokenElapsed(total: number): string {
+  const minutes = Math.floor(total / 60);
+  const parts = minutes ? [countOf(minutes, 'minute')] : [];
+  if (total % 60 > 0 || !minutes) parts.push(countOf(total % 60, 'second'));
+  return parts.join(' ') + ' into this run';
+}
 function runDetail(run: Run): string {
   const fields = [run.stage + ' ' + String(Math.round(run.ms)) + ' ms'];
   if (run.capacity) fields.push(String(run.capacity) + ' KV slots');
@@ -200,11 +220,13 @@ export function trackGeneration(
   list.replaceChildren();
   activity.hidden = false;
   activity.open = false;
+  // Stamps read only the run origin, so wall-clock changes cannot move them.
   function stamp(element: HTMLElement, text: string, limit: number) {
     const time = document.createElement('time');
-    const date = new Date();
-    time.dateTime = date.toISOString();
-    time.textContent = clock.format(date);
+    const total = elapsedSeconds(performance.now() - started);
+    time.dateTime = isoElapsed(total);
+    time.title = spokenElapsed(total);
+    time.textContent = compactElapsed(total);
     element.append(time, ' · ' + clip(text, limit));
   }
   function makeRow(text?: string) {
