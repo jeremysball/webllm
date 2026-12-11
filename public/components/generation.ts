@@ -136,7 +136,9 @@ function excerpt(value: unknown): string {
 }
 function seconds(ms: number): string { return (ms / 1000).toFixed(1) + ' s'; }
 // Event stamps count whole seconds from the run's monotonic origin.
-function elapsedSeconds(ms: number): number { return Math.floor(ms / 1000); }
+function elapsedSeconds(ms: number): number {
+  return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 1000)) : 0;
+}
 function compactElapsed(total: number): string {
   const rest = String(total % 60).padStart(2, '0');
   if (total < 60) return ':' + rest;

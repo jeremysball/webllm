@@ -26,9 +26,11 @@ function timeOf(node) {
   return time;
 }
 
-// The test owns performance.now(), so the run starts at 0 ms.
+// The test owns performance.now(). The run starts at a non-zero origin so
+// stamps must subtract it, never read the raw clock.
+const origin = 12345.5;
 function start(t, chat, label) {
-  let elapsed = 0;
+  let elapsed = origin;
   t.mock.method(performance, 'now', () => elapsed);
   t.mock.timers.enable({ apis: ['setInterval'] });
   globalThis.document = { createElement: element };
@@ -44,7 +46,7 @@ function start(t, chat, label) {
   });
   return {
     tracker, list, metrics, activity,
-    at(ms) { elapsed = ms; },
+    at(ms) { elapsed = origin + ms; },
   };
 }
 
@@ -89,6 +91,29 @@ for (const chat of [true, false]) {
       [':00', ':01', ':03', '1:01', '2:05']);
     assert.deepEqual(rows.map(row => timeOf(row).dateTime),
       ['PT0S', 'PT1S', 'PT3S', 'PT1M1S', 'PT2M5S']);
+  });
+
+  test(`${mode} stamps the summary of an expandable detail row`, t => {
+    const { tracker, list, at } = start(t, chat, label);
+    at(2999);
+    tracker.record('error', 'Fixture', 'Local detail');
+    const [details] = list.children.at(-1).children;
+    const [summary] = details.children;
+    assert.equal(summary.tag, 'summary');
+    const time = timeOf(summary);
+    assert.deepEqual([time.textContent, time.dateTime],
+      [':02', 'PT2S']);
+  });
+
+  test(`${mode} never shows a negative or non-numeric stamp`, t => {
+    const { tracker, list } = start(t, chat, label);
+    for (const [index, bad] of [-5, Number.NaN].entries()) {
+      t.mock.method(performance, 'now', () => bad);
+      tracker.phase('Odd clock ' + String(index));
+      const time = timeOf(list.children.at(-1));
+      assert.deepEqual([time.textContent, time.dateTime],
+        [':00', 'PT0S']);
+    }
   });
 
   test(`${mode} ignores wall-clock jumps and time zone changes`, t => {
