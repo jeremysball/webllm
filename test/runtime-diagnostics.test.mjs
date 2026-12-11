@@ -425,3 +425,78 @@ test('a missing engine goes through the phase event like any change', () => {
   assert.equal(view.lastEvent.name, 'phase:not-prepared');
   assert.equal(view.lastEvent.msAgo, 0);
 });
+
+test('a failed model switch no longer reports the old model as loaded', () => {
+  const { diagnostics } = fresh();
+  const { chat } = diagnostics;
+  chat.cached('K2 Horizon 0.9B Q8');
+  chat.loaded('K2 Horizon 0.9B Q8');
+  chat.backend({ loaded: 'cpu' });
+  // The app exits the engine, then starts preparing the next model.
+  chat.startPreparation();
+  chat.fail(new Error('No space available for this operation'));
+  const view = read(diagnostics).owners.chat;
+  assert.equal(view.loadedModel, undefined);
+  assert.equal(view.loadedBackend, undefined);
+  assert.equal(view.cachedModel, 'K2 Horizon 0.9B Q8');
+});
+
+test('notPrepared clears the loaded backend as well as the model', () => {
+  const { diagnostics } = fresh();
+  const { omp } = diagnostics;
+  omp.loaded(q4);
+  omp.backend({ loaded: 'gpu' });
+  omp.notPrepared(q4);
+  const view = read(diagnostics).owners.omp;
+  assert.equal(view.loadedModel, undefined);
+  assert.equal(view.loadedBackend, undefined);
+});
+
+test('preparing while a model stays loaded ends Ready, not Saved', () => {
+  const { diagnostics } = fresh();
+  const { chat } = diagnostics;
+  chat.loaded(q8);
+  chat.backend({ loaded: 'cpu' });
+  chat.startPreparation({ engineLoaded: true });
+  chat.cached(q4);
+  const view = read(diagnostics).owners.chat;
+  assert.equal(view.phase, 'ready');
+  assert.equal(view.loadedModel, q8);
+  assert.equal(view.loadedBackend, 'cpu');
+  assert.equal(view.cachedModel, q4);
+});
+
+test('a failed prepare keeps the loaded model it did not unload', () => {
+  const { diagnostics } = fresh();
+  const { chat } = diagnostics;
+  chat.loaded(q8);
+  chat.startPreparation({ engineLoaded: true });
+  chat.fail(new Error('No space available for this operation'));
+  const view = read(diagnostics).owners.chat;
+  assert.equal(view.loadedModel, q8);
+  assert.equal(view.phase, 'failed');
+});
+
+test('exiting the engine clears what was loaded', () => {
+  const { diagnostics } = fresh();
+  const { chat } = diagnostics;
+  chat.cached(q8);
+  chat.loaded(q8);
+  chat.backend({ loaded: 'cpu' });
+  chat.unloaded();
+  let view = read(diagnostics).owners.chat;
+  assert.equal(view.loadedModel, undefined);
+  assert.equal(view.loadedBackend, undefined);
+  assert.equal(view.phase, 'cached');
+  const other = fresh().diagnostics.chat;
+  other.loaded(q8);
+  other.unloaded();
+  assert.equal(other.state.phase, 'idle');
+  // Mid-preparation the phase is not the exit's to change.
+  const busy = fresh().diagnostics.chat;
+  busy.startPreparation();
+  busy.unloaded();
+  assert.equal(busy.state.phase, 'checking-cache');
+  view = read(diagnostics).owners.chat;
+  assert.equal(view.cachedModel, q8);
+});

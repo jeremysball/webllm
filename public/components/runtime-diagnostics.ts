@@ -173,6 +173,8 @@ export class OwnerRecorder {
   readonly state: OwnerState = { phase: 'idle', timings: {} };
   private readonly now: () => number;
   private readonly changed: () => void;
+  // True while a preparation runs with a model still loaded in the engine.
+  private engineKept = false;
 
   constructor(now: () => number, changed: () => void = () => {}) {
     this.now = now;
@@ -194,15 +196,37 @@ export class OwnerRecorder {
     this.changed();
   }
 
-  // A new preparation clears the previous attempt's transient facts only.
-  startPreparation(): void {
+  // A new preparation clears the previous attempt's transient facts. It also
+  // forgets the loaded model, since the app exits the engine before it
+  // switches models; a preparation that leaves the engine loaded says so.
+  startPreparation({ engineLoaded = false }: { engineLoaded?: boolean } = {}):
+  void {
     const { state } = this;
+    if (!engineLoaded) this.forgetLoaded();
+    this.engineKept = engineLoaded;
     delete state.errorClass;
     delete state.expectedBytes;
     delete state.loadedBytes;
     state.timings = {};
     this.enter('checking-cache');
     this.changed();
+  }
+
+  // The engine was exited, so nothing is loaded any more. Work in flight
+  // keeps its phase; a settled one falls back to what is still saved.
+  unloaded(): void {
+    const { state } = this;
+    this.forgetLoaded();
+    const live = ['loading', 'ready', 'request', 'inference', 'delivery'];
+    if (live.includes(state.phase)) {
+      this.enter(state.cachedModel ? 'cached' : 'idle');
+    }
+    this.changed();
+  }
+
+  private forgetLoaded(): void {
+    delete this.state.loadedModel;
+    delete this.state.loadedBackend;
   }
 
   expectBytes(value: number): void {
@@ -250,7 +274,8 @@ export class OwnerRecorder {
   cached(name: string): void {
     const value = label(name);
     if (value) this.state.cachedModel = value;
-    this.enter('cached');
+    // A preparation that left the engine loaded does not unload anything.
+    this.enter(this.engineKept && this.state.loadedModel ? 'ready' : 'cached');
     this.changed();
   }
 
@@ -262,7 +287,8 @@ export class OwnerRecorder {
   }
 
   notPrepared(required: string): void {
-    delete this.state.loadedModel;
+    this.forgetLoaded();
+    this.engineKept = false;
     delete this.state.errorClass;
     this.requireModel(required);
     this.enter('not-prepared');
