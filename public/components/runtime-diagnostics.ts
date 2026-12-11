@@ -518,3 +518,49 @@ export class RuntimeDiagnostics {
     return JSON.stringify(this.snapshot(), null, 2);
   }
 }
+
+export interface ClipboardLike {
+  writeText(text: string): Promise<void>;
+}
+
+export interface StorageLike {
+  estimate(): Promise<unknown>;
+}
+
+export type CopyResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly text: string };
+
+function whole(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.round(value) : undefined;
+}
+
+// The estimate is only a hint, so a missing or failing one is left out.
+async function recordQuota(diagnostics: RuntimeDiagnostics,
+  storage: StorageLike | undefined): Promise<void> {
+  if (!storage) return;
+  let estimate: unknown;
+  try { estimate = await storage.estimate(); } catch { return; }
+  if (typeof estimate !== 'object' || estimate === null) return;
+  const usage = 'usage' in estimate ? whole(estimate.usage) : undefined;
+  const quota = 'quota' in estimate ? whole(estimate.quota) : undefined;
+  if (usage === undefined || quota === undefined) return;
+  diagnostics.chat.quotaHint({ usage, quota });
+  diagnostics.omp.quotaHint({ usage, quota });
+}
+
+// A failed copy returns the text so the caller can show it for manual copy.
+export async function copyDiagnostics(diagnostics: RuntimeDiagnostics,
+  clipboard: ClipboardLike | undefined, storage?: StorageLike):
+  Promise<CopyResult> {
+  await recordQuota(diagnostics, storage);
+  const text = diagnostics.toText();
+  if (!clipboard) return { ok: false, text };
+  try {
+    await clipboard.writeText(text);
+    return { ok: true };
+  } catch {
+    return { ok: false, text };
+  }
+}
