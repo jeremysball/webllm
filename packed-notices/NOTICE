@@ -1,0 +1,6 @@
+K2 Horizon 0.9B prepacked INT4 browser distribution
+Upstream: Institute of Foundation Models (IFM)
+https://huggingface.co/IFM/K2-Horizon-0.9B/tree/6b4f28e81b8a77c8b44465a93a452eea198d4ceb
+Apache License 2.0; the accompanying LICENSE is the pinned upstream text.
+
+Changes: WebLLM exported the BF16 checkpoint to FP16 ONNX, repackaged its tokenizer configuration, and converted 197 weight projections to 32-value INT4 blocks plus FP16 scales. Remaining model tensors are FP16. This is a derivative export, not an official IFM INT4 distribution or an IFM endorsement. The manifest records the hash and weight encoding class for every distributed file.

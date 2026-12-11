@@ -1,0 +1,30 @@
+{
+  "type": "module",
+  "dependencies": {
+    "@awesome.me/webawesome": "3.16.0",
+    "@huggingface/tokenizers": "0.2.0",
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
+    "@wllama/wllama": "^4.0.0",
+    "esbuild": "0.28.2",
+    "lit": "3.3.3",
+    "onnxruntime-web": "1.31.1",
+    "quickjs-emscripten-core": "0.32.0",
+    "v86": "0.5.494"
+  },
+  "scripts": {
+    "build": "npm run check:ui && node build.mjs",
+    "start": "node server.mjs",
+    "test:workspace": "npm run build && node --test test/workspace.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint public/components",
+    "analyze": "node scripts/analyze-types.mjs",
+    "check:ui": "npm run typecheck && npm run lint && npm run analyze",
+    "test": "node --test test/generation.test.mjs test/model-catalog.test.mjs test/project-snapshot.test.mjs test/terminal-vm-close.test.mjs test/ui-type-analyzer.test.mjs"
+  },
+  "devDependencies": {
+    "eslint": "10.16.0",
+    "playwright-core": "^1.66.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

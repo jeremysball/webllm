@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {test} from 'node:test';
+import {build} from 'esbuild';
+import {chromium} from 'playwright-core';
+import { openSettings, closeSettings } from './helpers/settings.mjs';
+
+test('FP16 and INT4 diagnostics close network after preflight with a caught positive control', {timeout:85000}, async t=>{
+ const layout=JSON.parse(await readFile('onnx-export/k2-horizon-0.9b-int4/layout.json','utf8'));
+ const {version}=JSON.parse(await readFile('public/k2-packed-manifest.json','utf8'));
+ const common=['tokenizer.json','tokenizer_config.json','model.model.embed_tokens.weight','model.model.norm.weight',
+   ...Array.from({length:28},(_,layer)=>['input_layernorm.weight','post_attention_layernorm.weight'].map(name=>'model.model.layers.'+layer+'.'+name)).flat()];
+ const files=['model.onnx',...common,...Object.keys(layout.weights)].map(path=>({path,bytes:2}));
+ const q4=Object.entries(layout.weights).map(([path,[rows,cols,hash]])=>({path:path+'.q4',bytes:rows*cols*18/32,hash}));
+ const bundle=await build({stdin:{
+   resolveDir:process.cwd(),
+   contents:"import './public/components/ui.ts'; import './public/app.js';",
+ },bundle:true,write:false,format:'esm',
+   define:{__ONNX_FILES__:JSON.stringify(files),__INT4_PACK_WORKER_URL__:'"blank"'},
+   plugins:[{name:'fake-backend',setup(b){
+     b.onResolve({filter:/^onnxruntime-web\/all$/},()=>({path:'ort',namespace:'stub'}));
+     b.onResolve({filter:/^@huggingface\/tokenizers$/},()=>({path:'tok',namespace:'stub'}));
+     b.onLoad({filter:/^tok$/,namespace:'stub'},()=>({contents:"export class Tokenizer {encode(){return {ids:[101,102,103]}} decode(){return '</ifm|think_faster> fixture answer'}}"}));
+     b.onLoad({filter:/^ort$/,namespace:'stub'},()=>({contents:`
+       export const env={wasm:{}};
+       export class Tensor {constructor(type,data){this.data=data;this.location='cpu'} dispose(){} static fromMLTensor(t,opts){return {mlTensor:t,location:'ml-tensor',dispose:opts.dispose};}}
+       export const InferenceSession={async create(graph, options){
+         if(window.fixture.handoff) throw Error('Runtime setup after handoff');
+         if ((!env.wasm.wasmBinary && !(window.fixture.ordinary && env.wasm.wasmPaths?.wasm?.endsWith('.jsep.wasm'))) || !options.externalData.length || !graph.length) throw Error('Missing staged inputs');
+         const cpu=window.fixture.cpu;
+         const config=JSON.stringify(options.executionProviders);
+         if(cpu && (config!=='["wasm"]' ||
+             options.graphOptimizationLevel!=='disabled'))
+           throw Error('Expected only matching Wasm provider options');
+         if(!cpu && options.executionProviders[0].name!=='webnn')
+           throw Error('Expected WebNN provider');
+         if(cpu) env.wasm.numThreads=2;
+         if(cpu && window.fixture.ordinary) await window.closeDoor();
+         const isLayer=Boolean(options.preferredOutputLocation);
+         const sample=new Float16Array([1,2,3,4]);
+         if(isLayer && options.freeDimensionOverrides.capacity!==1024) throw Error('Unexpected diagnostic capacity');
+         return {outputNames:['logits'],release:async()=>{window.fixture.releases++;},async run(){
+           const fixture=window.fixture;
+           fixture.steps++;
+           if(fixture.oom)
+             throw Error('failed to call OrtRun(). ERROR_CODE: 6, ERROR_MESSAGE: std::bad_alloc');
+           if(fixture.bad&&fixture.steps===2) await fetch('./negative-control');
+           if(fixture.pause) await new Promise(resolve=>setTimeout(resolve,50));
+           if(!cpu) options.executionProviders[0].context.dispatch({devices:['cpu']},{},{});
+           if(isLayer){
+             const ml=()=>({location:'ml-tensor',mlTensor:{},dispose(){}});
+             return {present_key:ml(),present_value:ml(),output:ml()};
+           }
+           let output=sample;
+           if(fixture.ordinary){
+             fixture.heads++;
+             output=new Float16Array(fixture.heads===1?[0,0,1]:[0,1,0]);
+           }
+           if(fixture.int4) return {logits:new Tensor('float16',output)};
+           const next={logits:new Tensor('float16',output)};
+           for(let l=0;l<28;l++) for(const f of ['key','value']) next['present.'+l+'.'+f]=new Tensor('float16',sample);
+           return next;
+         }};
+       }};`}));
+   }}]});
+ const shell=(await readFile('public/index.bundled.html','utf8')).replace(/<script type="module" src="[^"]+"><\/script>/g,'');
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ for(const variant of ['pass','missing','positive','stop','unsupported','int4-packed','int4-legacy','int4-incomplete','int4-positive','ordinary-packed','ordinary-legacy','ordinary-incomplete','ordinary-prepare','cpu-pass','cpu-positive',
+   'cpu-chat','cpu-missing','cpu-block-int4','cpu-oom','cpu-stop']){
+   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
+   const cpu=variant.startsWith('cpu-')&&variant!=='cpu-block-int4';
+   const ordinary=variant.startsWith('ordinary')||variant==='cpu-chat';
+   const int4=variant.startsWith('int4')||variant.startsWith('ordinary');
+   page.setDefaultTimeout(10000);
+   await page.addInitScript(({variant,cpu,int4,ordinary})=>{
+     window.fixture={steps:0,bad:variant.endsWith('positive'),pause:variant.endsWith('stop'),handoff:false,int4,ordinary,cpu,heads:0,contexts:0,releases:0,oom:variant==='cpu-oom'};
+     Object.defineProperty(navigator,'ml',{value:cpu?undefined:{createContext:async()=>{fixture.contexts++; return {dispatch(){},createTensor:async()=>({destroy(){}}),writeTensor(){},destroy(){}}}}});
+     document.addEventListener('webllm:diagnostic-handoff',()=>window.fixture.handoff=true,{once:true});
+   },{variant,cpu,int4,ordinary});
+   let closed=false;
+   const after=[];
+   const before=[];
+   await page.exposeBinding('closeDoor',()=>{closed=true});
+   await page.addInitScript(()=>document.addEventListener('webllm:diagnostic-handoff',()=>void window.closeDoor(),{once:true}));
+   await page.route('**/*',async route=>{
+     const path=new URL(route.request().url()).pathname;
+     if(route.request().url()==='https://provider.fixture.test/available'){return route.fulfill({body:'available',headers:{'Access-Control-Allow-Origin':'*','Cross-Origin-Resource-Policy':'cross-origin'}});}
+     if(closed){after.push(path);return route.abort();}
+     before.push(path);
+     if(path==='/wllama/') return route.fulfill({contentType:'text/html',body:shell+'<script type="module" src="./probe.js"></script>'});
+     if(path.endsWith('/probe.js')) return route.fulfill({contentType:'text/javascript',body:bundle.outputFiles[0].text});
+     if(path.endsWith('.jsep.wasm')) return route.fulfill({contentType:'application/wasm',body:Buffer.from([0,1])});
+     return route.abort();
+   });
+   await page.goto('https://webnn.fixture.test/wllama/');
+   if(!variant.endsWith('missing')) await page.evaluate(async ({variant,int4,version,files,common,q4})=>{
+     const cache=await caches.open('k2-onnx-export-v1');
+     const put=(id,path,bytes,value)=>cache.put('./.onnx-cache/'+encodeURIComponent(id)+'/'+bytes+'/'+path,new Response(value));
+     if (!int4) for(const {path,bytes} of files) await put('public',path,bytes,'{}');
+     else {
+       for(const {path,bytes,hash} of q4) await put('public/q4-32/'+hash,path,bytes,'{}');
+       for(const [i,path] of common.entries()) {
+         const id=(variant.endsWith('legacy')||(variant.endsWith('incomplete')&&i%2))?'public':'public/'+version;
+         const value=path.endsWith('embed_tokens.weight')?new Uint8Array(1128*1536*2):'{}';
+         await put(id,path,2,value);
+       }
+     }
+   },{variant,int4,version,files,common,q4});
+   await openSettings(page);
+   await page.locator('#backend').selectOption(cpu?'onnx-cpu':'webnn');
+   if(variant==='unsupported') await page.locator('#backend').selectOption('cpu');
+   else await page.locator('#model').selectOption(int4?'k2-onnx-int4':'k2-onnx');
+   if(variant==='cpu-block-int4') {
+     await page.locator('#model').selectOption('k2-onnx-int4');
+     await page.locator('#backend').selectOption('onnx-cpu');
+     assert.equal(await page.locator('#backend').inputValue(),'webnn');
+     assert.equal(await page.locator('#model').inputValue(),'k2-onnx-int4');
+     assert.match(await page.locator('#onnx-model').innerText(),
+       /INT4 uses WebNN tensors/);
+     assert.deepEqual(await page.evaluate(()=>[fixture.steps,fixture.contexts]),[0,0]);
+     assert.ok(!before.some(path=>path.endsWith('.wasm')));
+     await page.close();
+     continue;
+   }
+   if(ordinary){
+     closed=!cpu;
+     assert.equal(await page.evaluate(()=>navigator.onLine),true);
+     assert.equal(await page.evaluate(()=>fetch('https://provider.fixture.test/available').then(r=>r.text())),'available');
+     if(variant==='ordinary-prepare'){
+       await page.locator('#prepare-model').click();
+       await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('cached on this device'));
+       assert.deepEqual(await page.evaluate(()=>[fixture.steps,fixture.contexts]),[0,0]);
+     } else {
+       await closeSettings(page);
+       await page.locator('#prompt').fill('Synthetic test prompt');
+       await page.locator('#chat-form button[type=submit]').click();
+       if(variant==='ordinary-incomplete'){
+         await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Choose Prepare model'));
+         assert.deepEqual(await page.evaluate(()=>[fixture.steps,fixture.contexts]),[0,0]);
+       } else {
+         await page.waitForFunction(()=>!document.querySelector('#chat-form button[type=submit]').disabled);
+         assert.match(await page.locator('#conversation').textContent(),/fixture answer/, await page.locator('#status').textContent());
+         assert.equal(await page.evaluate(()=>fixture.heads),2);
+         if(cpu) assert.equal(await page.evaluate(()=>fixture.contexts),0);
+       }
+     }
+     assert.deepEqual(after,[]);
+     assert.ok(!before.some(path=>path.includes('/onnx-int4/')));
+     await page.close();
+     continue;
+   }
+   await page.locator('#model-settings summary').click();
+   await page.getByText('Device diagnostics',{exact:true}).click();
+   const status=page.locator('#webnn-benchmark-status');
+   await page.locator('#run-webnn-benchmark').click();
+   if(variant.endsWith('stop')){
+     await page.waitForFunction(()=>fixture.steps>=1);
+     await page.locator('#stop-webnn-benchmark').click();
+   }
+   const match={pass:'Benchmark complete',missing:'Prepare model',positive:'did not complete',stop:'Benchmark stopped',unsupported:'Choose K2 Horizon','int4-packed':'Benchmark complete','int4-legacy':'Benchmark complete','int4-incomplete':'Prepare model','int4-positive':'did not complete','cpu-pass':'Benchmark complete',
+   'cpu-positive':'did not complete','cpu-missing':'Prepare model',
+   'cpu-oom':'ran out of runtime memory','cpu-stop':'Benchmark stopped'}[variant];
+   await page.waitForFunction(text=>document.querySelector('#webnn-benchmark-status').textContent.includes(text),match);
+   if(['pass','positive','stop','int4-packed','int4-legacy','int4-positive','cpu-pass','cpu-positive','cpu-oom','cpu-stop'].includes(variant)){
+     const event=page.waitForEvent('download');
+     await page.locator('#save-webnn-benchmark').click();
+     const report=JSON.parse(await readFile(await (await event).path(),'utf8'));
+     assert.equal(report.preset,int4?'k2-onnx-int4':'k2-onnx');
+     if(int4 && variant!=='int4-positive'){
+       assert.equal(report.runs.find(r=>r.stage==='Prefill').capacity,1024);
+       const rows=report.runs.filter(r=>r.stage==='Decode');
+       assert.equal(rows.length,8);
+       assert.deepEqual(rows.map(r=>r.pastTokens),[32,33,34,35,36,37,38,39]);
+       assert.ok(rows.every(r=>r.layerRuns===28&&r.calls===29&&r.devices.length===1&&r.devices[0]==='cpu'));
+       assert.equal(report.runs.find(r=>r.stage==='INT4 compiling and preparing KV').capacity,1024);
+       if (variant==='int4-packed') {
+         closed=false;
+         await page.evaluate(()=>{fixture.handoff=false;document.addEventListener('webllm:diagnostic-handoff',()=>{fixture.handoff=true;void window.closeDoor()},{once:true})});
+         await page.locator('#run-webnn-benchmark').click();
+         await page.waitForFunction(()=>document.querySelector('#webnn-benchmark-status').textContent.startsWith('Benchmark complete'));
+         const warmEvent=page.waitForEvent('download');
+         await page.locator('#save-webnn-benchmark').click();
+         const warmReport=JSON.parse(await readFile(await (await warmEvent).path(),'utf8'));
+         assert.equal(warmReport.runnerCache,'reused');
+         assert.equal(warmReport.runs.find(r=>r.stage==='INT4 preparing KV').capacity,1024);
+       }
+
+     }
+     assert.equal(report.requestedDevice,cpu?'cpu':'npu');
+     assert.equal(report.executionProvider,cpu?'wasm':'webnn');
+     if(cpu) assert.equal(await page.evaluate(()=>fixture.contexts),0);
+     if(variant==='cpu-stop'){
+       assert.equal(report.reportOutcome,'stopped');
+       assert.equal(await page.evaluate(()=>fixture.releases),1);
+     }
+     if(variant==='cpu-oom'){
+       assert.equal(await page.evaluate(()=>fixture.releases),1);
+       assert.equal(report.reportOutcome,'failed');
+       assert.equal(report.observedDevice,undefined);
+       const aborted=report.runs.find(r=>r.stage==='Prefill failed');
+       assert.equal(aborted.failure,'allocation');
+       assert.equal(aborted.ortErrorCode,6);
+     }
+     if(variant==='cpu-pass'){
+       assert.equal(report.wasmConfiguredThreads,2);
+       assert.equal(report.observedDevice,'cpu');
+       assert.equal(report.placementBasis,'wasm-only-session');
+       assert.deepEqual(report.runs.filter(r=>r.stage==='Decode')
+         .map(r=>r.pastTokens),[32,33,34,35,36,37,38,39]);
+     }
+     if(variant==='pass'){
+       assert.equal(report.runnerCache,'initialized');
+       assert.equal(report.runs.filter(x=>x.stage==='Decode').length,8);
+       assert.ok(report.runs.some(x=>x.devices?.includes('cpu')));
+       assert.ok(report.runs.some(x=>x.callsWithDevices===1));
+       assert.ok(report.runs.some(x=>x.stage==='Prefill'&&x.promptTokens===32));
+       assert.ok(report.runs.every(run=>!run.text&&!run.reasoning));
+       closed=false;
+       await page.evaluate(()=>{fixture.handoff=false;document.addEventListener('webllm:diagnostic-handoff',()=>{fixture.handoff=true;void window.closeDoor()},{once:true})});
+       await page.locator('#run-webnn-benchmark').click();
+       await page.waitForFunction(()=>document.querySelector('#webnn-benchmark-status').textContent.startsWith('Benchmark complete'));
+       const warmEvent=page.waitForEvent('download');
+       await page.locator('#save-webnn-benchmark').click();
+       const warmReport=JSON.parse(await readFile(await (await warmEvent).path(),'utf8'));
+       assert.equal(warmReport.runnerCache,'reused');
+       assert.equal(warmReport.runs.filter(r=>r.stage==='FP16 session initialization').length,0);
+
+     }
+   }
+   if(variant.endsWith('positive')) assert.deepEqual(after,['/wllama/negative-control']);
+   else assert.deepEqual(after,[]);
+   assert.equal(before.filter(p=>p.endsWith('.jsep.wasm')).length, ['pass','positive','stop','int4-packed','int4-legacy','int4-positive','cpu-pass','cpu-positive','cpu-oom','cpu-stop'].includes(variant)?1:0);
+   if(['missing','unsupported','int4-incomplete','cpu-missing'].includes(variant)) assert.ok(await page.locator('#webnn-benchmark-export').isHidden());
+   assert.ok(!before.some(path=>path.includes('/onnx-int4/manifest') || path.includes('/onnx-int4/k2-')));
+   await page.close();
+ }
+});

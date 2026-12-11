@@ -1,0 +1,11 @@
+node_modules/
+public/assets/
+public/linux/
+public/*.bundled.*
+vendor/omp-runtime/
+onnx-export/*
+!onnx-export/*.py
+!onnx-export/*.mjs
+!onnx-export/*source.json
+.env*
+*.log

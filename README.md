@@ -1,0 +1,48 @@
+# WebLLM browser workbench
+
+Chat runs in the browser using a local model. The app server serves files; it
+does not run inference. Use **Menu → Settings** to choose and prepare a model.
+Chat does not give the model project files or execute tools. Terminal is a
+separate workspace with its own explicit folder access.
+
+## Start from source
+
+Use Node.js 22.13+ (validated with Node.js 26) and npm. Run:
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open [the local app](http://127.0.0.1:18774/wllama/) in Chromium. The GGUF/Wasm
+backend is available without model, Linux, or font files in the checkout.
+Select **Prepare model** for an explicit first download from its pinned public
+model host. No weights are bundled. WebGPU support depends on the browser and
+device.
+
+`npm test` runs the lightweight, deterministic tests with no model downloads.
+`npm run check:ui` runs strict TypeScript, ESLint, and the separate type and
+80-column analyzer. Extended browser tests in `test/` may require Chromium
+and separately provided runtime/model fixtures. Use `SOURCE_DATE_EPOCH` in
+Unix seconds to make the build timestamp reproducible.
+
+## Optional local assets
+
+- **Terminal:** Open **Menu → Settings → Terminal packages** and import a
+  compatible verified ZIP obtained separately, or both of its matching parts.
+  This export contains no ZIP or download service. The installed package is
+  saved in the browser. The Terminal also needs a supported browser and the
+  indicated prepared GGUF model.
+- **ONNX:** The ONNX options in this export are disabled until a complete
+  matching FP16 export is supplied in `onnx-export/k2-horizon-0.9b-fp16/`
+  before running the build and the server. Keep the model graph, tokenizer
+  files, and external weight files together. WebNN features also need browser
+  support. The optional browser INT4 conversion uses its own layout inputs.
+  Model export inputs and notice text are included; model weights are not.
+- **Appearance:** This source edition uses system fonts. It does not include
+  the custom typefaces, deployment-specific styles, or private links from
+  other WebLLM deployments.
+
+Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+No project software license has been selected.

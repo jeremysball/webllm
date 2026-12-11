@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { writeFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { build } from 'esbuild';
+import { chromium } from 'playwright-core';
+import { openSettings } from './helpers/settings.mjs';
+
+test('Prepare WebNN requests staging only, without importing full ORT', {timeout:20000}, async t=>{
+  const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0'}});
+  t.after(()=>server.kill());
+  const [line]=await once(server.stdout,'data');
+  const url='http://'+String(line).match(/127\.0\.0\.1:\d+/)[0]+'/wllama/';
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({serviceWorkers:'block'});
+  await page.addInitScript(()=>Object.defineProperty(navigator,'ml',{value:{}}));
+  await page.route('**/onnx-int4/**/manifest.json',r=>r.fulfill({status:503}));
+  const assets=[];
+  page.on('request',r=>assets.push(r.url()));
+  await page.goto(url);
+  await openSettings(page);
+  await page.locator('#model').selectOption('k2-onnx-int4');
+  await page.locator('#prepare-model').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('HTTP 503'));
+  assert.ok(assets.some(url=>/\/onnx-stage-[A-Z0-9]+\.js$/.test(url)));
+  assert.ok(!assets.some(url=>/\/onnx-[A-Z0-9]+\.js$/.test(url)));
+  assert.ok(!assets.some(url=>/ort-wasm/.test(url)));
+});
+
+test('real browser clicks, paints and stops between simulated ORT compile units', {timeout:20000}, async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const observations=[];
+  for(const fallback of [false,true]){
+    const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
+    import {createInt4Model} from './public/onnx-int4.js';
+    window.trace={calls:[], frames:0, clicks:[], checkpoints:[]};
+    const count=()=>{ trace.frames++;requestAnimationFrame(count);};requestAnimationFrame(count);
+    new PerformanceObserver(list=>trace.checkpoints.push(...list.getEntries().map(e=>e.duration))).observe({type:'longtask',buffered:true});
+    const ctrl=new AbortController();
+    const model=createInt4Model({},async()=>({arrayBuffer:async()=>new ArrayBuffer(8)}),
+      status=>document.querySelector('p').textContent=status);
+    document.querySelector('#start').onclick=()=>{
+      trace.begin=performance.now();
+      document.querySelector('p').textContent='Starting';
+      model.begin(128,ctrl.signal).catch(e=>{trace.done=performance.now();trace.stopped=e.name;});
+    };
+    document.querySelector('#tab').onclick=()=>{trace.clicks.push(['tab',performance.now(),trace.frames]);};
+    document.querySelector('#stop').onclick=()=>{trace.clicks.push(['stop',performance.now(),trace.frames]);ctrl.abort();};
+    `},bundle:true,write:false,format:'esm',define:{__INT4_PACK_WORKER_URL__:'"/none"'},plugins:[{name:'synthetic-native-compile',setup(b){
+      if (process.env.DISABLE_CHECKPOINTS) {
+        b.onResolve({filter:/ui-checkpoint\.js$/},()=>({path:'no-yield',namespace:'no-yield'}));
+        b.onLoad({filter:/.*/,namespace:'no-yield'},()=>({contents:'export const paintCheckpoint=async()=>{};export const inputCheckpoint=()=>async()=>{};'}));
+      }
+      b.onResolve({filter:/^onnxruntime-web\/all$/},()=>({path:'fake',namespace:'fake'}));
+      b.onLoad({filter:/.*/,namespace:'fake'},()=>({contents:`export class Tensor {} export const InferenceSession={async create(){
+        const start=performance.now();
+        while(performance.now()-start<26) {} // one synchronous simulated native unit
+        trace.calls.push([start,performance.now(),trace.frames]);
+        return {release:async()=>{}};
+      }};`}));
+    }}]});
+    const page=await browser.newPage();
+    if(fallback)await page.addInitScript(()=>Object.defineProperty(window,'scheduler',{value:undefined}));
+    await page.route('https://fixture.test/**',r=>r.fulfill(r.request().url().endsWith('probe.js')
+      ?{contentType:'text/javascript',body:bundle.outputFiles[0].text}
+      :{contentType:'text/html',body:'<button id=start>Start</button><button id=tab>UI control</button><button id=stop>Stop</button><p></p><script type=module src="/probe.js"></script>'}));
+    await page.goto('https://fixture.test/');
+    await page.click('#start');
+    await page.waitForFunction(()=>window.trace.calls.length>=1);
+    await page.click('#tab');
+    await page.click('#stop');
+    await page.waitForFunction(()=>Boolean(window.trace.stopped));
+    const trace=await page.evaluate(()=>window.trace);
+    const tab=trace.clicks[0],stop=trace.clicks[1];
+    assert.equal(trace.stopped,'AbortError',JSON.stringify(trace));
+    assert.ok(trace.calls.length<12,JSON.stringify(trace));
+    assert.ok(tab[2]>0 && stop[2]>=tab[2],JSON.stringify(trace));
+    assert.ok(trace.done-stop[1]<160,JSON.stringify(trace));
+    observations.push({fallback,...trace});
+    await page.close();
+  }
+  if(process.env.TRACE_PATH)await writeFile(process.env.TRACE_PATH,JSON.stringify(observations,null,2));
+});
