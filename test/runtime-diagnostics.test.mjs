@@ -337,3 +337,30 @@ test('every catalog model name survives sanitizing, so none is hidden', () => {
   diagnostics.chat.cached('https://example.test/a/b.gguf');
   assert.equal(read(diagnostics).owners.chat.cachedModel, undefined);
 });
+
+function hostileThrowables() {
+  const getter = { get name() { throw new Error('boom name'); },
+    get message() { throw new Error('boom message'); } };
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  const trap = new Proxy({}, { get() { throw new Error('trap'); },
+    has() { throw new Error('trap'); } });
+  return [getter, proxy, trap];
+}
+
+test('hostile throwables never make classification throw', () => {
+  for (const hostile of hostileThrowables()) {
+    assert.doesNotThrow(() => { classifyError(hostile); });
+    assert.equal(classifyError(hostile), 'Unknown');
+    assert.doesNotThrow(() => { readableFailure(hostile); });
+    assert.notEqual(readableFailure(hostile).trim(), '');
+  }
+});
+
+test('fail() records a hostile throwable instead of throwing', () => {
+  for (const hostile of hostileThrowables()) {
+    const { diagnostics } = fresh();
+    assert.doesNotThrow(() => { diagnostics.chat.fail(hostile); });
+    assert.equal(read(diagnostics).owners.chat.errorClass, 'Unknown');
+  }
+});

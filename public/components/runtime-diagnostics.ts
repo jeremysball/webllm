@@ -48,14 +48,21 @@ function isErrorClass(value: unknown): value is ErrorClass {
   return errorClasses.some(name => name === value);
 }
 
+// A thrown value is untrusted: a getter can throw and a revoked Proxy throws
+// on every access. Reading it must never replace the error being handled.
 function text(value: unknown, key: 'name' | 'message'): string {
   if (typeof value === 'string') return key === 'message' ? value : '';
   if (typeof value !== 'object' || value === null) return '';
-  if (key === 'name') {
-    return 'name' in value && typeof value.name === 'string' ? value.name : '';
+  try {
+    if (key === 'name') {
+      return 'name' in value && typeof value.name === 'string'
+        ? value.name : '';
+    }
+    return 'message' in value && typeof value.message === 'string'
+      ? value.message : '';
+  } catch {
+    return '';
   }
-  return 'message' in value && typeof value.message === 'string'
-    ? value.message : '';
 }
 
 // The result is one of a fixed set of names; the message is only inspected.
