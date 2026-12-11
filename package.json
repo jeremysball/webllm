@@ -19,7 +19,7 @@
     "lint": "eslint public/components",
     "analyze": "node scripts/analyze-types.mjs",
     "check:ui": "npm run typecheck && npm run lint && npm run analyze",
-    "test": "node --test test/project-snapshot.test.mjs test/ui-type-analyzer.test.mjs test/pages-isolation.test.mjs"
+    "test": "node --test test/project-snapshot.test.mjs test/ui-type-analyzer.test.mjs test/pages-isolation.test.mjs test/typography-export.test.mjs"
   },
   "devDependencies": {
     "eslint": "10.16.0",

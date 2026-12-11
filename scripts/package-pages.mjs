@@ -1,7 +1,9 @@
 import {copyFile, mkdir, readFile, readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {dirname,join} from 'node:path';
-import {readingFontFiles,optionalFontFiles} from '../shell-files.mjs';
+import {
+  offhandFontFiles, readingFontFiles, optionalFontFiles,
+} from '../shell-files.mjs';
 
 const out = process.argv[2] || '_site';
 await mkdir(out); // A stale artifact is an error, not something to publish.
@@ -25,9 +27,20 @@ const copies = new Map([
   ['runtime/ort-wasm-simd-threaded.jsep.wasm',
     'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm'],
 ]);
-const allowedFont = /^fonts\/(?:public-sans-|ibm-plex-|source-sans-|atkinson-next-|jetbrains-mono-|lexend-|newsreader-|inconsolata-|cascadia-mono-)[A-Za-z0-9.-]+\/[A-Za-z0-9_.-]+(?:\.woff2|\.txt)$/;
-for (const [target,[source]] of [...readingFontFiles,...optionalFontFiles]) {
-  if (target !== 'fonts/PROVENANCE.txt' && !allowedFont.test(target))
+const allowedFont = new RegExp('^fonts/(?:' +
+  'public-sans-|ibm-plex-|source-sans-|atkinson-next-|jetbrains-mono-|' +
+  'lexend-|newsreader-|inconsolata-|cascadia-mono-' +
+  ')[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+(?:\\.woff2|\\.txt)$');
+const allowedOffhand = new Set([
+  'fonts/offhand/Offhand-Regular.woff2',
+  'fonts/offhand-small-hint/OffhandSmallHint-Regular.woff2',
+  'fonts/offhand/GUST-FONT-LICENSE.txt',
+]);
+for (const [target,[source]] of [
+  ...readingFontFiles, ...offhandFontFiles, ...optionalFontFiles,
+]) {
+  if (target !== 'fonts/PROVENANCE.txt' && !allowedOffhand.has(target) &&
+      !allowedFont.test(target))
     throw Error('Unapproved public font path: '+target);
   if (source !== 'vendor/'+target)
     throw Error('Unexpected source for public font: '+target);

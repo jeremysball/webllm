@@ -3,11 +3,15 @@ import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
+import WaRadioGroup from
+  '@awesome.me/webawesome/dist/components/radio-group/radio-group.js';
 import WaSelect from '@awesome.me/webawesome/dist/components/select/select.js';
 import {
   isReadingFont, readingFonts, readReadingFont, saveReadingFont,
 } from './reading-font-pref.js';
 import type { ReadingFont } from './reading-font-pref.js';
+import { readOffhandFont, saveOffhandFont } from './offhand-font-pref.js';
+import type { OffhandFont } from './offhand-font-pref.js';
 
 import {
   isMonoFont, monoFamilies, readMonoFont, saveMonoFont,
@@ -41,6 +45,7 @@ const publicSansZip =
 class WebllmReadingFont extends LitElement {
   private choice: ReadingFont = readReadingFont();
   private mono: MonoFont = readMonoFont();
+  private offhand: OffhandFont = readOffhandFont();
   private readonly installed = new Set<OptionalFont>();
   private restoring: Promise<void> | undefined;
   private controller: AbortController | undefined;
@@ -50,6 +55,7 @@ class WebllmReadingFont extends LitElement {
     super.connectedCallback();
     document.fonts.addEventListener('loadingdone', this.fontsLoaded);
     this.applyFont();
+    this.applyOffhand();
   }
 
   override disconnectedCallback(): void {
@@ -251,6 +257,21 @@ class WebllmReadingFont extends LitElement {
     });
   };
 
+  private applyOffhand(): void {
+    const { dataset } = document.documentElement;
+    if (this.offhand === 'small-hint') dataset.offhandFont = this.offhand;
+    else delete dataset.offhandFont;
+  }
+
+  private readonly changeOffhand = (event: Event): void => {
+    if (!(event.currentTarget instanceof WaRadioGroup)) return;
+    const choice = event.currentTarget.value;
+    if (choice !== 'regular' && choice !== 'small-hint') return;
+    this.offhand = choice;
+    saveOffhandFont(choice);
+    this.applyOffhand();
+  };
+
   protected override render(): TemplateResult {
     const reading = this.usable(this.choice);
     const mono = this.usable(this.mono);
@@ -437,8 +458,13 @@ class WebllmReadingFont extends LitElement {
       <webllm-download-progress .state=${this.progress}
         @download-cancel=${this.cancelDownload}>
       </webllm-download-progress>
-
-
+      <wa-radio-group label="Offhand heading font" orientation="horizontal"
+        hint="Experimental. Same outlines and spacing."
+        .value=${this.offhand} @change=${this.changeOffhand}>
+        <wa-radio value="regular">Offhand Regular v0.4 (default)</wa-radio>
+        <wa-radio value="small-hint">Offhand Small Hint v0.1</wa-radio>
+      </wa-radio-group>
+      <p class="offhand-heading-sample">Heading sample: Device diagnostics</p>
     `;
   }
 }

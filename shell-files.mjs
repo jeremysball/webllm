@@ -23,6 +23,12 @@ export const readingFontFiles = [
   ...fontFiles('fonts/', [['PROVENANCE.txt', plain]]),
 ];
 
+export const offhandFontFiles = fontFiles('fonts/', [
+  ['offhand/Offhand-Regular.woff2', 'font/woff2'],
+  ['offhand-small-hint/OffhandSmallHint-Regular.woff2', 'font/woff2'],
+  ['offhand/GUST-FONT-LICENSE.txt', plain],
+]);
+
 export const optionalFontFiles = [
   ...oflFonts('lexend-e2332cf', ['Lexend-Variable']),
   ...oflFonts('newsreader-8f0bd92',
@@ -35,4 +41,5 @@ export const shellFiles = [
   ...['manifest.webmanifest', 'icon-192.png', 'icon-512.png']
     .map(path => [path, 'public/' + path]),
   ...readingFontFiles.map(([path, [source]]) => [path, source]),
+  ...offhandFontFiles.map(([path, [source]]) => [path, source]),
 ];

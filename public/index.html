@@ -13,6 +13,31 @@
   <!-- lustreware-foundations -->
   <style>
     @font-face {
+      font-family: "Offhand";
+      src: url("./fonts/offhand/Offhand-Regular.woff2") format("woff2");
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Offhand Small Hint";
+      src: url("./fonts/offhand-small-hint/OffhandSmallHint-Regular.woff2")
+        format("woff2");
+      font-weight: 400;
+      font-display: swap;
+    }
+    :is(#chat-heading, #settings-title, .settings-panel > summary,
+        .offhand-heading-sample) {
+      --lw-font-copy: "Offhand", "Courier New", monospace;
+    }
+    :root[data-offhand-font="small-hint"] :is(
+        #chat-heading, #settings-title, .settings-panel > summary,
+        .offhand-heading-sample) {
+      --lw-font-copy: "Offhand Small Hint", "Offhand", "Courier New", monospace;
+    }
+    .offhand-heading-sample {
+      font: 400 1.0625rem/1.4 var(--lw-font-copy);
+    }
+    @font-face {
       font-family: "Public Sans";
       src: url("./fonts/public-sans-2.001/PublicSans-Regular.woff2")
         format("woff2");

@@ -1,1 +1,10 @@
-Open fonts only. Original SIL Open Font License texts are in each versioned directory.
+Other bundled and optional fonts retain the original SIL Open Font License
+texts in their versioned directories.
+
+Offhand Regular v0.4 (offhand/Offhand-Regular.woff2) and Offhand Small Hint
+Regular v0.1 (offhand-small-hint/OffhandSmallHint-Regular.woff2) are unmodified
+WebLLM-distributed WOFF2 builds derived from Latin Modern. Latin Modern was
+created by Bogusław Jackowski and Janusz M. Nowacki for the TeX Users Groups
+(copyright 2003 to 2021) and is based on Donald E. Knuth's Computer Modern.
+Offhand is distributed under the GUST Font License
+(offhand/GUST-FONT-LICENSE.txt).
