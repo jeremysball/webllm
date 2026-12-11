@@ -92,7 +92,12 @@ const scripts = Object.entries(metafile.outputs)
 const template = await readFile(new URL('index.html', publicDirectory), 'utf8');
 const terminalCSS = await readFile(
   new URL('./vendor/xterm/xterm.css', import.meta.url), 'utf8');
-const html = template.replace('<!-- terminal-styles -->',
+const publicBase = process.env.WEBLLM_PAGES_BASE;
+if (publicBase !== undefined && publicBase !== '/webllm/') {
+  throw new Error('Unexpected public Pages base');
+}
+const html = (publicBase ? template.replace('<base href="/wllama/">',
+  '<base href="' + publicBase + '">') : template).replace('<!-- terminal-styles -->',
   () => '<style>' + terminalCSS + '</style>')
   .replace('<!-- build-timestamp -->', () => buildTimestamp)
   .replace('<!-- app-scripts -->', () => scripts);

@@ -1,0 +1,49 @@
+import {copyFile, mkdir, readFile, readdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {dirname,join} from 'node:path';
+
+const out = process.argv[2] || '_site';
+await mkdir(out); // A stale artifact is an error, not something to publish.
+const sw = await readFile('public/sw.bundled.js', 'utf8');
+const array = label => JSON.parse(sw.match(new RegExp(
+  '^const ' + label + ' = (.*);$', 'm'))[1]);
+const pins = array('fileInfo');
+const copies = new Map([
+  ['index.html', 'public/index.bundled.html'],
+  ['sw.js', 'public/sw.bundled.js'],
+  ['manifest.webmanifest','public/manifest.webmanifest'],
+  ['icon-192.png','public/icon-192.png'],
+  ['icon-512.png','public/icon-512.png'],
+  ['THIRD_PARTY_NOTICES.md','THIRD_PARTY_NOTICES.md'],
+  ['notices/wllama-LICENSE','node_modules/@wllama/wllama/LICENCE'],
+  ['notices/onnxruntime-LICENSE','pages-notices/ONNXRuntime-LICENSE'],
+  ['notices/onnxruntime-ThirdPartyNotices.txt',
+    'pages-notices/ONNXRuntime-ThirdPartyNotices.txt'],
+  ['runtime/wasm/wllama.wasm','node_modules/@wllama/wllama/esm/wasm/wllama.wasm'],
+  ['runtime/ort-wasm-simd-threaded.jsep.wasm',
+    'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm'],
+]);
+for (const path of array('shellAssets')) {
+  if (!copies.has(path)) {
+    if (!/^assets\/[A-Za-z0-9_.-]+-[A-Z0-9]{8}\.js$/.test(path)) {
+      throw Error('Non-public shell entry: ' + path);
+    }
+    copies.set(path, 'public/' + path);
+  }
+}
+for (const path of array('runtimeAssets')) {
+  if (!path.startsWith('runtime/') || !copies.has(path))
+    throw Error('Non-public runtime requested: ' + path);
+}
+for (const [target,source] of copies) {
+  const bytes=await readFile(source);
+  const pin=pins[target];
+  if (pin&&(bytes.length!==pin.bytes ||
+      (pin.hash&&createHash('sha256').update(bytes).digest('hex')!==pin.hash)))
+    throw Error('Generated worker pin mismatch: ' + target);
+  const destination=join(out,target);
+  await mkdir(dirname(destination),{recursive:true});
+  await copyFile(source,destination);
+}
+console.log('Allowlisted Pages artifact',copies.size,'files',
+  (await readdir(out)).join(' '));
