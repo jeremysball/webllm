@@ -128,10 +128,11 @@ test('diagnostics record the sanitized class at the failing phase', () => {
   chat.event('download-started');
   chat.fail(new Error('No space available for this operation'));
   const view = read(diagnostics).owners.chat;
-  assert.equal(view.phase, 'downloading');
+  assert.equal(view.phase, 'failed');
+  assert.equal(view.failedDuring, 'downloading');
   assert.equal(view.errorClass, 'NoSpace');
   assert.equal(view.expectedBytes, 666184064);
-  assert.equal(view.lastEvent.name, 'download-started');
+  assert.equal(view.lastEvent.name, 'phase:failed');
   assert.match(view.explanation, /untouched/);
   assert.match(view.explanation, /only a hint/);
 });
@@ -363,4 +364,64 @@ test('fail() records a hostile throwable instead of throwing', () => {
     assert.doesNotThrow(() => { diagnostics.chat.fail(hostile); });
     assert.equal(read(diagnostics).owners.chat.errorClass, 'Unknown');
   }
+});
+
+test('a stopped download settles to canceled, not Downloading', () => {
+  const { diagnostics } = fresh();
+  const { omp } = diagnostics;
+  omp.startPreparation();
+  omp.enter('downloading');
+  omp.fail(new DOMException('The operation was aborted.', 'AbortError'));
+  const view = read(diagnostics).owners.omp;
+  assert.equal(view.phase, 'canceled');
+  assert.equal(view.failedDuring, 'downloading');
+  assert.equal(view.errorClass, 'AbortError');
+  assert.match(diagnostics.label('omp'), /Canceled/);
+});
+
+test('a failed request settles to failed, not Running inference', () => {
+  const { diagnostics } = fresh();
+  const { omp } = diagnostics;
+  omp.beginRequest();
+  omp.inferenceStarted();
+  omp.failWith('RequestFailed');
+  const view = read(diagnostics).owners.omp;
+  assert.equal(view.phase, 'failed');
+  assert.equal(view.failedDuring, 'inference');
+  assert.equal(view.errorClass, 'RequestFailed');
+  assert.match(diagnostics.label('omp'), /Failed/);
+});
+
+test('a second failure keeps where the first one happened', () => {
+  const { diagnostics } = fresh();
+  const { chat } = diagnostics;
+  chat.enter('saving');
+  chat.failWith('NoSpace');
+  chat.failWith('Unknown');
+  assert.equal(read(diagnostics).owners.chat.failedDuring, 'saving');
+});
+
+test('a new attempt clears the failure settlement', () => {
+  const { diagnostics } = fresh();
+  const { chat } = diagnostics;
+  chat.enter('saving');
+  chat.failWith('NoSpace');
+  chat.startPreparation();
+  const view = read(diagnostics).owners.chat;
+  assert.equal(view.phase, 'checking-cache');
+  assert.equal(view.failedDuring, undefined);
+  assert.equal(view.errorClass, undefined);
+});
+
+test('a missing engine goes through the phase event like any change', () => {
+  const { now, diagnostics } = fresh();
+  const { omp } = diagnostics;
+  omp.beginRequest();
+  now.advance(500);
+  omp.failWith('MissingEngine');
+  const view = read(diagnostics).owners.omp;
+  assert.equal(view.phase, 'not-prepared');
+  assert.equal(view.errorClass, 'MissingEngine');
+  assert.equal(view.lastEvent.name, 'phase:not-prepared');
+  assert.equal(view.lastEvent.msAgo, 0);
 });

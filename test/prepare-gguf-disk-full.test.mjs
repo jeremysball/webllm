@@ -146,7 +146,8 @@ test('diagnostics show the saving phase, class and expected bytes',
     const diagnostics = new RuntimeDiagnostics();
     await failToSave(w, diagnostics);
     const view = diagnostics.snapshot().owners;
-    assert.equal(view.chat.phase, 'saving');
+    assert.equal(view.chat.phase, 'failed');
+    assert.equal(view.chat.failedDuring, 'saving');
     assert.equal(view.chat.errorClass, 'QuotaExceeded');
     assert.equal(view.chat.expectedBytes, 2 * gib);
     assert.equal(view.chat.loadedBytes, 2 * gib);

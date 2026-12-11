@@ -10,7 +10,7 @@ export type RuntimeOwner = typeof owners[number];
 export const phases = [
   'idle', 'not-prepared', 'checking-cache', 'downloading', 'saving',
   'verifying', 'cached', 'loading', 'ready', 'request', 'inference',
-  'delivery',
+  'delivery', 'failed', 'canceled',
 ] as const;
 export type RuntimePhase = typeof phases[number];
 
@@ -138,6 +138,7 @@ interface OwnerState {
   loadedBytes?: number;
   lastEvent?: { name: RuntimeEvent; at: number };
   errorClass?: ErrorClass;
+  failedDuring?: RuntimePhase;
   quota?: Quota;
   timings: Timings;
   requestAt?: number;
@@ -181,6 +182,9 @@ export class OwnerRecorder {
   enter(phase: RuntimePhase): void {
     if (!isPhase(phase)) return;
     this.state.phase = phase;
+    if (phase !== 'failed' && phase !== 'canceled') {
+      delete this.state.failedDuring;
+    }
     this.event(`phase:${phase}`);
     this.changed();
   }
@@ -347,8 +351,16 @@ export class OwnerRecorder {
 
   failWith(cls: ErrorClass): void {
     if (!isErrorClass(cls)) return;
-    this.state.errorClass = cls;
-    if (cls === 'MissingEngine') this.state.phase = 'not-prepared';
+    const { state } = this;
+    const during = state.phase;
+    if (cls === 'MissingEngine') this.enter('not-prepared');
+    else {
+      // The first failure keeps the place where it happened.
+      const settled = during === 'failed' || during === 'canceled';
+      this.enter(cls === 'AbortError' ? 'canceled' : 'failed');
+      if (!settled) state.failedDuring = during;
+    }
+    state.errorClass = cls;
     this.changed();
   }
 }
@@ -367,6 +379,8 @@ const phaseLabels: Record<RuntimePhase, string> = {
   'request': 'Request received',
   'inference': 'Running inference',
   'delivery': 'Delivered to terminal',
+  'failed': 'Failed',
+  'canceled': 'Canceled',
 };
 
 export interface OwnerView {
@@ -383,6 +397,7 @@ export interface OwnerView {
   readonly loadedBytes: number | undefined;
   readonly lastEvent: { name: RuntimeEvent; msAgo: number } | undefined;
   readonly errorClass: ErrorClass | undefined;
+  readonly failedDuring: RuntimePhase | undefined;
   readonly explanation: string | undefined;
   readonly timingsMs: Timings | undefined;
   readonly quotaHint: {
@@ -504,6 +519,7 @@ export class RuntimeDiagnostics {
         name: state.lastEvent.name, msAgo: Math.round(at - state.lastEvent.at),
       },
       errorClass: cls,
+      failedDuring: state.failedDuring,
       explanation,
       timingsMs: roundTimings(timings),
       quotaHint: state.quota && {

@@ -144,8 +144,8 @@ test('failures record a sanitized class on the OMP owner only', async () => {
   const cases = [
     [undefined, 'MissingEngine', 'not-prepared'],
     [{ createChatCompletion() { throw new Error(secretPrompt); } },
-      'RequestFailed', 'inference'],
-    [twoTurnModel('x'.repeat(70000)), 'ResponseTooLarge', 'inference'],
+      'RequestFailed', 'failed'],
+    [twoTurnModel('x'.repeat(70000)), 'ResponseTooLarge', 'failed'],
   ];
   for (const [model, errorClass, phase] of cases) {
     const diagnostics = new RuntimeDiagnostics();
