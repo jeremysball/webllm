@@ -99,10 +99,27 @@
       --receipt-tool: #006481;
       --receipt-done: #487018;
     }
-    .lustreware::selection,
-    .lustreware ::selection {
-      background-color: var(--selection-fill);
-      color: var(--selection-ink);
+    /* Keep the terminal screen outside the shell's selection rules. */
+    :where(
+      .topbar, .state-strip, .app-feedback, .chat > :not(#terminal-panel),
+      .terminal-toolbar, #settings-dialog, footer.frame
+    ) {
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    :is(
+      .reading-prose, .code-block pre, .message-archive pre,
+      .thinking-excerpts pre, .generation-detail pre, #output,
+      #prompt, #onnx-mirror, webllm-int4-source-settings input,
+      .typography-code-sample
+    ) {
+      -webkit-user-select: text;
+      user-select: text;
+
+      &::selection, & ::selection {
+        background-color: var(--selection-fill);
+        color: var(--selection-ink);
+      }
     }
     @media (forced-colors: active) {
       :root, :root[data-lw-surface=paper] {
