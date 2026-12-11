@@ -47,19 +47,22 @@ async function start(status: HTMLElement) {
     return;
   }
   const scope = new URL('./', document.baseURI);
+  const path = location.pathname;
+  const latest = new URL('latest/', scope).pathname;
+  const attempt = reloadKey + ':' + path;
   const blocked = 'Browser isolation was not established. ' +
     'See offline setup details or reload manually.';
   try {
     const workers = navigator.serviceWorker;
     if (scope.origin !== location.origin ||
-        scope.pathname !== location.pathname ||
-        sessionStorage.getItem(reloadKey) !== null ||
+        (path !== scope.pathname && path !== latest) ||
+        sessionStorage.getItem(attempt) !== null ||
         !await waitForController(workers, scope) ||
         document.querySelector('#chat-form button[type=submit]:disabled')) {
       show('blocked', blocked);
       return;
     }
-    sessionStorage.setItem(reloadKey, '1');
+    sessionStorage.setItem(attempt, '1');
     const prompt = document.querySelector('#prompt');
     if (prompt instanceof HTMLTextAreaElement && prompt.value) {
       // The app restores this as text only, using its existing update path.

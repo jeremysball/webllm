@@ -181,9 +181,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(scopePath)) return;
   const path = url.pathname.slice(scopePath.length);
-  if ((event.request.mode === 'navigate' && path === '') || assets.has(path)) {
+  const navigating = event.request.mode === 'navigate';
+  const latest = navigating && path === 'latest/';
+  if ((navigating && path === '') || latest || assets.has(path)) {
     event.respondWith(/* pages-isolation */(async () =>
-      await caches.match(new URL(path, shellURL), { cacheName: shellCache }) ?? fetch(event.request))());
+      latest ? fetch(event.request, { cache: 'reload' }) :
+        await caches.match(new URL(path, shellURL), { cacheName: shellCache }) ?? fetch(event.request))());
   } else if (/^assets\/[A-Za-z0-9._-]+-[A-Z0-9]{8}\.js$/.test(path)) {
     event.respondWith((async () => {
       const key = new URL(path, shellURL);

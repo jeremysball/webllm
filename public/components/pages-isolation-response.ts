@@ -6,7 +6,8 @@ interface ShellFetchEvent {
 export function respond(
   event: ShellFetchEvent, path: string, pending: Promise<Response>,
 ): void {
-  const document = path === '' && event.request.mode === 'navigate';
+  const document = (path === '' || path === 'latest/') &&
+    event.request.mode === 'navigate';
   if (!document && event.request.destination !== 'worker') {
     event.respondWith(pending);
     return;

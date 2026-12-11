@@ -24,7 +24,7 @@ test('only the mapped shell and workers gain isolation headers', async () => {
     'Content-Type': 'text/html', 'Content-Encoding': 'gzip',
     'Content-Length': '3',
   } });
-  assert.equal(await responseFor('latest/', navigation, source), source);
+  assert.equal(await responseFor('other/', navigation, source), source);
   const shell = await responseFor('', navigation, source);
   assert.equal(shell.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
   assert.equal(shell.headers.get('Cross-Origin-Embedder-Policy'),
@@ -33,6 +33,13 @@ test('only the mapped shell and workers gain isolation headers', async () => {
   assert.equal(shell.headers.get('Content-Encoding'), null);
   assert.equal(shell.headers.get('Content-Length'), null);
   assert.equal(await shell.text(), 'app');
+  const latest = await responseFor('latest/', navigation,
+    new Response('network build'));
+  assert.equal(latest.headers.get('Cross-Origin-Opener-Policy'),
+    'same-origin');
+  assert.equal(latest.headers.get('Cross-Origin-Embedder-Policy'),
+    'require-corp');
+  assert.equal(await latest.text(), 'network build');
   const module = await responseFor('assets/worker.js', worker,
     new Response('code'));
   assert.equal(module.headers.get('Cross-Origin-Opener-Policy'), null);
