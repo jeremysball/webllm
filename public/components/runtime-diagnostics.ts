@@ -28,7 +28,8 @@ export const errorClasses = [
 ] as const;
 export type ErrorClass = typeof errorClasses[number];
 
-const backends = ['cpu', 'gpu', 'webnn', 'onnx-cpu'];
+const onnxBackends = ['webnn', 'onnx-cpu'];
+const backends = ['cpu', 'gpu', ...onnxBackends];
 const buildPattern = /^[\da-f]{64}$/u;
 // Catalog display names only. No slash, backslash or colon, so no path or URL.
 const labelPattern = /^[A-Za-z\d][A-Za-z\d .+_-]{0,63}$/u;
@@ -163,19 +164,23 @@ export interface GenerationObservation {
 export class OwnerRecorder {
   readonly state: OwnerState = { phase: 'idle', timings: {} };
   private readonly now: () => number;
+  private readonly changed: () => void;
 
-  constructor(now: () => number) {
+  constructor(now: () => number, changed: () => void = () => {}) {
     this.now = now;
+    this.changed = changed;
   }
 
   enter(phase: RuntimePhase): void {
     if (!isPhase(phase)) return;
     this.state.phase = phase;
     this.event(`phase:${phase}`);
+    this.changed();
   }
 
   event(name: RuntimeEvent): void {
     if (isEvent(name)) this.state.lastEvent = { name, at: this.now() };
+    this.changed();
   }
 
   // A new preparation clears the previous attempt's transient facts only.
@@ -186,11 +191,13 @@ export class OwnerRecorder {
     delete state.loadedBytes;
     state.timings = {};
     this.enter('checking-cache');
+    this.changed();
   }
 
   expectBytes(value: number): void {
     const expected = bytes(value);
     if (expected !== undefined) this.state.expectedBytes = expected;
+    this.changed();
   }
 
   progress(loaded: number, total?: number): void {
@@ -203,6 +210,7 @@ export class OwnerRecorder {
       if (state.phase === 'downloading' && done !== undefined &&
         done >= expected) this.enter('saving');
     }
+    this.changed();
   }
 
   backend(selection: { selected?: string; loaded?: string }): void {
@@ -210,6 +218,7 @@ export class OwnerRecorder {
     const loaded = backend(selection.loaded);
     if (selected) this.state.selectedBackend = selected;
     if (loaded) this.state.loadedBackend = loaded;
+    this.changed();
   }
 
   quotaHint({ usage, quota }: { usage: number; quota: number }): void {
@@ -218,23 +227,27 @@ export class OwnerRecorder {
     if (used !== undefined && limit !== undefined) {
       this.state.quota = { usage: used, quota: limit };
     }
+    this.changed();
   }
 
   requireModel(name: string): void {
     const value = label(name);
     if (value) this.state.requiredModel = value;
+    this.changed();
   }
 
   cached(name: string): void {
     const value = label(name);
     if (value) this.state.cachedModel = value;
     this.enter('cached');
+    this.changed();
   }
 
   loaded(name: string): void {
     const value = label(name);
     if (value) this.state.loadedModel = value;
     this.enter('ready');
+    this.changed();
   }
 
   notPrepared(required: string): void {
@@ -242,6 +255,7 @@ export class OwnerRecorder {
     delete this.state.errorClass;
     this.requireModel(required);
     this.enter('not-prepared');
+    this.changed();
   }
 
   beginRequest(): void {
@@ -255,12 +269,14 @@ export class OwnerRecorder {
     state.requestAt = this.now();
     this.event('request-received');
     this.enter('request');
+    this.changed();
   }
 
   inferenceStarted(): void {
     this.state.inferenceAt = this.now();
     this.enter('inference');
     this.event('inference-started');
+    this.changed();
   }
 
   // Counts and flags only. Streamed text never enters the recorder.
@@ -280,6 +296,7 @@ export class OwnerRecorder {
       }
     }
     if (visible === true) this.markVisible(at);
+    this.changed();
   }
 
   inferenceFinished(): void {
@@ -292,18 +309,21 @@ export class OwnerRecorder {
       state.timings.decode = at - state.firstTokenAt;
     }
     this.event('inference-finished');
+    this.changed();
   }
 
   delivered(): void {
     this.state.deliveredAt = this.now();
     this.enter('delivery');
     this.event('delivered');
+    this.changed();
   }
 
   // OMP output counts only after the response reached the guest.
   visibleOutput(): void {
     if (this.state.deliveredAt === undefined) return;
     this.markVisible(this.now());
+    this.changed();
   }
 
   private markVisible(at: number): void {
@@ -315,12 +335,14 @@ export class OwnerRecorder {
 
   fail(error: unknown): void {
     this.failWith(classifyError(error));
+    this.changed();
   }
 
   failWith(cls: ErrorClass): void {
     if (!isErrorClass(cls)) return;
     this.state.errorClass = cls;
     if (cls === 'MissingEngine') this.state.phase = 'not-prepared';
+    this.changed();
   }
 }
 
@@ -342,7 +364,7 @@ const phaseLabels: Record<RuntimePhase, string> = {
 
 export interface OwnerView {
   readonly owner: RuntimeOwner;
-  readonly provider: 'wllama';
+  readonly provider: 'wllama' | 'onnx-runtime';
   readonly route: 'chat' | 'omp-bridge';
   readonly phase: RuntimePhase;
   readonly selectedBackend: string | undefined;
@@ -370,7 +392,11 @@ export interface DiagnosticsSnapshot {
 export interface DiagnosticsOptions {
   readonly now?: () => number;
   readonly build?: string;
+  // A broken view must not break recording, and must not vanish either.
+  readonly onSubscriberError?: (error: unknown) => void;
 }
+
+type Listener = (owner: RuntimeOwner) => void;
 
 function roundTimings(timings: Timings): Timings | undefined {
   const keys = ['prefill', 'firstToken', 'decode', 'inference',
@@ -415,14 +441,30 @@ export class RuntimeDiagnostics {
   readonly omp: OwnerRecorder;
   private readonly now: () => number;
   private readonly build: string | undefined;
+  private readonly listeners = new Set<Listener>();
+  private readonly onSubscriberError: (error: unknown) => void;
 
-  constructor({ now = () => performance.now(), build }: DiagnosticsOptions
-    = {}) {
+  constructor({ now = () => performance.now(), build, onSubscriberError }:
+  DiagnosticsOptions = {}) {
     this.now = now;
     this.build = typeof build === 'string' && buildPattern.test(build)
       ? build : undefined;
-    this.chat = new OwnerRecorder(now);
-    this.omp = new OwnerRecorder(now);
+    this.onSubscriberError = onSubscriberError ??
+      (error => { reportError(error); });
+    this.chat = new OwnerRecorder(now, () => { this.notify('chat'); });
+    this.omp = new OwnerRecorder(now, () => { this.notify('omp'); });
+  }
+
+  // Returns the function that stops listening.
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  private notify(owner: RuntimeOwner): void {
+    for (const listener of this.listeners) {
+      try { listener(owner); } catch (error) { this.onSubscriberError(error); }
+    }
   }
 
   label(owner: RuntimeOwner): string {
@@ -439,7 +481,9 @@ export class RuntimeDiagnostics {
       explanation = notPreparedExplanation(state, this.chat.state);
     } else if (cls) explanation = failureExplanations[cls];
     return {
-      owner, provider: 'wllama',
+      owner,
+      provider: onnxBackends.includes(state.selectedBackend ?? '')
+        ? 'onnx-runtime' : 'wllama',
       route: owner === 'chat' ? 'chat' : 'omp-bridge',
       phase: state.phase,
       selectedBackend: state.selectedBackend,

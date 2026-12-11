@@ -260,3 +260,67 @@ test('thrown strings and objects are not echoed', () => {
   for (const needle of needles) assert.ok(!text.includes(needle), needle);
   assert.equal(read(diagnostics).owners.chat.errorClass, 'Unknown');
 });
+
+test('subscribers hear each owner change and can unsubscribe', () => {
+  const { diagnostics } = fresh();
+  const heard = [];
+  const stop = diagnostics.subscribe(owner => heard.push(owner));
+  diagnostics.chat.startPreparation();
+  diagnostics.omp.notPrepared(q4);
+  assert.deepEqual([...new Set(heard)], ['chat', 'omp']);
+  const count = heard.length;
+  assert.ok(count >= 2);
+  stop();
+  diagnostics.chat.enter('downloading');
+  diagnostics.omp.fail(new Error('x'));
+  assert.equal(heard.length, count);
+});
+
+test('a throwing subscriber does not break recording', () => {
+  const reported = [];
+  const { diagnostics } = fresh({
+    onSubscriberError: error => reported.push(error),
+  });
+  const heard = [];
+  diagnostics.subscribe(() => { throw new Error('broken view'); });
+  diagnostics.subscribe(owner => heard.push(owner));
+  diagnostics.chat.enter('loading');
+  assert.equal(read(diagnostics).owners.chat.phase, 'loading');
+  // The failure is reported, not swallowed, and later views still update.
+  assert.ok(reported.length > 0);
+  assert.equal(reported[0].message, 'broken view');
+  assert.ok(heard.length > 0);
+});
+
+test('every mutator notifies, so a view never goes stale', () => {
+  const calls = {
+    startPreparation: [], enter: ['loading'], event: ['cache-hit'],
+    expectBytes: [10], progress: [1, 10], backend: [{ selected: 'cpu' }],
+    quotaHint: [{ usage: 1, quota: 2 }], requireModel: [q4],
+    cached: [q8], loaded: [q8], notPrepared: [q4], beginRequest: [],
+    inferenceStarted: [], observeGeneration: [{ tokens: 1 }],
+    inferenceFinished: [], delivered: [], visibleOutput: [],
+    fail: [new Error('x')], failWith: ['Unknown'],
+  };
+  for (const [method, args] of Object.entries(calls)) {
+    const { diagnostics } = fresh();
+    let heard = 0;
+    diagnostics.subscribe(() => { heard += 1; });
+    // Visible output only counts once the reply was delivered.
+    if (method === 'visibleOutput') diagnostics.omp.delivered();
+    heard = 0;
+    diagnostics.omp[method](...args);
+    assert.ok(heard > 0, `${method} did not notify`);
+  }
+});
+
+test('an ONNX selection is not reported as a Wllama provider', () => {
+  const { diagnostics } = fresh();
+  assert.equal(read(diagnostics).owners.chat.provider, 'wllama');
+  diagnostics.chat.backend({ selected: 'webnn' });
+  const view = read(diagnostics).owners.chat;
+  assert.equal(view.provider, 'onnx-runtime');
+  assert.equal(view.selectedBackend, 'webnn');
+  diagnostics.chat.backend({ selected: 'cpu' });
+  assert.equal(read(diagnostics).owners.chat.provider, 'wllama');
+});
