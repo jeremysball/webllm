@@ -1,9 +1,28 @@
 import type { ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
+import type { OwnerRecorder } from './runtime-diagnostics.js';
 
+// A failure is recorded and rethrown. Nothing here removes, truncates or
+// clears stored data: the manager is limited to the two calls below, so an
+// existing valid model, chats and project files survive a failed save.
 export async function prepareGGUF(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   url: string, signal: AbortSignal, run: PreparationRun,
+  recorder?: OwnerRecorder,
+): Promise<void> {
+  recorder?.startPreparation();
+  try {
+    await acquire(manager, url, signal, run, recorder);
+  } catch (error) {
+    recorder?.fail(error);
+    throw error;
+  }
+}
+
+async function acquire(
+  manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
+  url: string, signal: AbortSignal, run: PreparationRun,
+  recorder: OwnerRecorder | undefined,
 ): Promise<void> {
   // The same cache lookup as getModelOrDownload, made explicit because its
   // progress callback alone cannot distinguish a hit from a full download.
@@ -12,8 +31,12 @@ export async function prepareGGUF(
   const cached = models.find(model => model.url === url &&
     model.mmprojUrl === undefined && model.draftUrl === undefined &&
     model.loraUrls.length === 0);
-  if (cached) run.from('Browser cache · Wllama checked file sizes');
-  else {
+  if (cached) {
+    recorder?.event('cache-hit');
+    run.from('Browser cache · Wllama checked file sizes');
+  } else {
+    recorder?.event('cache-miss');
+    recorder?.enter('downloading');
     run.phase('Downloading and saving GGUF files');
     run.from('Network source contacted · saved bytes may be resumed');
   }
@@ -25,10 +48,12 @@ export async function prepareGGUF(
       run.measure('Download progress (may include resumed bytes)',
         loaded, 'bytes', expected);
       run.progress(loaded, expected);
+      recorder?.progress(loaded, expected);
     },
   });
   signal.throwIfAborted();
   if (!cached) {
+    recorder?.enter('verifying');
     run.phase('Checking saved GGUF file sizes');
     const validity: string = model.validate();
     if (validity !== 'valid') {
