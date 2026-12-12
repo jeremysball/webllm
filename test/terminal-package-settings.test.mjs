@@ -77,20 +77,11 @@ test('the Settings panel manages the exact Terminal ZIP locally', {
   assert.deepEqual(runtimeRequests, []);
   const input = panel.locator('input[type=file]');
   assert.ok(await input.getAttribute('accept').then(value =>
-    value.includes('.bin')));
-  if (first && second && bad) {
+    value.includes('.zip') && !value.includes('.bin')));
+  if (first) {
     await input.setInputFiles(first);
-    await panel.getByRole('status').getByText(/both matching package parts/)
-      .waitFor();
-    await input.setInputFiles([first, bad]);
-    await panel.getByRole('status').getByText(/Import failed:/).waitFor();
-    assert.doesNotMatch(await panel.getByRole('status').innerText(),
-      /both matching package parts/);
-    await panel.getByText('No Terminal runtime installed.').waitFor();
-    await input.setInputFiles([second, first]);
-    await panel.getByText('Installed runtime: omp-read-1', {exact: true})
-      .waitFor();
-    await panel.getByRole('button', {name: 'Remove omp-read-1'}).click();
+    await panel.getByRole('status')
+      .getByText(/complete Terminal ZIP/).waitFor();
     await panel.getByText('No Terminal runtime installed.').waitFor();
   }
   await panel.locator('input[type=file]').setInputFiles(archive);
