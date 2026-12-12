@@ -5,7 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
-import { openSettings } from './helpers/settings.mjs';
+import { openSettings, selectRuntime } from './helpers/settings.mjs';
 import { packedGitHubRef } from '../public/onnx-source.js';
 
 test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle', {timeout:20000}, async t=>{
@@ -16,7 +16,8 @@ test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle'
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
   t.after(()=>browser.close());
   const page=await browser.newPage({serviceWorkers:'block'});
-  await page.addInitScript(()=>Object.defineProperty(navigator,'ml',{value:{}}));
+  await page.addInitScript(()=>Object.defineProperty(navigator,'ml',
+    {value:{createContext:async()=>({})}}));
   const pages = 'https://raw.githubusercontent.com/jeremysball/' +
     'webllm-int4-assets/' + packedGitHubRef + '/k2-horizon-09b-int4-v1/';
   const mirror = 'https://mirror.example/k2-int4/';
@@ -31,7 +32,7 @@ test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle'
   page.on('request',r=>assets.push(r.url()));
   await page.goto(url);
   await openSettings(page);
-  await page.locator('#model').selectOption('k2-onnx-int4');
+  await selectRuntime(page, {model: 'k2-onnx-int4'});
   const settings = page.locator('#int4-source-panel');
   await settings.locator('summary').click();
   await page.waitForFunction(() => document.querySelector('#int4-pack-status')

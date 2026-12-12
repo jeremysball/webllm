@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {chromium} from 'playwright-core';
 import {serveBrowserEntry} from './helpers/browser-entry.mjs';
-import {openSettings, closeSettings} from './helpers/settings.mjs';
+import {
+  openSettings, closeSettings, selectRuntime, runtimeValues,
+} from './helpers/settings.mjs';
 
 test('a prepared WebNN model cannot gate or power the local shell',
   {timeout:20000}, async t => {
@@ -76,7 +78,8 @@ test('a prepared WebNN model cannot gate or power the local shell',
       window.modelFetches = [];
       window.shellInput = '';
       window.showDirectoryPicker = async () => undefined;
-      Object.defineProperty(navigator,'ml',{value:{}});
+      Object.defineProperty(navigator,'ml',
+        {value:{createContext:async()=>({})}});
     });
     await page.goto(origin);
     const paths = ['model.onnx','tokenizer.json','tokenizer_config.json',
@@ -90,8 +93,7 @@ test('a prepared WebNN model cannot gate or power the local shell',
     assert.equal(prepared,paths.length);
     await page.locator('#prompt').fill('Keep the Chat draft.');
     await openSettings(page);
-    await page.locator('#model').selectOption('k2-onnx');
-    await page.locator('#backend').selectOption('webnn');
+    await selectRuntime(page, {model: 'k2-onnx', backend: 'webnn'});
     await closeSettings(page);
     await page.locator('#terminal-tab').click();
     await page.locator('#terminal-mode-linux').click();
@@ -129,8 +131,8 @@ test('a prepared WebNN model cannot gate or power the local shell',
       window.loads,window.modelFetches.length,
       Boolean(window.resolveCurrentModel()),
     ]),[0,0,false]);
-    assert.equal(await page.locator('#model').inputValue(),'k2-onnx');
-    assert.equal(await page.locator('#backend').inputValue(),'webnn');
+    assert.equal((await runtimeValues(page)).model,'k2-onnx');
+    assert.equal((await runtimeValues(page)).backend,'webnn');
 
     await page.locator('#terminal-inference > summary').click();
     await page.locator('#terminal-prepare').click();
@@ -169,5 +171,5 @@ test('a prepared WebNN model cannot gate or power the local shell',
     await page.waitForFunction(()=>window.shellCloses===1);
     await page.getByRole('button',{name:'Back to chat'}).click();
     assert.equal(await page.locator('#prompt').inputValue(),'Keep the Chat draft.');
-    assert.equal(await page.locator('#model').inputValue(),'k2-onnx');
+    assert.equal((await runtimeValues(page)).model,'k2-onnx');
   });

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
-import { openSettings, closeSettings } from './helpers/settings.mjs';
+import {
+  openSettings, closeSettings, selectRuntime, runtimeValues,
+  runtimeModelDisabled,
+} from './helpers/settings.mjs';
 import { serveBrowserEntry } from './helpers/browser-entry.mjs';
 
 // Real terminal presentation with a scripted, explicitly synthetic guest transport.
@@ -60,7 +63,10 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => {
     window.showDirectoryPicker ??= async () => undefined;
-    Object.defineProperty(navigator, 'ml', {value: {}});
+    Object.defineProperty(navigator, 'ml',
+      {value: {createContext: async () => ({})}});
+    Object.defineProperty(navigator, 'gpu',
+      {value: {requestAdapter: async () => ({})}});
     window.modelInstances = 0;
   });
   await page.goto(url);
@@ -79,7 +85,7 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
   });
   await openSettings(page);
   if(process.env.CAPTURE_DIR) { await page.screenshot({path:process.env.CAPTURE_DIR+'/chat-960.png',fullPage:true}); await page.setViewportSize({width:390,height:844}); await page.screenshot({path:process.env.CAPTURE_DIR+'/chat-390.png',fullPage:true}); await page.setViewportSize({width:960,height:900}); }
-  await page.locator('#model').selectOption('k2-onnx');
+  await selectRuntime(page, {model: 'k2-onnx'});
   await page.locator('#prepare-model').click();
   await page.getByText('K2 Horizon 0.9B FP16 is cached on this device.')
     .waitFor();
@@ -87,7 +93,7 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
   await page.locator('#terminal-tab').click();
   await page.locator('#terminal-mode-linux').click();
   assert.equal(await page.locator('#chat-form').isHidden(),true);
-  assert.equal(await page.locator('#backend').inputValue(), 'webnn');
+  assert.equal((await runtimeValues(page)).backend, 'webnn');
   assert.equal(await page.locator('#terminal-start').isHidden(),true);
   await page.getByRole('button', {name: 'Install Linux package'}).waitFor();
   if(process.env.CAPTURE_DIR) {
@@ -97,7 +103,7 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
     await page.setViewportSize({width:960,height:900});
   }
   await page.locator('#terminal-packages-settings').click();
-  await page.getByRole('button', {name: /install from GitHub/i}).waitFor();
+  await page.getByRole('button', {name: /Download and install.*from GitHub/i}).waitFor();
   await page.getByRole('button', {name: 'Import Terminal ZIP'}).waitFor();
   await page.getByRole('dialog', {name: 'Terminal installer'}).waitFor();
   await page.locator('#settings-close').click();
@@ -113,7 +119,7 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
   });
   await page.locator('#terminal-start').click();
   await page.getByText('Linux is ready.', {exact: true}).waitFor();
-  assert.equal(await page.locator('#model').isDisabled(),true);
+  assert.equal(await runtimeModelDisabled(page),true);
   assert.doesNotMatch(await page.locator('#terminal-metrics').textContent(),/Type omp/);
   assert.equal(await page.locator('#terminal-screen .xterm-helper-textarea').count(),1);
   await page.keyboard.type('pwd');
@@ -145,7 +151,7 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
       fail: 'OMP unavailable: fixture load failed',
       ready: 'K2 Q4 is ready for OMP.',
     }[outcome], {exact: true}).waitFor();
-    assert.equal(await page.locator('#model').inputValue(), 'k2-onnx');
+    assert.equal((await runtimeValues(page)).model, 'k2-onnx');
     assert.equal(await page.locator('#prompt').inputValue(),
       'Keep this Chat draft.');
   }
@@ -161,17 +167,21 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
   assert.equal(await page.locator('#terminal-stop').evaluate(node=>node===document.activeElement),true);
   await page.locator('#terminal-stop').click();
   await page.waitForFunction(() => Boolean(window.releaseTerminalFixture));
-  assert.equal(await page.locator('#model').isDisabled(),true);
+  assert.equal(await runtimeModelDisabled(page),true);
   await page.evaluate(() => window.releaseTerminalFixture());
   assert.equal(await page.evaluate(() => window.terminalFixture.closed),true);
-  await page.waitForFunction(() => !document.querySelector('#model').disabled);
-  assert.equal(await page.locator('#model').isDisabled(),false);
+  await page.waitForFunction(() => {
+    const select = document.querySelector('webllm-runtime-picker')
+      ?.shadowRoot?.querySelector('wa-select[label="Model"]');
+    return select && !select.disabled;
+  });
+  assert.equal(await runtimeModelDisabled(page),false);
   await page.locator('#terminal-tab').click();
   assert.equal(await page.locator('#chat-form').isVisible(),true);
   assert.equal(await page.locator('#status').isHidden(),true);
   assert.equal(await page.locator('#prompt').inputValue(),
     'Keep this Chat draft.');
-  assert.equal(await page.locator('#backend').inputValue(), 'webnn');
+  assert.equal((await runtimeValues(page)).backend, 'webnn');
   assert.deepEqual(errors,[]);
   const alternate = [
     { capabilities: null, folder: true },
