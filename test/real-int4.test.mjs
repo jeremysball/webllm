@@ -25,12 +25,13 @@ test('the PWA converts the FP16 export and uses WebNN KV tensors after an offlin
   await page.waitForFunction(() => document.querySelector('#offline-status').textContent.startsWith('Ready for offline use'));
   await openSettings(page);
   await page.locator('#model').selectOption('k2-onnx-int4');
+  await page.locator('#model-source-options > summary').click();
   await page.locator('#onnx-source').selectOption('local');
   await page.locator('#onnx-folder').setInputFiles(resolve('onnx-export/k2-horizon-0.9b-fp16'));
   await browser.setOffline(true);
   await page.locator('#prepare-model').click();
   await page.waitForFunction(() => !document.querySelector('#prepare-model').disabled, null, { timeout: 240_000 });
-  assert.match(await page.locator('#status').textContent(), /cached on this device/);
+  assert.match(await page.locator('#prepare-status').textContent(), /cached on this device/);
   await page.reload();
   await openSettings(page);
   assert.equal(await page.locator('#model').inputValue(), 'k2-onnx-int4');

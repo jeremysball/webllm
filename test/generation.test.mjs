@@ -62,3 +62,65 @@ test('displays wall-clock decode rate without inflating it on repeated counts', 
   assert.match(metrics.textContent, /4\.0 tok\/s/);
   assert.match(metrics.textContent, /Decode 200 ms · 0 WebNN dispatches/);
 });
+
+for (const evidence of [
+  { tokens: 1 }, { text: 'Answer' }, { reasoningDelta: 'Thought' },
+]) {
+  const source = Object.keys(evidence)[0];
+  test(`timestamps activity from request start: ${source}`, t => {
+    let now = 250;
+    t.mock.method(performance, 'now', () => now);
+    const createElement = tag => ({
+      tag, children: [],
+      append(...children) { this.children.push(...children); },
+      replaceChildren() { this.children.length = 0; },
+    });
+    const list = createElement('ol');
+    globalThis.document = { createElement };
+    const metrics = {};
+    const activity = { querySelector: () => list };
+    const tracker = trackGeneration('Local model', metrics, activity);
+    t.after(() => {
+      tracker.finish('Done');
+      delete globalThis.document;
+    });
+    now = 350;
+    tracker.update({
+      phase: 'Thinking', tokens: 0, text: '', reasoningDelta: '',
+    });
+    now = 550;
+    tracker.update({
+      phase: 'Generating', run: { stage: 'Prefill', ms: 75, calls: 0 },
+    });
+    now = 800;
+    tracker.update(evidence);
+    now = 950;
+    tracker.update({ tokens: 2, text: 'More', stopReason: 'stop' });
+    now = 1050;
+    tracker.record('error', 'Example', 'Expandable text');
+    now = 1250;
+    tracker.finish('Done');
+
+    const rows = list.children.map(({ children: [first, suffix] }) => {
+      const [time, label] = first.tag === 'details'
+        ? first.children[0].children : [first, suffix];
+      assert.equal(time.tag, 'time');
+      return [time.dateTime, time.textContent, label];
+    });
+    const points = rows.filter(([, , label]) =>
+      label !== ' · Thinking · local model');
+    assert.deepEqual(points, [
+      ['PT0.00S', '+0.00s', ' · Local model'],
+      ['PT0.10S', '+0.10s', ' · Thinking'],
+      ['PT0.30S', '+0.30s', ' · Prefill 75 ms · 0 WebNN dispatches'],
+      ['PT0.30S', '+0.30s', ' · Generating'],
+      ['PT0.55S', '+0.55s', ' · First token observed'],
+      ['PT0.70S', '+0.70s', ' · Model stop · stop'],
+      ['PT0.80S', '+0.80s', ' · Error · Example'],
+      ['PT1.00S', '+1.00s', ' · Done'],
+    ]);
+    const errorBody = list.children.at(-2).children[0].children[1];
+    assert.equal(errorBody.textContent, 'Expandable text');
+    assert.match(metrics.textContent, /First token 0\.6 s/);
+  });
+}

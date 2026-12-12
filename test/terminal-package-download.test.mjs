@@ -1,90 +1,85 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { loadTs } from './helpers/load-ts.mjs';
+import {test} from 'node:test';
+import {build} from 'esbuild';
+const bundle = await build({
+  entryPoints: ['public/components/terminal-packages.ts'],
+  bundle: true, write: false, format: 'esm',
+});
+const {downloadTerminalArchive, terminalArchiveUrl, terminalRelease} =
+  await import('data:text/javascript;base64,' +
+    Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const signal = new AbortController().signal;
+const commit = 'ab'.repeat(20);
+const index = new URL(terminalArchiveUrl);
+const part = terminalArchiveUrl.replace('/refs/heads/main/', '/' + commit + '/')
+  .replace('distribution.json', 'part-00');
+const run = (fetcher, url = terminalArchiveUrl, bytes = terminalRelease.archiveBytes) =>
+  downloadTerminalArchive(url, bytes, signal, () => {}, fetcher);
 
-const {
-  downloadTerminalArchive, terminalArchiveUrl, terminalRelease,
-} = await loadTs('terminal-packages.ts');
-const { describeFailure } = await loadTs('terminal-install-failure.ts');
+test('only the built-in raw GitHub index URL and pinned size are accepted', async () => {
+  const never = () => assert.fail('rejected input made a request');
+  await assert.rejects(run(never, 'https://untrusted.example/index'), /allowed/);
+  await assert.rejects(run(never, terminalArchiveUrl, 8), /allowed/);
+  assert.equal(index.host, 'raw.githubusercontent.com');
+});
 
-const commit = 'a'.repeat(40);
-const partBytes = 8_388_608;
-const never = () => assert.fail('no further request expected');
-
-function plain() {
-  return new AbortController().signal;
-}
-
-async function failure(request, signal = plain(), url = terminalArchiveUrl) {
-  try {
-    await downloadTerminalArchive(url, terminalRelease.archiveBytes, signal,
-      () => {}, request);
-  } catch (error) {
-    return error;
+test('bad, oversized, and missing distribution cannot cause part requests', async () => {
+  for (const [body, status, error] of [
+    [JSON.stringify({commit: 'https://elsewhere.test/a'}), 200, /valid pinned/],
+    ['x'.repeat(8193), 200, /pinned size/],
+    [null, 404, /HTTP 404/],
+  ]) {
+    const requests = [];
+    await assert.rejects(run(async url => {
+      requests.push(url);
+      return new Response(body, {status});
+    }), error);
+    assert.deepEqual(requests, [terminalArchiveUrl]);
   }
-  return assert.fail('expected the download to fail');
-}
+});
 
-// Serves the distribution index, then zero-filled ranges for part files.
-function server(log) {
-  return async (input, init) => {
-    log.push(String(input));
-    if (String(input) === terminalArchiveUrl) {
-      return new Response(JSON.stringify({ commit }), { status: 200 });
+test('the locator cannot change paths or bypass the part digest', async () => {
+  const requests = [];
+  await assert.rejects(run(async (url, opts) => {
+    requests.push([url, opts.headers?.Range]);
+    assert.deepEqual(
+      [opts.mode, opts.credentials, opts.redirect, opts.referrerPolicy],
+      ['cors', 'omit', 'error', 'no-referrer']);
+    if (requests.length === 1) {
+      return Response.json({commit, url:'https://evil.example/', size:8});
     }
-    const [start, end] = /bytes=(\d+)-(\d+)/u.exec(init.headers.Range)
-      .slice(1).map(Number);
-    return new Response(new Uint8Array(end - start + 1), {
-      status: 206,
-      headers: { 'Content-Range': `bytes ${start}-${end}/${partBytes}` },
-    });
-  };
-}
+    if (requests.length === 2) throw new TypeError('connection reset');
+    return new Response(new Uint8Array(4194304), {status:206});
+  }), /failed its SHA-256/);
+  assert.deepEqual(requests, [
+    [terminalArchiveUrl, undefined], [part, 'bytes=0-4194303'],
+    [part, 'bytes=0-4194303'], [part, 'bytes=4194304-8388607'],
+  ]);
+});
 
-test('an HTTP error on the index fails at fetch as a network error',
+test('short ranges retry twice, whole responses and wrong ranges fail closed',
   async () => {
-    const error = await failure(async () =>
-      new Response('no', { status: 503 }));
-    assert.equal(error.stage, 'fetch');
-    assert.equal(error.errorClass, 'NetworkError');
+    for (const [body, status, header, attempts, error] of [
+      [new Uint8Array(8), 206, {}, 3, /ended/],
+      [new Uint8Array(8), 200, {}, 1, /HTTP 200/],
+      [new Uint8Array(8), 206, {'Content-Range':'bytes 1-9/8388608'},
+        1, /unexpected byte range/],
+    ]) {
+      let number = 0;
+      await assert.rejects(run(async url => {
+        number++;
+        if (url === terminalArchiveUrl) return Response.json({commit});
+        assert.equal(url, part);
+        return new Response(body, {status, headers:header});
+      }), error);
+      assert.equal(number, 1 + attempts);
+    }
   });
 
-test('a rejected request fails at fetch, whatever was thrown', async () => {
-  const thrown = [new TypeError('Failed to fetch'), undefined, null, 'boom',
-    new DOMException('', 'NetworkError'), new Error('')];
-  for (const value of thrown) {
-    const error = await failure(async () => { throw value; });
-    assert.equal(error.stage, 'fetch', String(value));
-    assert.match(describeFailure('Download or install failed', error).text,
-      /^Download or install failed: \S/u);
-  }
-  const network = await failure(async () => {
-    throw new TypeError('Failed to fetch');
-  });
-  assert.equal(network.errorClass, 'NetworkError');
+test('pre-abort makes no request', async () => {
+  const abort = new AbortController();
+  abort.abort();
+  await assert.rejects(downloadTerminalArchive(terminalArchiveUrl,
+    terminalRelease.archiveBytes, abort.signal, () => {},
+    () => assert.fail('aborted fetch')), {name:'AbortError'});
 });
-
-test('a URL that is not the pinned one fails at fetch', async () => {
-  const error = await failure(never, plain(), 'https://example.test/x');
-  assert.equal(error.stage, 'fetch');
-});
-
-test('a canceled download is a fetch-stage AbortError', async () => {
-  const controller = new AbortController();
-  controller.abort();
-  const error = await failure(never, controller.signal);
-  assert.equal(error.stage, 'fetch');
-  assert.equal(error.errorClass, 'AbortError');
-});
-
-test('bytes that miss the pinned part hash fail at hash, not fetch',
-  async () => {
-    const log = [];
-    const error = await failure(server(log));
-    // Positive trigger: the index and both ranges of part-00 were fetched,
-    // so the failure is the hash and not an earlier stage.
-    assert.equal(log.length, 3);
-    assert.match(log.at(-1), /part-00$/u);
-    assert.equal(error.stage, 'hash');
-    assert.equal(error.errorClass, 'IntegrityError');
-  });

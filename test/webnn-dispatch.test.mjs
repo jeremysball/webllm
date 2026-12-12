@@ -32,3 +32,15 @@ test('reports the devices writing KV tensors and host reads at the cache shape',
   stats.reset();
   assert.equal(stats.report().cacheReads, 0);
 });
+
+test('opt-in counts FP16 host reads without assuming KV shape', () => {
+  const ctx = {dispatch() {}, readTensor(tensor) { return tensor; }};
+  const stats = observeDispatch(ctx, {allReads:true});
+  const tensor = {shape:[1,8,35,64]};
+  assert.equal(ctx.readTensor(tensor), tensor);
+  assert.equal(stats.report().readTensorCalls, 1);
+  stats.reset();
+  assert.equal(stats.report().readTensorCalls, 0);
+  assert.equal(observeDispatch({dispatch() {}}, {allReads:true})
+    .report().readTensorCalls, undefined);
+});

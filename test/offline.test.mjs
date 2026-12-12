@@ -42,7 +42,7 @@ test('interrupted saves resume, slow transfers report bytes, and Linux boots aft
       response.writeHead(503).end();
       return;
     }
-    if (!runtimeAvailable && url.pathname === '/wllama/linux/v86.wasm') {
+    if (!runtimeAvailable && url.pathname === '/wllama/runtime/wasm/wllama.wasm') {
       response.writeHead(503).end();
       return;
     }
@@ -52,7 +52,7 @@ test('interrupted saves resume, slow transfers report bytes, and Linux boots aft
       if (offerUpdate) {
         body = body.replace(/((?:offline-release" content=|const release = )")[a-f0-9]{64}"/, '$1' + 'f'.repeat(64) + '"');
         // This update requires a different runtime binary.
-        body = body.replace(/("linux\/v86\.wasm":\{"bytes":\d+,"hash":")[a-f0-9]{64}/, '$1' + '0'.repeat(64));
+        body = body.replace(/("runtime\/wasm\/wllama\.wasm":\{"bytes":\d+,"hash":")[a-f0-9]{64}/, '$1' + '0'.repeat(64));
       }
       response.writeHead(200, entry.headers).end(body);
       return;
@@ -106,11 +106,12 @@ test('interrupted saves resume, slow transfers report bytes, and Linux boots aft
   await page.getByRole('link', { name: 'Retry' }).click();
   const partial = () => page.waitForFunction(() => document.querySelector('#offline-status')?.textContent.startsWith('App saved. Offline files incomplete'), null, { timeout: transferDelay + 20_000 });
   await partial();
-  assert.match(await page.locator("#offline-detail").textContent(), /v86.wasm.*503/);
-  assert.doesNotMatch(await page.locator("#offline-status").textContent(), /v86.wasm.*503/);
+  assert.match(await page.locator("#offline-detail").textContent(), /wllama.wasm.*503/);
+  assert.doesNotMatch(await page.locator("#offline-status").textContent(), /wllama.wasm.*503/);
   assert.equal(requests.filter(path => path.endsWith('/icon-192.png')).length, shellRequests);
   assert.ok(await page.evaluate(() => new Set(window.offlineProgress).size >= 2));
-  assert.ok(requests.includes('/wllama/linux/v86.wasm'));
+  assert.ok(requests.includes('/wllama/runtime/wasm/wllama.wasm'));
+  assert.ok(!requests.some(path => path.startsWith('/wllama/linux/')));
   hostAvailable = false;
   await context.setOffline(true);
   await page.reload();
@@ -125,13 +126,31 @@ test('interrupted saves resume, slow transfers report bytes, and Linux boots aft
     const keys = await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()));
     return keys.flat().map(({ url }) => new URL(url).pathname);
   });
-  assert.ok(savedPaths.includes('/wllama/linux/buildroot-bzimage68.bin'));
+  assert.ok(!savedPaths.some(path => path.startsWith('/wllama/linux/')));
   assert.ok(savedPaths.includes('/wllama/runtime/ort-wasm-simd-threaded.jsep.wasm'));
   assert.equal(requests.filter(path => path.endsWith('jsep.wasm')).length, 1);
   assert.ok(savedPaths.includes('/wllama/onnx/model.onnx'));
   assert.ok(requests.includes('/wllama/onnx/tokenizer.json'));
   assert.ok(!requests.some((path) => path.endsWith('.weight')));
   assert.ok(!savedPaths.some((path) => path.endsWith('.weight')));
+
+  // Boot optional Linux online first to cache the guest's actual files.
+  const guestPath = savedPaths.find(path => /assets\/linux-worker-[A-Z0-9]+\.js$/.test(path));
+  const warmGuest = await page.evaluate(async path => {
+    const guest = new Worker(path, {type: 'module'});
+    try {
+      return await new Promise((resolve, reject) => {
+        guest.onerror = event => reject(new Error(event.message));
+        guest.onmessage = ({data}) => {
+          if (data.phase === 'error') reject(new Error(data.message));
+          if (data.phase === 'ready') guest.postMessage({type: 'run', command: 'uname -s'});
+          if (data.type === 'result') resolve(data.result);
+        };
+        guest.postMessage({type: 'start', baseURL: new URL('./linux/', document.baseURI).href});
+      });
+    } finally { guest.terminate(); }
+  }, guestPath);
+  assert.deepEqual(warmGuest, {output: 'Linux', exitCode: 0});
 
   // An update with a missing runtime must leave the installed release usable.
   offerUpdate = true;
@@ -164,7 +183,6 @@ test('interrupted saves resume, slow transfers report bytes, and Linux boots aft
   await coldPage.reload();
   await coldPage.waitForFunction(() => document.querySelector('#offline-status')?.textContent.startsWith('App saved for offline use'));
   assert.equal(await coldPage.evaluate(() => crossOriginIsolated), true);
-  const guestPath = savedPaths.find(path => /assets\/linux-worker-[A-Z0-9]+\.js$/.test(path));
   const result = await coldPage.evaluate(async path => {
     const guest = new Worker(path, { type: 'module' });
     try {

@@ -36,7 +36,7 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
            throw Error('Expected WebNN provider');
          if(cpu) env.wasm.numThreads=2;
          if(cpu && window.fixture.ordinary) await window.closeDoor();
-         const isLayer=Boolean(options.preferredOutputLocation);
+         const isLayer=Boolean(options.freeDimensionOverrides);
          const sample=new Float16Array([1,2,3,4]);
          if(isLayer && options.freeDimensionOverrides.capacity!==1024) throw Error('Unexpected diagnostic capacity');
          return {outputNames:['logits'],release:async()=>{window.fixture.releases++;},async run(){
@@ -67,7 +67,7 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  t.after(()=>browser.close());
  for(const variant of ['pass','missing','positive','stop','unsupported','int4-packed','int4-legacy','int4-incomplete','int4-positive','ordinary-packed','ordinary-legacy','ordinary-incomplete','ordinary-prepare','cpu-pass','cpu-positive',
-   'cpu-chat','cpu-missing','cpu-block-int4','cpu-oom','cpu-stop']){
+   'cpu-chat','cpu-missing','cpu-block-int4','cpu-oom','cpu-stop','kv']){
    const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
    const cpu=variant.startsWith('cpu-')&&variant!=='cpu-block-int4';
    const ordinary=variant.startsWith('ordinary')||variant==='cpu-chat';
@@ -129,7 +129,7 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
      assert.equal(await page.evaluate(()=>fetch('https://provider.fixture.test/available').then(r=>r.text())),'available');
      if(variant==='ordinary-prepare'){
        await page.locator('#prepare-model').click();
-       await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('cached on this device'));
+       await page.waitForFunction(()=>document.querySelector('#prepare-status').textContent.includes('cached on this device'));
        assert.deepEqual(await page.evaluate(()=>[fixture.steps,fixture.contexts]),[0,0]);
      } else {
        await closeSettings(page);
@@ -153,6 +153,30 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
    await page.locator('#model-settings summary').click();
    await page.getByText('Device diagnostics',{exact:true}).click();
    const status=page.locator('#webnn-benchmark-status');
+   if (variant === 'kv') {
+     await page.evaluate(async () => {
+       const version = document.querySelector(
+         'meta[name="onnx-runtime-version"]').content;
+       const cache = await caches.open('k2-horizon-runtimes:/wllama/');
+       await cache.put('./runtime/ort-wasm-simd-threaded.jsep.wasm?version=' +
+         version, new Response('fixed'));
+     });
+     await page.locator('#webnn-test').selectOption('resident');
+     assert.deepEqual(await page.evaluate(() =>
+       [fixture.contexts,fixture.steps]), [0,0]);
+     await page.locator('#run-webnn-benchmark').click();
+     await page.locator('#webnn-benchmark-export').waitFor();
+     const download = page.waitForEvent('download');
+     await page.locator('#save-webnn-benchmark').click();
+     const r = JSON.parse(await readFile(await (await download).path(),'utf8'));
+     assert.deepEqual(r.order,['resident','host']);
+     assert.equal(r.decision,'unsupported output binding');
+     assert.deepEqual(r.resident.unsupported.dispatch.devices,['cpu']);
+     assert.equal(r.resident.unsupported.kvLocations.cpu,56);
+     assert.deepEqual(after,[]);
+     await page.close();
+     continue;
+   }
    await page.locator('#run-webnn-benchmark').click();
    if(variant.endsWith('stop')){
      await page.waitForFunction(()=>fixture.steps>=1);
