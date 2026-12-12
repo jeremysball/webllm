@@ -304,6 +304,28 @@ test('Matching Settings Prepare clears the stale Chat cache miss', async t => {
   assert.equal(a.node('prompt').value, draft);
 });
 
+test('Retry labels the original selection and fresh Prepare uses the new one',
+  async t => {
+    const a = await app(t);
+    a.select('Q8_0', 'cpu');
+    a.fixture.onDownload = () => { throw Error('Test transfer failed'); };
+    a.node('prepare-model').click();
+    const retry = a.node('retry-preparation');
+    await until(() => !retry.hidden, 'retry is visible');
+    a.select('Q4_K_M', 'cpu');
+    assert.match(retry.textContent, /Retry K2 Horizon 0\.9B Q8/);
+    assert.match(retry.textContent, /CPU.*Hugging Face/);
+    retry.click();
+    await until(() => a.downloads.length === 2 && !retry.hidden,
+      'original selection failed on retry');
+    assert.equal(a.downloads[1].name, q8);
+    a.fixture.onDownload = undefined;
+    a.node('prepare-model').click();
+    await until(() => a.node('prepare-status').dataset.receipt === 'done',
+      'new selection was prepared');
+    assert.equal(a.downloads[2].name, q4);
+  });
+
 test('Terminal Retry replays Q4 and captured GPU, with a fresh reservation',
   async t => {
     const a = await app(t);

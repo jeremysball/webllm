@@ -163,6 +163,7 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
       if (signal.aborted) run.finish('stopped');
       else run.finish('failed', readableFailure(error));
       retryIntent = intent;
+      retry.textContent = `Retry ${model} · ${runtime} · ${source}`;
       retry.hidden = false;
     } finally {
       timer.clearInterval(pulse);
