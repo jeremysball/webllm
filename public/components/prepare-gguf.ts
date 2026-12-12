@@ -139,10 +139,14 @@ export async function cacheGGUF(
       onProgress({ loaded, total: source.bytes });
     },
   });
+  if (fresh.size !== source.bytes) {
+    throw new GGUFCatalogSizeMismatch(source.bytes, fresh.size,
+      fresh.files.map(file => file.name));
+  }
   const freshValidity: string = fresh.validate();
-  if (fresh.size !== source.bytes || freshValidity !== 'valid') {
+  if (freshValidity !== 'valid') {
     throw new Error('GGUF files are incomplete after download. ' +
-      'Clear site data for this origin, then retry.');
+      'Retry preparation.');
   }
   return fresh;
 }

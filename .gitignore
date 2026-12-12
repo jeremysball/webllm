@@ -1,7 +1,7 @@
-node_modules/
+node_modules
 public/assets/
 public/runbun/
-public/linux/
+public/linux
 public/*.bundled.*
 vendor/omp-runtime/
 onnx-export/*

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acquireGGUF } from '../public/components/prepare-gguf.ts';
+import {
+  acquireGGUF, GGUFCatalogSizeMismatch,
+} from '../public/components/prepare-gguf.ts';
 
 const source = {
   url: 'https://models.test/k2.gguf', bytes: 1000, name: 'K2 Test',
@@ -79,5 +81,5 @@ test('a download that stays catalog-wrong fails with recovery guidance',
     });
     await assert.rejects(
       acquireGGUF(manager, source, new AbortController().signal, () => {}),
-      /incomplete after download/);
+      GGUFCatalogSizeMismatch);
   });

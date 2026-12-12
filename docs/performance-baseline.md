@@ -24,21 +24,26 @@ Interpretation:
 - Burst throughput is guest-bound (ash loop generating lines). The
   browser side kept up: `BURSTDONE` rendered and the prompt returned
   with no error tasks above 186 ms.
-- The single 419 ms long task fits one-time `WebAssembly.compile` of
-  the 3.1 MB `v86.wasm` on the main thread in
-  `loadTerminalBootAssets` (`terminalModule`). The VM worker already
-  instantiates from a compiled module, so the compile could move
-  into the worker (compile there from the bytes, cache per worker).
-  One-time saving, medium effort, keep the compiled-module reuse
-  invariant asserted in `test/terminal-pty.test.mjs`.
+- The single 419 ms long task occurred once, in the first boot window,
+  and its attribution is unverified. Candidates in the same window:
+  one-time `WebAssembly.compile` of the 3.1 MB `v86.wasm` in
+  `loadTerminalBootAssets` (`terminalModule`), project snapshot
+  capture and gzip, and initrd Blob assembly. V8 compiles WASM on
+  background threads, which argues against the compile theory.
+  Disambiguate before acting: repeat Start, Stop, Start in one page
+  (compile is one-time per document; snapshot and gzip recur), or
+  add `performance.mark` around `terminalModule` versus snapshot
+  capture. Moving compile into the worker is only worth it if that
+  test clears compile, and must keep the compiled-module reuse
+  invariant in `test/terminal-pty.test.mjs`.
 
 ## Boot-time main-thread work
 
 Long tasks of 50 to 186 ms cluster around Terminal start:
 project snapshot capture and cpio assembly in
 `guest-terminal-transport.js` run on the main thread before the VM
-worker exists. This is the largest remaining boot cost after the
-WASM compile. Moving snapshot packing into a worker is a larger
+worker exists. This is a remaining boot cost alongside the
+unattributed 419 ms task above. Moving snapshot packing into a worker is a larger
 refactor; do it only if boot latency on real devices confirms it.
 
 ## Tokenizer
