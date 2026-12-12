@@ -3,7 +3,10 @@ import { completeChat, trackGeneration } from './generation.js';
 import { Wllama } from '@wllama/wllama';
 import { renderMessage, renderThinking } from './transcript.js';
 import { models, modelSize } from './model-catalog.js';
-import { bindWorkspace } from './components/workspace.ts';
+import {bindWorkspace} from './components/workspace.ts';
+import {
+  GENERATION_OPTION_KEY, readGenerationOptions, savedGenerationOptions,
+} from './components/generation-options.ts';
 import { isProjectEntry, projectExclusions } from './components/project-entry.ts';
 import { paintCheckpoint } from './ui-checkpoint.js';
 import { bindONNXSourceControls, onnxCacheKey } from './onnx-source.js';
@@ -71,36 +74,30 @@ const generationTemperature =
 const generationTopP = document.querySelector('#generation-top-p');
 const generationMaxTokens =
   document.querySelector('#generation-max-tokens');
-const generationOptionKey = 'webllm-generation-options';
 function generationOptions() {
-  const temp = Number(generationTemperature.value);
-  const topP = Number(generationTopP.value);
-  const maxTokens = Math.round(Number(generationMaxTokens.value));
-  return {
-    temp: Number.isFinite(temp) ? Math.min(2, Math.max(0, temp)) : 0.8,
-    top_p: Number.isFinite(topP) ? Math.min(1, Math.max(0.05, topP)) : 0.9,
-    max_tokens: Number.isFinite(maxTokens) ?
-      Math.min(4096, Math.max(16, maxTokens)) : 512,
-  };
+  return readGenerationOptions({
+    temp: generationTemperature.value,
+    topP: generationTopP.value,
+    maxTokens: generationMaxTokens.value,
+  });
 }
 function saveGenerationOptions() {
   try {
-    localStorage.setItem(generationOptionKey,
+    localStorage.setItem(GENERATION_OPTION_KEY,
       JSON.stringify(generationOptions()));
   } catch {}
 }
 function loadGenerationOptions() {
   try {
-    const saved = JSON.parse(
-      localStorage.getItem(generationOptionKey) ?? 'null');
-    if (!saved || typeof saved !== 'object') return;
-    if (Number.isFinite(saved.temp)) {
+    const saved = savedGenerationOptions(JSON.parse(
+      localStorage.getItem(GENERATION_OPTION_KEY) ?? 'null'));
+    if (saved.temp !== undefined) {
       generationTemperature.value = String(saved.temp);
     }
-    if (Number.isFinite(saved.top_p)) {
+    if (saved.top_p !== undefined) {
       generationTopP.value = String(saved.top_p);
     }
-    if (Number.isFinite(saved.max_tokens)) {
+    if (saved.max_tokens !== undefined) {
       generationMaxTokens.value = String(saved.max_tokens);
     }
   } catch {}
