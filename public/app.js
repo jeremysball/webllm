@@ -11,7 +11,7 @@ import { hasSavedInt4Pack } from './components/int4-pack-cache.ts';
 import { preparationSource } from './components/model-receipt.ts';
 import {formatFP16KVProgress} from './components/webnn-pair-progress.ts';
 import {bindModelPreparation} from './components/model-prepare-controls.ts';
-import { prepareGGUF } from './components/prepare-gguf.ts';
+import { acquireGGUF, prepareGGUF } from './components/prepare-gguf.ts';
 import './components/model-prepare-details.ts';
 import './components/omp-session/trust-notice.ts';
 import {ompK2LoadOptions} from './components/omp-provider/k2.ts';
@@ -456,27 +456,10 @@ function modelFailure(error, signal) {
 
 async function cacheGGUF(instance, entry, signal) {
   await showModelPhase('Checking model cache…', signal);
-  const compatible = model => model.url === entry.url &&
-    model.size === entry.bytes && model.validate() === 'valid';
-  const progressCallback = ({ loaded }) => {
-    if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes });
-  };
   try {
-    // Wllama checks its persistent cache before making any model requests.
-    const cached = await instance.modelManager.getModelOrDownload(
-      { url: entry.url }, { signal, retries: 2, progressCallback });
-    if (compatible(cached)) return cached;
-    // A catalog-wrong or incomplete same-URL entry would otherwise be
-    // selected on every retry and fail inside loadModel with a raw
-    // wllama error. Re-download this URL only; other cached models,
-    // chats and projects are not touched.
-    const fresh = await instance.modelManager.downloadModel(
-      { url: entry.url }, { signal, retries: 2, progressCallback });
-    if (!compatible(fresh)) {
-      throw new Error(`${entry.name} files are incomplete after ` +
-        'download. Clear site data for this origin, then retry.');
-    }
-    return fresh;
+    return await acquireGGUF(instance.modelManager, entry, signal, loaded => {
+      if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes });
+    });
   } catch (error) {
     if (error instanceof TypeError && !signal.aborted) {
       throw new Error(`Could not download ${entry.name}. Check your connection to Hugging Face and retry.`, { cause: error });

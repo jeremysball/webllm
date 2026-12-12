@@ -1,68 +1,82 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { prepareGGUF } from '../public/components/prepare-gguf.ts';
+import { acquireGGUF } from '../public/components/prepare-gguf.ts';
 
-const url = 'https://models.test/k2.gguf';
+const source = {
+  url: 'https://models.test/k2.gguf', bytes: 1000, name: 'K2 Test',
+};
 
-function model(validate) {
-  return {
-    url, mmprojUrl: undefined, draftUrl: undefined, loraUrls: [],
-    size: 1000, files: [{}], validate,
-  };
-}
-
-function runStub() {
+// Faithful-enough wllama 4.0.0 semantics: downloadModel returns a
+// valid same-URL cache entry without fetching, whatever its size;
+// only remove() clears the way for a fresh download.
+function world(cachedSize) {
   const calls = [];
+  let store = cachedSize === undefined ? null :
+    { url: source.url, size: cachedSize };
+  const modelFor = entry => ({
+    url: entry.url,
+    size: entry.size,
+    files: [{}],
+    validate: () => store?.url === entry.url &&
+      store.size === entry.size ? 'valid' : 'invalid',
+    remove: async () => {
+      calls.push('remove');
+      if (store?.url === entry.url) store = null;
+    },
+  });
   return {
     calls,
-    from(text) { calls.push(['from', text]); },
-    phase(text) { calls.push(['phase', text]); },
-    measure() {},
-    progress() {},
+    manager: {
+      getModelOrDownload: async ({ url }) => {
+        calls.push('getModelOrDownload');
+        return modelFor(store ?? { url, size: -1 });
+      },
+      downloadModel: async ({ url }) => {
+        calls.push('downloadModel');
+        if (store?.url === url) return modelFor(store);
+        store = { url, size: source.bytes };
+        return modelFor(store);
+      },
+    },
   };
 }
 
-test('an invalid same-URL cache entry is re-downloaded, not trusted',
+test('a catalog-wrong valid cache entry is removed then re-downloaded',
   async () => {
-    let downloads = 0;
-    const fresh = model(() => 'valid');
-    const manager = {
-      getModels: async () => [model(() => 'incomplete')],
-      downloadModel: async () => {
-        downloads++;
-        return fresh;
-      },
-    };
-    const run = runStub();
-    await prepareGGUF(manager, url, new AbortController().signal, run);
-    assert.equal(downloads, 1);
-    assert.ok(!run.calls.some(([kind, text]) =>
-      kind === 'from' && text.startsWith('Browser cache')));
+    const { calls, manager } = world(999);
+    const model = await acquireGGUF(manager, source,
+      new AbortController().signal, () => {});
+    assert.equal(model.size, source.bytes);
+    assert.deepEqual(calls,
+      ['getModelOrDownload', 'remove', 'downloadModel']);
   });
 
-test('a valid cache entry is trusted without downloading', async () => {
-  let downloads = 0;
-  const manager = {
-    getModels: async () => [model(() => 'valid')],
-    downloadModel: async () => {
-      downloads++;
-      return model(() => 'valid');
-    },
-  };
-  const run = runStub();
-  await prepareGGUF(manager, url, new AbortController().signal, run);
-  assert.equal(downloads, 0);
-  assert.ok(run.calls.some(([kind, text]) =>
-    kind === 'from' && text.startsWith('Browser cache')));
+test('a compatible cache entry is returned without remove or download',
+  async () => {
+    const { calls, manager } = world(source.bytes);
+    const model = await acquireGGUF(manager, source,
+      new AbortController().signal, () => {});
+    assert.equal(model.size, source.bytes);
+    assert.deepEqual(calls, ['getModelOrDownload']);
+  });
+
+test('a missing entry downloads fresh after a no-op remove', async () => {
+  const { calls, manager } = world(undefined);
+  const model = await acquireGGUF(manager, source,
+    new AbortController().signal, () => {});
+  assert.equal(model.size, source.bytes);
+  assert.deepEqual(calls,
+    ['getModelOrDownload', 'remove', 'downloadModel']);
 });
 
-test('a still-invalid download fails instead of passing as cached',
+test('a download that stays catalog-wrong fails with recovery guidance',
   async () => {
-    const manager = {
-      getModels: async () => [model(() => 'incomplete')],
-      downloadModel: async () => model(() => 'incomplete'),
-    };
+    const { manager } = world(999);
+    manager.downloadModel = async ({ url }) => ({
+      url, size: 999, files: [{}], validate: () => 'valid',
+      remove: async () => {},
+    });
     await assert.rejects(
-      prepareGGUF(manager, url, new AbortController().signal, runStub()),
-      /incomplete/);
+      acquireGGUF(manager, source, new AbortController().signal, () => {}),
+      /incomplete after download/);
   });
