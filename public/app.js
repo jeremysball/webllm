@@ -15,7 +15,9 @@ import {
   cacheGGUF as cacheGGUFFiles, prepareGGUF, readSavedGGUF,
 } from './components/prepare-gguf.ts';
 import './components/model-prepare-details.ts';
-import { RuntimeDiagnostics } from './components/runtime-diagnostics.ts';
+import {
+  RuntimeDiagnostics, readableFailure,
+} from './components/runtime-diagnostics.ts';
 import './components/runtime-diagnostics-panel.ts';
 import {loadTerminalBootAssets, terminalInstalled}
   from './components/terminal-boot-assets.js';
@@ -440,7 +442,7 @@ function setModelBusy(busy) {
 }
 
 function modelFailure(error, signal) {
-  setStatus(signal.aborted ? 'Stopped.' : error.message || String(error), !signal.aborted);
+  setStatus(signal.aborted ? 'Stopped.' : readableFailure(error), !signal.aborted);
 }
 
 async function cacheGGUF(instance, entry, signal) {
@@ -809,7 +811,7 @@ terminalPrepare.addEventListener('click', async () => {
   } catch (error) {
     omp.fail(error);
     modelStatus.textContent = signal.aborted
-      ? 'Model preparation canceled.' : `OMP unavailable: ${error.message}`;
+      ? 'Model preparation canceled.' : `OMP unavailable: ${readableFailure(error)}`;
     await instance?.exit().catch(() => {});
   } finally {
     if (url) URL.revokeObjectURL(url);
@@ -894,7 +896,7 @@ async function startTerminal() {
     terminalScreen.connect(session);
     setStatus('Linux is ready.', false, 'done');
   } catch (error) {
-    if (request === controller) closeTerminal(error.message || String(error), true);
+    if (request === controller) closeTerminal(readableFailure(error), true);
   }
 }
 
@@ -954,7 +956,7 @@ form.addEventListener('submit', async (event) => {
   } catch (error) {
     failed = true;
     if (!isONNX(device)) runtimeDiagnostics.chat.fail(error);
-    if (!request.signal.aborted) tracking.record('error', undefined, error.message || String(error));
+    if (!request.signal.aborted) tracking.record('error', undefined, readableFailure(error));
     if (device === 'onnx-cpu' && !request.signal.aborted &&
         onnx?.classifyONNXFailure(error).failure === 'allocation') {
       setStatus('ONNX CPU ran out of runtime memory. No fallback ran.', true);
