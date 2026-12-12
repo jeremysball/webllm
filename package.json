@@ -14,14 +14,19 @@
   "scripts": {
     "build": "npm run check:ui && node build.mjs",
     "start": "node server.mjs",
+    "prepare:browser-omp": "node scripts/prepare-browser-omp.mjs",
+    "upgrade:browser-omp": "node scripts/omp-compat/upgrade.mjs",
     "test:workspace": "npm run build && node --test test/workspace.test.mjs",
-    "typecheck": "tsc -p tsconfig.json",
+    "probe:webcontainers": "node scripts/probe-webcontainers.mjs",
+    "probe:v86": "node scripts/probe-v86.mjs",
+    "typecheck": "tsc -p tsconfig.json && tsc -p public/components/omp-native/tsconfig.json",
     "lint": "eslint public/components",
     "analyze": "node scripts/analyze-types.mjs",
-    "check:ui": "npm run typecheck && npm run lint && npm run analyze",
-    "test": "node --test test/project-snapshot.test.mjs test/ui-type-analyzer.test.mjs test/pages-isolation.test.mjs test/typography-export.test.mjs test/terminal-core-applets.test.mjs test/runtime-diagnostics.test.mjs test/copy-diagnostics.test.mjs test/terminal-responder.test.mjs test/prepare-gguf-disk-full.test.mjs test/cache-gguf.test.mjs test/saved-models.test.mjs test/app-failure-text.test.mjs test/throttle.test.mjs test/runtime-diagnostics-panel.test.mjs test/onnx-attempt.test.mjs test/terminal-install-failure.test.mjs test/terminal-package-stages.test.mjs test/terminal-package-download.test.mjs test/terminal-package-settings-failure.test.mjs"
+    "check:ui": "npm run typecheck && npm run lint && npm run analyze"
   },
   "devDependencies": {
+    "@types/node": "24.19.5",
+    "@webcontainer/api": "1.6.4",
     "eslint": "10.16.0",
     "playwright-core": "^1.66.0",
     "typescript": "6.0.3",

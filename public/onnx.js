@@ -1,16 +1,15 @@
 import * as ort from 'onnxruntime-web/all';
 import { Tokenizer } from '@huggingface/tokenizers';
 import { selectedONNXSource, onnxCacheKey } from './onnx-source.js';
-import { modelFiles, stageONNX } from './onnx-stage.js';
+import { stageONNX } from './onnx-stage.js';
 import { inputCheckpoint, paintCheckpoint } from './ui-checkpoint.js';
 import { observeDispatch } from './webnn-dispatch.js';
 import { createDecodeTimings } from './webnn-timing.js';
 import { createInt4Model } from './onnx-int4.js';
 import { cachedInt4 } from './onnx-int4-source.js';
 import {runPinnedKV} from './components/webnn-kv-probe.ts';
-import { pagesInt4 } from './components/pages-int4-profile.ts';
-import { runtimeCapabilities } from './components/runtime-picker-options.ts';
 
+const modelFiles = __ONNX_FILES__;
 const contextLimit = 4096;
 const cacheNames = Array.from({ length: 28 }, (_, layer) => [
   layer + '.key', layer + '.value',
@@ -42,9 +41,6 @@ export async function releaseONNX() {
 async function loadONNX(onStatus, onProgress, signal, id, onRun, prepared, backend = 'webnn') {
   signal.throwIfAborted();
   const source = prepared?.source ?? selectedONNXSource();
-  if (pagesInt4 && (id !== 'k2-onnx-int4' || backend !== 'webnn' ||
-      source !== selectedONNXSource() || !runtimeCapabilities(navigator).webnn))
-    throw new Error('Pages INT4 needs the WebNN API and Float16Array in a secure context.');
   const cpu = backend === 'onnx-cpu';
   if (cpu && id !== 'k2-onnx') throw new Error('ONNX CPU supports FP16 only.');
   const key = JSON.stringify([source.id, id, backend]);
@@ -326,9 +322,6 @@ async function loadWasm(signal) {
 
 export async function preflightWebNNBenchmark(id, signal, onStatus, event, backend = 'webnn') {
   signal.throwIfAborted();
-  if (pagesInt4 && (id !== 'k2-onnx-int4' || backend !== 'webnn' ||
-      !runtimeCapabilities(navigator).webnn))
-    throw new Error('Pages INT4 needs the WebNN API and Float16Array in a secure context.');
   const cpu = backend === 'onnx-cpu';
   if ((!cpu && !navigator.ml) || typeof Float16Array === 'undefined') {
     throw new Error('The selected backend requires browser FP16 support.');
@@ -385,7 +378,6 @@ export async function runWebNNBenchmark(prepared, signal, onStatus, event) {
 }
 
 export async function runFP16KV(reverse, signal, progress, handoff, report) {
-  if (pagesInt4) throw new Error('FP16 is not offered by the Pages profile.');
   if (!navigator.ml || typeof Float16Array === 'undefined') {
     throw new Error('FP16 WebNN is unavailable.');
   }

@@ -103,7 +103,7 @@ export function renderMessage(entry: unknown): HTMLElement {
   return article;
 }
 
-type Thinking = {
+export type Thinking = {
   update: (text: string) => void;
   finish: (reply: HTMLElement | undefined, outcome: string) => void;
 };

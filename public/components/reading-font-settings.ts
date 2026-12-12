@@ -258,9 +258,9 @@ class WebllmReadingFont extends LitElement {
   };
 
   private applyOffhand(): void {
-    const { dataset } = document.documentElement;
-    if (this.offhand === 'small-hint') dataset.offhandFont = this.offhand;
-    else delete dataset.offhandFont;
+    const root = document.documentElement;
+    if (this.offhand === 'small-hint') root.dataset.offhandFont = this.offhand;
+    else delete root.dataset.offhandFont;
   }
 
   private readonly changeOffhand = (event: Event): void => {
@@ -402,16 +402,6 @@ class WebllmReadingFont extends LitElement {
           --wa-form-control-value-color: var(--text);
           --wa-focus-ring: var(--lw-outline) solid var(--lw-focus);
           --wa-focus-ring-offset: var(--lw-outline-offset);
-          --show-duration: 0ms;
-          --hide-duration: 0ms;
-        }
-        webllm-reading-font wa-select::part(listbox) {
-          background: var(--surface, #111110);
-        }
-        @media (forced-colors: active) {
-          webllm-reading-font wa-select::part(listbox) {
-            background: Canvas;
-          }
         }
         webllm-reading-font wa-select::part(display-input),
         webllm-reading-font wa-option::part(label) {
@@ -421,7 +411,23 @@ class WebllmReadingFont extends LitElement {
         :root:not([data-reading-font="public-sans"]) .public-sans-download {
           display: none;
         }
-
+        @font-face {
+          font-family: "Offhand Small Hint";
+          src: url("./fonts/offhand-small-hint/OffhandSmallHint-Regular.woff2")
+            format("woff2");
+          font-weight: 400;
+          font-display: swap;
+        }
+        :root[data-offhand-font="small-hint"] :is(
+          #chat-heading, #settings-title, .settings-panel > summary,
+          .offhand-heading-sample
+        ) {
+          --lw-font-copy: "Offhand Small Hint", "Offhand", "Courier New",
+            monospace;
+        }
+        .offhand-heading-sample {
+          font: 400 1.0625rem/1.4 var(--lw-font-copy);
+        }
       </style>
       <wa-select label="Reading" size="s" .value=${live(reading)}
         .disabled=${busy} style=${style(readingLabel)}
