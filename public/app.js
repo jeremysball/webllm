@@ -474,8 +474,9 @@ function prepareGGUFTarget(entry, device, recorder) {
   return async (run, signal) => {
     recorder.backend({ selected: device });
     await prepareGGUF(new ModelManager(), entry.url, signal, run, recorder,
-      { engineLoaded: recorder === runtimeDiagnostics.chat &&
-        Boolean(loadedModel) });
+      { expectedBytes: entry.bytes,
+        engineLoaded: recorder === runtimeDiagnostics.chat &&
+          Boolean(loadedModel) });
     recorder.cached(entry.name);
   };
 }

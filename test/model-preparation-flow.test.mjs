@@ -148,7 +148,8 @@ async function app(t) {
         downloadModel: async ({url}, options) => {
           const name = url.split('/').at(-1);
           const model = {url, name, loraUrls: [], files: [{}],
-            size: name === q4 ? 666184064 : 1148614016,
+            size: fixture.overrideDownloadBytes ?? (name === q4
+              ? 666184064 : 1148614016),
             validate: () => 'valid'};
           downloads.push({name, signal: options.signal, kind: this.kind});
           options.progressCallback({loaded: 1, total: 2});
@@ -261,6 +262,23 @@ test('Settings and Terminal share one explicit GGUF adapter', async t => {
   await until(() => a.node('status').textContent === 'Generation complete.',
     'prepared Q8 generated');
   assert.equal(a.loads.at(-1).name, q8);
+});
+
+test('Prepare rejects a GGUF with a size that Chat cannot load', async t => {
+  const a = await app(t);
+  a.select('Q4_K_M', 'cpu');
+  a.fixture.overrideDownloadBytes = 1;
+  a.node('prepare-model').click();
+  const status = a.node('prepare-status');
+  await until(() => Boolean(status.dataset.receipt) ||
+    !a.node('retry-preparation').hidden, 'preparation settled');
+  assert.match(status.textContent, /expected 666184064 bytes, found 1/);
+  assert.equal(status.dataset.receipt, undefined);
+  assert.equal(a.downloads.length, 1);
+  a.node('retry-preparation').click();
+  await until(() => !a.node('retry-preparation').hidden, 'retry settled');
+  assert.match(status.textContent, /expected 666184064 bytes, found 1/);
+  assert.equal(a.downloads.length, 1);
 });
 
 test('Chat miss preserves its draft and offers explicit Prepare', async t => {

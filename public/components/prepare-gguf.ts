@@ -12,11 +12,13 @@ export async function prepareGGUF(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   url: string, signal: AbortSignal, run: PreparationRun,
   recorder?: OwnerRecorder,
-  { engineLoaded = false }: { engineLoaded?: boolean } = {},
+  { engineLoaded = false, expectedBytes }: {
+    engineLoaded?: boolean; expectedBytes?: number;
+  } = {},
 ): Promise<void> {
   recorder?.startPreparation({ engineLoaded });
   try {
-    await acquire(manager, url, signal, run, recorder);
+    await acquire(manager, url, signal, run, recorder, expectedBytes);
   } catch (error) {
     recorder?.fail(error);
     throw error;
@@ -26,7 +28,7 @@ export async function prepareGGUF(
 async function acquire(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   url: string, signal: AbortSignal, run: PreparationRun,
-  recorder: OwnerRecorder | undefined,
+  recorder: OwnerRecorder | undefined, expectedBytes: number | undefined,
 ): Promise<void> {
   const cached = await findPreparedGGUF(manager, url, signal);
   if (cached) {
@@ -58,6 +60,10 @@ async function acquire(
       throw new Error('The saved GGUF files are incomplete. ' +
         'Retry preparation.');
     }
+  }
+  if (expectedBytes !== undefined && model.size !== expectedBytes) {
+    throw new Error('Saved GGUF size does not match the model catalog: ' +
+      `expected ${String(expectedBytes)} bytes, found ${String(model.size)}.`);
   }
   run.measure('Files size-checked', model.files.length, 'files');
   run.measure('Bytes size-checked', model.size, 'bytes');
