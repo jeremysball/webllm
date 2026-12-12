@@ -70,6 +70,10 @@ test('the Settings panel manages the exact Terminal ZIP locally', {
   assert.equal(await panel.getByRole('link', {name: /Google Drive/}).count(), 0);
   const installer = panel.getByRole('button', {name: 'Download and install'});
   assert.ok(await installer.isVisible());
+  assert.ok(await panel.getByText(/BusyBox/).isVisible());
+  assert.ok(await panel.getByText(/First packaged Terminal release/)
+    .isVisible());
+  assert.ok(await panel.getByText(/Not installed/).isVisible());
   assert.deepEqual(runtimeRequests, []);
   const input = panel.locator('input[type=file]');
   assert.ok(await input.getAttribute('accept').then(value =>
@@ -94,6 +98,7 @@ test('the Settings panel manages the exact Terminal ZIP locally', {
     .waitFor();
   await panel.getByRole('status').getByText('Installed runtime omp-read-1.')
     .waitFor();
+  assert.ok(await panel.getByText(/Active/).isVisible());
   const core = await page.evaluateHandle(() => window.webllmV86Core);
   assert.ok(await core.evaluate(module => module instanceof WebAssembly.Module));
   const sizes = {baseInitrd: 4_598_996, omp: 322_582_704};

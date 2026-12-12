@@ -57,6 +57,28 @@ export const terminalRelease: PackagePin = {
   },
 };
 
+export interface TerminalReleaseInfo {
+  readonly version: string;
+  readonly summary: string;
+  readonly changes: readonly string[];
+  readonly archiveBytes: number;
+  readonly downloadable: boolean;
+}
+
+// One entry per published Terminal release. The pin above stays the
+// verification source of truth for omp-read-1; this catalog only
+// describes releases to the user.
+export const terminalReleases: readonly TerminalReleaseInfo[] = [
+  {
+    version: terminalRelease.version,
+    summary: 'Linux shell with the v86 emulator and kernel, BusyBox ' +
+      'applets, the embedded OMP binary, terminal layer and notices.',
+    changes: ['First packaged Terminal release.'],
+    archiveBytes: terminalRelease.archiveBytes,
+    downloadable: true,
+  },
+];
+
 const repo = 'https://raw.githubusercontent.com/jeremysball/' +
   'webllm-terminal-assets/';
 const directory = '/runtime/omp-read-1/';
