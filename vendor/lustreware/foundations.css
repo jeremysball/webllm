@@ -1,6 +1,20 @@
+@font-face {
+  font-family: "Offhand";
+  src: url("../specimens/offhand/extended/Offhand-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Register Press";
+  src: url("../specimens/register-press/RegisterPress-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+
 .lustreware {
-  --lw-font-copy: "Courier New", monospace;
-  --lw-font-display: system-ui, sans-serif;
+  --lw-font-copy: "Offhand", "Courier New", monospace;
+  --lw-font-display: "Register Press", system-ui, sans-serif;
   --lw-text-small: 0.875rem;
   --lw-text-body: 1.125rem;
   --lw-text-label: 1.125rem;
