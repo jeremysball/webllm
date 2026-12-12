@@ -52,3 +52,16 @@ test('markdown links keep safe protocols and leave unsafe ones literal', () => {
   assert.match(text, /javascript:alert\(1\)/);
   assert.match(text, /<script>/);
 });
+
+test('markdown outside the subset stays literal text', () => {
+  const blocks = markdownBlocks(
+    '~~gone~~ and 2 \\* 3\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n---\n');
+  assert.ok(blocks.length >= 3);
+  assert.ok(blocks.every(block => block.kind === 'paragraph'));
+  const text = blocks.map(block =>
+    block.children.map(node => node.text ?? '').join('')).join('\n');
+  assert.match(text, /~~gone~~/);
+  assert.match(text, /2 \\\* 3/);
+  assert.match(text, /\| a \| b \|/);
+  assert.match(text, /---/);
+});
