@@ -614,7 +614,9 @@ function whole(value: unknown): number | undefined {
 }
 
 // The estimate is only a hint, so a missing or failing one is left out.
-async function recordQuota(diagnostics: RuntimeDiagnostics,
+// Read it ahead of a copy (at startup, after each copy): a copy cannot wait
+// for it, because its clipboard write must start inside the click.
+export async function refreshQuota(diagnostics: RuntimeDiagnostics,
   storage: StorageLike | undefined): Promise<void> {
   if (!storage) return;
   let estimate: unknown;
@@ -628,14 +630,23 @@ async function recordQuota(diagnostics: RuntimeDiagnostics,
 }
 
 // A failed copy returns the text so the caller can show it for manual copy.
+// writeText is called before the first await so it still counts as part of
+// the click (Safari drops user activation across an await). The quota hint
+// is whatever refreshQuota already read; this call refreshes it for the next.
 export async function copyDiagnostics(diagnostics: RuntimeDiagnostics,
   clipboard: ClipboardLike | undefined, storage?: StorageLike):
   Promise<CopyResult> {
-  await recordQuota(diagnostics, storage);
   const text = diagnostics.toText();
   if (!clipboard) return { ok: false, text };
+  let write: Promise<void>;
   try {
-    await clipboard.writeText(text);
+    write = clipboard.writeText(text);
+  } catch {
+    return { ok: false, text };
+  }
+  void refreshQuota(diagnostics, storage);
+  try {
+    await write;
     return { ok: true };
   } catch {
     return { ok: false, text };
