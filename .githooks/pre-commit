@@ -1,0 +1,9 @@
+#!/bin/sh
+# Chain the global git hooks (abs-path and dash gates) when present,
+# then run this repo local staged checks. On a clone without dotfiles
+# the global part is skipped and only the local checks run.
+global_hook="$HOME/.config/git/hooks/pre-commit"
+if [ -x "$global_hook" ]; then
+  "$global_hook" "$@" || exit 1
+fi
+exec "$(dirname "$0")/pre-commit.local" "$@"
