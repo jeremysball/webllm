@@ -819,6 +819,20 @@
         </div>
       </details>
       <details class="settings-panel">
+        <summary>Generation</summary>
+        <label>Temperature <span id="temperature-value">0.8</span>
+          <input id="generation-temperature" type="range" min="0" max="2"
+            step="0.05" value="0.8"></label>
+        <label>Top P <span id="top-p-value">0.9</span>
+          <input id="generation-top-p" type="range" min="0.05" max="1"
+            step="0.05" value="0.9"></label>
+        <label>Max output tokens
+          <input id="generation-max-tokens" type="number" min="16"
+            max="4096" step="16" value="512"></label>
+        <p class="hint">Applies to GGUF chat. ONNX generation keeps its
+          own sampling.</p>
+      </details>
+      <details class="settings-panel">
         <summary>Reading font</summary>
         <webllm-reading-font></webllm-reading-font>
       </details>

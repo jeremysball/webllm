@@ -37,6 +37,8 @@ interface ChatOptions {
   abortSignal?: AbortSignal;
   max_tokens?: number;
   seed?: number;
+  temp?: number;
+  top_p?: number;
 }
 
 interface Chunk {
