@@ -200,3 +200,24 @@ test('Chat cached as Q8 and OMP never prepared explains the OMP error', async ()
   assert.match(view.omp.explanation, /OMP needs K2 Horizon 0.9B Q4/);
   assert.match(view.omp.explanation, /Chat has K2 Horizon 0.9B Q8 saved/);
 });
+
+test('a failed request leaves a fresh bridge for the retry', async () => {
+  // The same model object is reused, so only the responder's own reset can
+  // give the retry a bridge that is not stuck mid round trip.
+  let calls = 0;
+  const model = { createChatCompletion: async () => {
+    if (calls++ === 0) throw new Error('first attempt dies mid-request');
+    return goodReply(callJSON);
+  } };
+  const diagnostics = new RuntimeDiagnostics();
+  const { sent, respond } = harness({ model, diagnostics: diagnostics.omp });
+  await respond(firstRequest);
+  assert.equal(diagnostics.snapshot().owners.omp.errorClass, 'RequestFailed');
+  sent.length = 0;
+  await respond(firstRequest);
+  assert.equal(sent.length, 2);
+  const view = diagnostics.snapshot().owners.omp;
+  assert.equal(view.errorClass, undefined);
+  assert.equal(view.phase, 'delivery');
+  assert.doesNotMatch(decoder.decode(sent[1]), /request failed or was rejected/i);
+});
