@@ -3,7 +3,9 @@ import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
 import {build} from 'esbuild';
 import {chromium} from 'playwright-core';
-import { openSettings, closeSettings } from './helpers/settings.mjs';
+import {
+  openSettings, closeSettings, selectRuntime, runtimeValues,
+} from './helpers/settings.mjs';
 
 test('FP16 and INT4 diagnostics close network after preflight with a caught positive control', {timeout:85000}, async t=>{
  const layout=JSON.parse(await readFile('onnx-export/k2-horizon-0.9b-int4/layout.json','utf8'));
@@ -108,16 +110,18 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
      }
    },{variant,int4,version,files,common,q4});
    await openSettings(page);
-   await page.locator('#backend').selectOption(cpu?'onnx-cpu':'webnn');
-   if(variant==='unsupported') await page.locator('#backend').selectOption('cpu');
-   else await page.locator('#model').selectOption(int4?'k2-onnx-int4':'k2-onnx');
+   await selectRuntime(page, {backend: cpu?'onnx-cpu':'webnn'});
+   if(variant==='unsupported') await selectRuntime(page, {backend: 'cpu'});
+   else await selectRuntime(page, {model: int4?'k2-onnx-int4':'k2-onnx'});
    if(variant==='cpu-block-int4') {
-     await page.locator('#model').selectOption('k2-onnx-int4');
-     await page.locator('#backend').selectOption('onnx-cpu');
-     assert.equal(await page.locator('#backend').inputValue(),'webnn');
-     assert.equal(await page.locator('#model').inputValue(),'k2-onnx-int4');
+     await selectRuntime(page, {model: 'k2-onnx-int4'});
+     await selectRuntime(page, {backend: 'onnx-cpu'});
+     assert.equal((await runtimeValues(page)).backend,'onnx-cpu');
+     // ONNX CPU has a single K2 precision, so no precision select is
+     // rendered and the Model select shows the group id.
+     assert.equal((await runtimeValues(page)).model,'k2-horizon-0.9b');
      assert.match(await page.locator('#onnx-model').innerText(),
-       /INT4 uses WebNN tensors/);
+       /ONNX CPU/);
      assert.deepEqual(await page.evaluate(()=>[fixture.steps,fixture.contexts]),[0,0]);
      assert.ok(!before.some(path=>path.endsWith('.wasm')));
      await page.close();
@@ -150,7 +154,7 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
      await page.close();
      continue;
    }
-   await page.locator('#model-settings summary').click();
+   await page.locator('#model-settings > summary').click();
    await page.getByText('Device diagnostics',{exact:true}).click();
    const status=page.locator('#webnn-benchmark-status');
    if (variant === 'kv') {

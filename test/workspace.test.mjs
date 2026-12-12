@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { models } from '../public/model-catalog.js';
 import { serveBrowserEntry } from './helpers/browser-entry.mjs';
-import { closeSettings, openSettings } from './helpers/settings.mjs';
+import {
+  closeSettings, openSettings, runtimeModelIds, runtimeValues,
+} from './helpers/settings.mjs';
 
 const smallK2 = '0.9B/1B-Q4_K_M';
 const formerCall = { id: 'legacy', type: 'function',
@@ -87,9 +89,12 @@ test('desktop and mobile open old sessions as plain Chat and stream without tool
       assert.equal(await page.getByRole('button', { name: 'Open project folder' }).count(), 0);
       await openSettings(page);
       assert.equal(await page.getByRole('combobox', { name: 'Mode', exact: true }).count(), 0);
-      const ids = await page.locator('#model option').evaluateAll(options => options.map(option => option.value));
-      assert.deepEqual(ids, models.map(entry => entry.id));
-      assert.equal(await page.locator('#model').inputValue(), model);
+      const ids = await runtimeModelIds(page);
+      const grouped = [...new Set(models.map(entry =>
+        ['k2-onnx', 'k2-onnx-int4', '0.9B/1B-Q4_K_M', '0.9B/1B-Q8_0']
+          .includes(entry.id) ? 'k2-horizon-0.9b' : entry.id))];
+      assert.deepEqual(ids, grouped);
+      assert.equal((await runtimeValues(page)).model, model);
       assert.ok(await page.getByRole('button', { name: 'Prepare model' }).isVisible());
       await closeSettings(page);
       await page.getByRole('button', { name: 'Terminal', exact: true }).click();
@@ -99,8 +104,11 @@ test('desktop and mobile open old sessions as plain Chat and stream without tool
         assert.ok(await page.getByText(/Chat is still available here/).isVisible());
         assert.equal(await folder.count(), 0);
       } else {
-        assert.ok(await page.getByText(/This app build supports Terminal/).isVisible());
-        assert.ok(await page.getByRole('button', { name: 'Use K2 0.9B Q4 on CPU' }).isVisible());
+        await page.locator('#terminal-mode-linux').click();
+        assert.ok((await page.locator('#terminal-availability')
+          .innerText()).length > 0);
+        assert.ok(await page.getByRole('button',
+          { name: 'Install Linux package' }).isVisible());
         await folder.click();
         await page.getByText('fixture-project', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => window.folderMode), 'read');

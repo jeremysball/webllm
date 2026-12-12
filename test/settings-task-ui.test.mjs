@@ -3,7 +3,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import test from 'node:test';
 import {chromium} from 'playwright-core';
-import {openSettings} from './helpers/settings.mjs';
+import {openSettings, selectRuntime, runtimeValues} from './helpers/settings.mjs';
 
 test('Settings separates package and model tasks', async t => {
   const server = spawn(process.execPath, ['server.mjs'], {
@@ -24,7 +24,7 @@ test('Settings separates package and model tasks', async t => {
   if (paper) await page.addInitScript(() => localStorage.setItem('k2-paper','1'));
   // Expose the model choice without creating a WebNN device or loading weights.
   await page.addInitScript(() => Object.defineProperty(navigator, 'ml', {
-    value: {},
+    value: {createContext: async () => ({})},
   }));
   await page.goto(`http://${host}/wllama/`);
   await page.locator('#terminal-tab').click();
@@ -42,17 +42,16 @@ test('Settings separates package and model tasks', async t => {
   assert.ok(first.y + first.height < 844);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth
     <= innerWidth));
-  const help = panel.getByText('ZIP and package parts', {exact: true});
+  const help = panel.getByText('About importing', {exact: true});
   await help.press('Space');
-  await panel.getByText(/choose one complete zip/i).waitFor();
+  await panel.getByText(/complete Terminal ZIP file/i).waitFor();
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.activeElement?.id ===
     'terminal-packages-settings');
 
   await openSettings(page);
-  const model = page.locator('#model');
   const receipt = page.locator('#onnx-model');
-  await model.selectOption('k2-onnx-int4');
+  await selectRuntime(page, {model: 'k2-onnx-int4'});
   assert.match(await receipt.innerText(), /753 MB · GitHub \(pinned release\)/);
   const source = page.locator('#int4-source-panel');
   await source.locator('summary').press('Enter');
@@ -62,9 +61,8 @@ test('Settings separates package and model tasks', async t => {
     .fill(mirror);
   await source.getByText('Save INT4 source', {exact: true}).click();
   assert.ok((await receipt.innerText()).includes(mirror));
-  await model.selectOption('k2-onnx');
-  assert.equal(await model.locator('option:checked').innerText(),
-    'K2 Horizon 0.9B FP16');
+  await selectRuntime(page, {model: 'k2-onnx'});
+  assert.equal((await runtimeValues(page)).model, 'k2-onnx');
   assert.match(await receipt.innerText(), /FP16 · 2.16 GB · Hugging Face/);
   assert.match(await receipt.innerText(), /WebNN .*ONNX CPU/);
   assert.doesNotMatch(await receipt.innerText(), /INT4|mirror\.example/);
