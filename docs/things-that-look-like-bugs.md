@@ -70,8 +70,16 @@ well below that quota, or succeed above it.
 
 **Why it is deliberate.** `navigator.storage.estimate()` is an
 approximation that browsers round, cap or hide, and it does not count free
-disk space. It is read when you press Copy diagnostics and labelled
-`estimate only, not a limit`. It is left out when the browser gives none.
+disk space. It is labelled `estimate only, not a limit` and left out when
+the browser gives none.
+
+It is read ahead of time (when the panel connects, and again after each
+copy), never during the click. The copy writes to the clipboard before any
+await so it still counts as part of the click. The consequence is that the
+very first copy can lack `quotaHint` if the estimate has not returned yet,
+and a copy shows the estimate from the previous read. Unverified: that
+ordering is meant to keep Safari's user-activation rule satisfied, but it
+has not been exercised in a real Safari.
 
 **What would make it a real bug.** Preparation refused or started based on
 the estimate, or the estimate shown without its label.
@@ -89,3 +97,19 @@ output after delivery, an approximation of what you saw.
 
 **What would make it a real bug.** Streaming-only fields filled for OMP with
 estimates, or a first-output time recorded before delivery.
+
+## Chat diagnostics have no provider until a run starts
+
+**What you see.** Right after opening the page, the Chat entry in the copied
+diagnostics has no `provider` field, while OMP always says `wllama`.
+
+**Why it is deliberate.** Chat can run on Wllama or on an ONNX Runtime
+backend, and nothing chooses between them until you start a run. The field
+is omitted rather than guessed. It becomes `wllama` or `onnx-runtime` once
+a backend is selected. OMP only has the Wllama bridge, so its value is
+fixed. Loaded-model state is cleared when the engine exits or a new prepare
+starts, so a failed switch does not keep reporting the old model.
+
+**What would make it a real bug.** `wllama` reported for Chat before any
+backend was selected, `onnx-runtime` never appearing after an ONNX run, or
+a loaded model still listed after the engine exited.
