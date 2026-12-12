@@ -38,7 +38,10 @@ export class WebllmRuntimePicker extends LitElement {
       --wa-color-focus: var(--lw-focus, Highlight);
       --wa-focus-ring-offset: var(--lw-outline-offset, 3px);
     }
-    wa-select { min-inline-size: 0; }
+    wa-select {
+      min-inline-size: 0;
+      box-shadow: var(--control-inset, none);
+    }
     wa-select::part(listbox) {
       background: var(--surface, Canvas);
       border: 1px solid var(--control-edge, GrayText);

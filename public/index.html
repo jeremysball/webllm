@@ -55,6 +55,8 @@
       --line: var(--lw-rule);
       --control-fill: #1b1a18;
       --control-edge: #050505;
+      --control-inset: inset 0 1px 2px rgb(0 0 0 / 45%),
+        inset 0 -1px 0 rgb(255 255 255 / 5%);
       --send-fill: #dedbd4;
       --send-text: #181715;
       --lw-focus: var(--lw-spectrum-violet);
@@ -91,6 +93,8 @@
       --surface: var(--lw-panel);
       --control-fill: var(--lw-raised);
       --control-edge: var(--line);
+      --control-inset: inset 0 1px 2px rgb(0 0 0 / 18%),
+        inset 0 -1px 0 rgb(255 255 255 / 25%);
       --send-fill: #302d28;
       --send-text: #fff8ea;
       --lw-focus: #6625af;
@@ -136,6 +140,7 @@
     }
     button, select, summary { cursor: pointer }
     button, select { min-height: 2.75rem; padding: .5rem .75rem }
+    input, select, textarea { box-shadow: var(--control-inset) }
     /* Keep the platform picker in forced colors and on older browsers. */
     @supports (appearance: base-select) and selector(::picker(select)) {
       @media (forced-colors: none) {
@@ -545,6 +550,27 @@
     }
 
     .message-prose { max-width: 70ch; white-space: pre-wrap }
+    .reading-prose > :first-child { margin-top: 0 }
+    .reading-prose p { margin: 0 0 .75em }
+    .reading-prose p:last-child, .reading-prose ul:last-child,
+    .reading-prose ol:last-child { margin-bottom: 0 }
+    .reading-prose h2, .reading-prose h3, .reading-prose h4 {
+      margin: .9em 0 .35em; font-size: 1.08em; line-height: 1.35;
+    }
+    .reading-prose h3 { font-size: 1.03em }
+    .reading-prose h4 { font-size: 1em }
+    .reading-prose ul, .reading-prose ol {
+      margin: 0 0 .75em; padding-inline-start: 1.6em;
+    }
+    .reading-prose li { margin: .15em 0 }
+    .reading-prose code {
+      font-family: var(--mono); font-size: .92em;
+      background: var(--control-fill); padding: .05em .3em;
+    }
+    .reading-prose a {
+      color: var(--text); text-decoration: underline;
+      text-underline-offset: .15em;
+    }
     .message-label, .code-header { color: var(--muted); font-size: .875rem }
     .message-label { font-weight: 650; overflow-wrap: anywhere }
     .message--assistant .message-label, #streamed-label { color: var(--text) }
