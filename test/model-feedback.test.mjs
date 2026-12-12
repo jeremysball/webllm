@@ -14,7 +14,15 @@ test('model actions give visible feedback before work and Stop responds during i
       builder.onResolve({ filter: /^@wllama\/wllama$/ }, () => ({path:'model',namespace:'fixture'}));
       builder.onLoad({ filter: /.*/, namespace:'fixture' }, () => ({ contents: `
         export class Wllama {
-          modelManager={getModelOrDownload:async()=>{ window.sample('cache'); if(!window.finishFixtureCache) await new Promise(resolve=>window.finishFixtureCache=resolve); return {}; }};
+          modelManager = {
+            getModels: async () => [],
+            downloadModel: async ({url}) => {
+              window.sample('cache');
+              await new Promise(resolve => window.finishFixtureCache = resolve);
+              return { url, files: [{size: 23}], size: 23, validate: () => 'valid' };
+            },
+            getModelOrDownload: async () => { window.sample('cache'); return {}; },
+          };
           async loadModel(){window.sample('load'); await new Promise(resolve=>window.finishFixtureLoad=resolve);}
           getChatTemplate(){return 'fixture';}
           async createChatCompletion(){window.sample('generation'); throw new Error('unexpected generation');}
@@ -31,7 +39,11 @@ test('model actions give visible feedback before work and Stop responds during i
   await page.addInitScript(() => {
     window.samples=[];
     const frames=new Map();
-    const visible=()=>{const s=document.querySelector('#status');return s?.checkVisibility() ? s.textContent:'';};
+    const visible=()=>{
+      const preparing = !document.querySelector('#stop-preparing').hidden;
+      const s=document.querySelector(preparing ? '#prepare-status' : '#status');
+      return s?.checkVisibility() ? s.textContent : '';
+    };
     function frame(){const text=visible(); if(text) frames.set(text,(frames.get(text)??0)+1); requestAnimationFrame(frame);}
     requestAnimationFrame(frame);
     window.sample=phase=>{const text=visible(); window.samples.push({phase,text,frames:frames.get(text)??0}); frames.set(text,0);};
@@ -41,13 +53,13 @@ test('model actions give visible feedback before work and Stop responds during i
   await openSettings(page);
   await page.locator('#prepare-model').click();
   await page.waitForFunction(()=>!!window.finishFixtureCache);
-  assert.ok(await page.locator('#status').isVisible());
+  assert.ok(await page.locator('#prepare-status').isVisible());
   await closeSettings(page);
   assert.ok(await page.locator('#stop-preparing').isVisible());
-  assert.ok(await page.locator('#status').isVisible());
+  assert.ok(await page.locator('#prepare-status').isVisible());
   await page.evaluate(()=>window.finishFixtureCache());
-  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('cached'));
-  assert.ok(await page.locator('#status').isVisible());
+  await page.waitForFunction(()=>document.querySelector('#prepare-status').textContent.includes('cached'));
+  assert.ok(await page.locator('#prepare-status').isVisible());
   await page.locator('#prompt').fill('Fixture question');
   await page.locator('#prompt').press('Control+Enter');
   await page.waitForFunction(()=>!!window.finishFixtureLoad);

@@ -1,0 +1,1738 @@
+[
+  {
+    "id": "bun:sqlite#Database",
+    "status": "supported",
+    "implementation": "Run Bun SQLite WASM using its VFS",
+    "limits": [],
+    "rationale": "SQLite statements and transactions run against browser VFS storage.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-sqlite",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Parameter-bound commit persists on reopen; duplicate key rejects and rolls back the uncommitted row; the VFS file has a SQLite header.",
+        "case": "rows"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#file",
+    "status": "supported",
+    "implementation": "Run Bun BunFile backed by the VFS",
+    "limits": [],
+    "rationale": "Reads a virtual BunFile, with file-URL input, slice, and stat.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-bun-file",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Verifies UTF-8 bytes, slicing, original stat size, directory URL, and missing-file ENOENT.",
+        "case": "slice"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#write",
+    "status": "partial",
+    "implementation": "Run Bun Bun.write targeting the virtual filesystem",
+    "limits": [
+      "Numeric file descriptor destinations are unsupported."
+    ],
+    "rationale": "Writes are scoped to supported VFS destinations, not arbitrary numeric descriptors.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-bun-write-destination",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Native and browser agree on BunFile and encoded file URL filenames, bytes, and returned UTF-8 counts.",
+        "case": "entries"
+      },
+      {
+        "id": "gate-b:platform-fs-bun-file",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "String path destination persists exact UTF-8 bytes.",
+        "case": "disk"
+      },
+      {
+        "id": "gate-b:platform-fs-bun-write-unavailable",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Bun.write rejects a live numeric descriptor and leaves the original bytes intact.",
+        "case": "outcome",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Rejects a numeric descriptor with TypeError and preserves the file bytes."
+  },
+  {
+    "id": "global:process#*",
+    "status": "partial",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [
+      "No host execution identity or direct-launch host IPC."
+    ],
+    "rationale": "The process namespace is a worker-scoped compatibility surface, not the host process.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Run Bun launch metadata points to its real VFS script.",
+        "case": "loadedEntry"
+      },
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Virtual executable missing on VFS; host IPC members undefined.",
+        "case": "ipc",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Run Bun supplies virtual identifiers but not an executable on disk or a host IPC endpoint."
+  },
+  {
+    "id": "global:process#arch",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Reports the emulated x64 architecture label, not the physical browser host.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports the emulated x64 architecture label, not the physical browser host.",
+        "case": "arch"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#argv",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Entry argv resolves to an existing VFS script.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Entry argv resolves to an existing VFS script.",
+        "case": "loadedEntry"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#argv0",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "No process.argv0 value is supplied."
+    ],
+    "rationale": "No process.argv0 value is supplied.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "No process.argv0 value is supplied.",
+        "case": "ipc",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "The property is undefined in direct browser OMP."
+  },
+  {
+    "id": "global:process#channel",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "No host subprocess IPC channel is present in a direct browser launch."
+    ],
+    "rationale": "No host subprocess IPC channel is present in a direct browser launch.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "No host subprocess IPC channel is present in a direct browser launch.",
+        "case": "ipc",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "The property is undefined in direct browser OMP."
+  },
+  {
+    "id": "global:process#chdir",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "A relative write lands in the requested virtual working directory.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "A relative write lands in the requested virtual working directory.",
+        "case": "disk"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#connected",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "No host subprocess IPC connection state is present in a direct browser launch."
+    ],
+    "rationale": "No host subprocess IPC connection state is present in a direct browser launch.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "No host subprocess IPC connection state is present in a direct browser launch.",
+        "case": "ipc",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "The property is undefined in direct browser OMP."
+  },
+  {
+    "id": "global:process#cpuUsage",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Reports zero-valued CPU counters, not host CPU measurements."
+    ],
+    "rationale": "Reports zero-valued CPU counters, not host CPU measurements.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports zero-valued CPU counters, not host CPU measurements.",
+        "case": "stats",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Returns placeholder zero counters."
+  },
+  {
+    "id": "global:process#cwd",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Reports the changed virtual working directory.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports the changed virtual working directory.",
+        "case": "cwd"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#env",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Reads the LANG value injected into the Run Bun launcher.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reads the LANG value injected into the Run Bun launcher.",
+        "case": "env"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#execArgv",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Reports an empty Bun runtime-flag list for the plain browser launch.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports an empty Bun runtime-flag list for the plain browser launch.",
+        "case": "execArgv"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#execPath",
+    "status": "partial",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [
+      "The virtual executable path is not a host filesystem or spawn path."
+    ],
+    "rationale": "The virtual launch metadata has an executable label, not an installed host binary.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "The supplied virtual executable label is absolute but does not resolve to a VFS file.",
+        "case": "ipc",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Stat by existence check finds no file at process.execPath."
+  },
+  {
+    "id": "global:process#exit",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Process exit reports code 7 to the parent and stops executing the child script.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-exit",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Process exit reports code 7 to the parent and stops executing the child script.",
+        "case": "code"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#exitCode",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Round-trips the virtual process exitCode property.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Round-trips the virtual process exitCode property.",
+        "case": "exitCode"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#getuid",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Virtual UID matches the created VFS directory and file owners.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Virtual UID matches the created VFS directory and file owners.",
+        "case": "owners"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#kill",
+    "status": "partial",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [
+      "No host PID namespace."
+    ],
+    "rationale": "Run Bun can probe its own virtual PID but cannot signal a host PID.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Signal zero against an out-of-range virtual PID fails ESRCH.",
+        "case": "kill",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "An unknown PID reports ESRCH."
+  },
+  {
+    "id": "global:process#listenerCount",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Counts three listeners on a worker-local process event.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-events",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Counts three listeners on a worker-local process event.",
+        "case": "registered"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#memoryUsage",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Reports zero-valued memory counters, not host memory measurements."
+    ],
+    "rationale": "Reports zero-valued memory counters, not host memory measurements.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports zero-valued memory counters, not host memory measurements.",
+        "case": "stats",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Returns placeholder zero counters."
+  },
+  {
+    "id": "global:process#nextTick",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Invokes the scheduled worker-local callback.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-events",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Invokes the scheduled worker-local callback.",
+        "case": "tick"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#off",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "A removed listener does not receive either valid emission.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-events",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "A removed listener does not receive either valid emission.",
+        "case": "seen"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#on",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Persistent listener receives both valid emissions before removal.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-events",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Persistent listener receives both valid emissions before removal.",
+        "case": "seen"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#once",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "One-shot listener receives only the first emission.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-events",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "One-shot listener receives only the first emission.",
+        "case": "seen"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#pid",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Reports PID 1 for the root worker process.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports PID 1 for the root worker process.",
+        "case": "pid"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#platform",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Reports Run Bun’s virtual Linux platform label; not the physical host.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports Run Bun’s virtual Linux platform label; not the physical host.",
+        "case": "platform"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#ppid",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Reports root launch parent PID 0, not a host OS PID.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports root launch parent PID 0, not a host OS PID.",
+        "case": "ppid"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#reallyExit",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "No process.reallyExit method is provided."
+    ],
+    "rationale": "No process.reallyExit method is provided.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "No process.reallyExit method is provided.",
+        "case": "ipc",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "The property is undefined in direct browser OMP."
+  },
+  {
+    "id": "global:process#removeAllListeners",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Removes the re-registered listener before the fourth emission.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-events",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Removes the re-registered listener before the fourth emission.",
+        "case": "seen"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#removeListener",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Removing the persistent listener prevents the subsequent event delivery.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-events",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Removing the persistent listener prevents the subsequent event delivery.",
+        "case": "seen"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#send",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "No host IPC send method exists on a directly launched browser worker."
+    ],
+    "rationale": "No host IPC send method exists on a directly launched browser worker.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-ipc",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "No host IPC send method exists on a directly launched browser worker.",
+        "case": "ipc",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "The property is undefined in direct browser OMP."
+  },
+  {
+    "id": "global:process#stderr",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Returns actual child stderr through its separate pipe.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-exit",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Returns actual child stderr through its separate pipe.",
+        "case": "stderr"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#stdin",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "The child consumes pipe bytes and echoes the exact sentinel to stdout.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-exit",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "The child consumes pipe bytes and echoes the exact sentinel to stdout.",
+        "case": "stdout"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#stdout",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Returns actual child stdout through the projected pipe.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-exit",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Returns actual child stdout through the projected pipe.",
+        "case": "stdout"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#title",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Reads back a worker-local assignment to the virtual process title.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reads back a worker-local assignment to the virtual process title.",
+        "case": "title"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#uptime",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Uptime increases while the virtual process is running.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Uptime increases while the virtual process is running.",
+        "case": "uptime"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:process#version",
+    "status": "supported",
+    "implementation": "Run Bun virtual process in the browser worker",
+    "limits": [],
+    "rationale": "Returns a Node-compatible version string in the virtual runtime.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-process-metadata",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Returns a Node-compatible version string in the virtual runtime.",
+        "case": "version"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#*",
+    "status": "partial",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [
+      "No hard/symbolic link creation; ordinary VFS files and directories are supported."
+    ],
+    "rationale": "Namespace consumers use scoped VFS operations; the browser is not a full Node filesystem.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Runs real virtual descriptor and tree IO.",
+        "case": "data"
+      },
+      {
+        "id": "gate-b:platform-fs-link-degradation",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Link attempts reject without making any alias.",
+        "case": "links",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Hard and symbolic linking reject EPERM."
+  },
+  {
+    "id": "node:fs/promises#access",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Allows R_OK for the existing file and rejects ENOENT after unlink.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Allows R_OK for the existing file and rejects ENOENT after unlink.",
+        "case": "absent"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#appendFile",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Appends a byte before descriptor edits; subsequent descriptor reads observe the file.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Appends a byte before descriptor edits; subsequent descriptor reads observe the file.",
+        "case": "data"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#chmod",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Changes the moved file’s mode to 0604.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-modes",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Changes the moved file’s mode to 0604.",
+        "case": "chmod"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#constants",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Uses the promise namespace R_OK flag for existing and missing paths.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Uses the promise namespace R_OK flag for existing and missing paths.",
+        "case": "absent"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#copyFile",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Copies the exact source bytes to a VFS file before tree copies.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Copies the exact source bytes to a VFS file before tree copies.",
+        "case": "asyncCopyData"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#cp",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Recursively copies the directory and reads the mirrored bytes.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Recursively copies the directory and reads the mirrored bytes.",
+        "case": "mirrorData"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#exists",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "No fs/promises.exists export."
+    ],
+    "rationale": "The browser promise namespace has no exists method.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-unavailable",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Calling exists is a TypeError even for an existing VFS path.",
+        "case": "outcome",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Calling the missing method throws TypeError."
+  },
+  {
+    "id": "node:fs/promises#link",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Creation of a hard link is unavailable in the VFS."
+    ],
+    "rationale": "Creation of a hard link is unavailable in the VFS.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-link-degradation",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Rejects EPERM and leaves no new path.",
+        "case": "links",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Rejects EPERM and leaves no new path."
+  },
+  {
+    "id": "node:fs/promises#lstat",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reads 0604 after the asynchronous chmod.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-modes",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reads 0604 after the asynchronous chmod.",
+        "case": "chmod"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#mkdir",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Creates the directory used for two exact VFS file entries.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Creates the directory used for two exact VFS file entries.",
+        "case": "contents"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#mkdtemp",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Creates a temporary directory that can be removed by rmdir.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Creates a temporary directory that can be removed by rmdir.",
+        "case": "cleaned"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#open",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Opens a VFS file, reads through FileHandle, and closes the handle.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Opens a VFS file, reads through FileHandle, and closes the handle.",
+        "case": "data"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#readdir",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Lists the original and copied paths.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Lists the original and copied paths.",
+        "case": "contents"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#readFile",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Returns the exact bytes after renaming and truncation.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Returns the exact bytes after renaming and truncation.",
+        "case": "truncated"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#readlink",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "The VFS cannot create a symbolic link to dereference."
+    ],
+    "rationale": "The VFS cannot create a symbolic link to dereference.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-link-degradation",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Rejects EINVAL when reading a regular file; the requested symlink cannot be created.",
+        "case": "links",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Rejects EINVAL when reading a regular file; the requested symlink cannot be created."
+  },
+  {
+    "id": "node:fs/promises#realpath",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Resolves dot segments to the existing virtual file.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Resolves dot segments to the existing virtual file.",
+        "case": "resolved"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#rename",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Moves the source to a new name that can be truncated and read.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Moves the source to a new name that can be truncated and read.",
+        "case": "truncated"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#rm",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Recursively removes the mirror tree.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Recursively removes the mirror tree.",
+        "case": "cleaned"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#rmdir",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Removes an empty temporary directory.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Removes an empty temporary directory.",
+        "case": "cleaned"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#stat",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reports the byte size after truncation, matching sync stat.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports the byte size after truncation, matching sync stat.",
+        "case": "sizes"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#symlink",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Creation of a symbolic link is unavailable in the VFS."
+    ],
+    "rationale": "Creation of a symbolic link is unavailable in the VFS.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-link-degradation",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Rejects EPERM and leaves no new path.",
+        "case": "links",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Rejects EPERM and leaves no new path."
+  },
+  {
+    "id": "node:fs/promises#truncate",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reduces the file to the given length and keeps its prefix.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reduces the file to the given length and keeps its prefix.",
+        "case": "truncated"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#unlink",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Removes the existing file; subsequent access fails ENOENT.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Removes the existing file; subsequent access fails ENOENT.",
+        "case": "absent"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs/promises#utimes",
+    "status": "partial",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [
+      "Independent atime is not maintained."
+    ],
+    "rationale": "The VFS tracks the requested modification time but not independent access time.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-timestamps",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Distinct atime and mtime inputs yield both reported times equal to the requested mtime.",
+        "case": "async",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Stat reports atime equal to mtime."
+  },
+  {
+    "id": "node:fs/promises#writeFile",
+    "status": "supported",
+    "implementation": "Run Bun node:fs/promises over its virtual filesystem",
+    "limits": [],
+    "rationale": "Writes a VFS file whose initial contents are read positionally.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Writes a VFS file whose initial contents are read positionally.",
+        "case": "prefix"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#*",
+    "status": "partial",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [
+      "No hard/symbolic link creation; ordinary VFS files and directories are supported."
+    ],
+    "rationale": "Namespace consumers use scoped VFS operations; the browser is not a full Node filesystem.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Runs real virtual descriptor and tree IO.",
+        "case": "data"
+      },
+      {
+        "id": "gate-b:platform-fs-link-degradation",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Link attempts reject without making any alias.",
+        "case": "links",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Hard and symbolic linking reject EPERM."
+  },
+  {
+    "id": "node:fs#accessSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Allows R_OK on the existing truncated file before unlink.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Allows R_OK on the existing truncated file before unlink.",
+        "case": "sizes"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#appendFileSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Appends to the existing VFS file before descriptor reads and writes.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Appends to the existing VFS file before descriptor reads and writes.",
+        "case": "data"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#chmodSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Applies mode bits to a virtual file; not a host permission change.",
+    "verification": [
+      {
+        "id": "gate-b:filesystem",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Native and browser chmod persist 0640 in file stat.",
+        "case": "metadata"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#closeSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "The descriptor no longer accepts fsync after close.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "The descriptor no longer accepts fsync after close.",
+        "case": "closed"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#constants",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "COPYFILE_EXCL rejects an existing copy; R_OK allows virtual read access.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "COPYFILE_EXCL rejects an existing copy; R_OK allows virtual read access.",
+        "case": "excl"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#copyFileSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Copies exact VFS bytes to a new file and rejects overwriting an existing destination with COPYFILE_EXCL.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "COPYFILE_EXCL persists the expected new file bytes and rejects overwriting an existing file.",
+        "case": "syncCopyData"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#cpSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Recursive VFS tree copy preserves the source bytes.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Recursive VFS tree copy preserves the source bytes.",
+        "case": "copyData"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#createReadStream",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reads the exact streamed VFS file bytes.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-streams",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reads the exact streamed VFS file bytes.",
+        "case": "text"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#createWriteStream",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Writes exact bytes that a new read stream can consume.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-streams",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Writes exact bytes that a new read stream can consume.",
+        "case": "text"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#existsSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reports true for the existing source and false after unlinking another file.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports true for the existing source and false after unlinking another file.",
+        "case": "existence"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#fchmodSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Updates the existing VFS descriptor mode to 0640.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-modes",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Updates the existing VFS descriptor mode to 0640.",
+        "case": "updated"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#fstatSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reads mode 0600 through a live VFS descriptor, then observes its updated mode.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-modes",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reads mode 0600 through a live VFS descriptor, then observes its updated mode.",
+        "case": "created"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#fsyncSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Accepts a live virtual descriptor, rejects the same descriptor after close. No host durability guarantee.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Accepts a live virtual descriptor, rejects the same descriptor after close. No host durability guarantee.",
+        "case": "closed"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#ftruncateSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Truncates the descriptor-backed VFS file to five bytes.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Truncates the descriptor-backed VFS file to five bytes.",
+        "case": "data"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#linkSync",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Creation of a hard link is unavailable in the VFS."
+    ],
+    "rationale": "Creation of a hard link is unavailable in the VFS.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-link-degradation",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Throws EPERM and leaves no new path.",
+        "case": "links",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Throws EPERM and leaves no new path."
+  },
+  {
+    "id": "node:fs#lstatSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reads a private file’s existing 0600 mode after overwrite.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-modes",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reads a private file’s existing 0600 mode after overwrite.",
+        "case": "overwritten"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#mkdirSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Creates recursive private directories with 0700 mode.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-modes",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Creates recursive private directories with 0700 mode.",
+        "case": "parent"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#mkdtempSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Creates a VFS directory whose basename starts with the supplied prefix.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "The path is a directory under the supplied VFS prefix.",
+        "case": "syncTemp"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#openSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Creates a VFS file at mode 0600 using a numeric descriptor.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-modes",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Creates a VFS file at mode 0600 using a numeric descriptor.",
+        "case": "created"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#promises",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reads exact bytes through node:fs.promises.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reads exact bytes through node:fs.promises.",
+        "case": "namespacedRead"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#readdirSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Enumerates the one retained directory after IO cleanup.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Enumerates the one retained directory after IO cleanup.",
+        "case": "cleaned"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#readFileSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Returns exact UTF-8 bytes from the copied VFS file.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Returns exact UTF-8 bytes from the copied VFS file.",
+        "case": "copyData"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#readlinkSync",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "The VFS cannot create a symbolic link to dereference."
+    ],
+    "rationale": "The VFS cannot create a symbolic link to dereference.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-link-degradation",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Throws EINVAL when reading a regular file; the requested symlink cannot be created.",
+        "case": "links",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Throws EINVAL when reading a regular file; the requested symlink cannot be created."
+  },
+  {
+    "id": "node:fs#readSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reads two bytes at the requested descriptor position.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reads two bytes at the requested descriptor position.",
+        "case": "prefix"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#realpathSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Resolves dot segments to the existing virtual file.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Resolves dot segments to the existing virtual file.",
+        "case": "resolved"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#renameSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Moves the file and its virtual mode; the source lookup fails ENOENT.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-modes",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Moves the file and its virtual mode; the source lookup fails ENOENT.",
+        "case": "missing"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#rmdirSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Removes the empty mirror directory.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Removes the empty mirror directory.",
+        "case": "cleaned"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#rmSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Recursively removes a VFS directory containing a file.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "After recursive rmSync the populated temporary directory is absent from its parent's listing.",
+        "case": "cleaned"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#statSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Reports the byte size after truncation.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Reports the byte size after truncation.",
+        "case": "sizes"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#unlinkSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Deleting the copied file allows removal of its formerly nonempty parent.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Deleting the copied file allows removal of its formerly nonempty parent.",
+        "case": "cleaned"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#unwatchFile",
+    "status": "supported",
+    "implementation": "Browser OMP pollFile disposer over the Run Bun VFS",
+    "limits": [
+      "Covers disposal at the stock file-poll wrapper, not arbitrary raw node:fs subscriptions."
+    ],
+    "rationale": "The only scanned caller uses the replacement pollFile disposer, which stops an active watcher.",
+    "verification": [
+      {
+        "id": "gate-b:native-filesystem",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "After three observed changes, an edit after disposal produces no new callback.",
+        "case": "pollFile"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#utimesSync",
+    "status": "partial",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [
+      "Independent atime is not maintained."
+    ],
+    "rationale": "The VFS tracks the requested modification time but not independent access time.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-timestamps",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Distinct atime and mtime inputs yield both reported times equal to the requested mtime.",
+        "case": "sync",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Stat reports atime equal to mtime."
+  },
+  {
+    "id": "node:fs#watch",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "A VFS file write emits a change with the expected filename.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-streams",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "A VFS file write emits a change with the expected filename.",
+        "case": "watch"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#watchFile",
+    "status": "partial",
+    "implementation": "Browser OMP replaces the stock stat watcher with pollFile over the Run Bun VFS",
+    "limits": [
+      "The replacement exposes file-change callbacks, not the raw node:fs stat-watcher API."
+    ],
+    "rationale": "The raw Run Bun watcher does not return usable VFS file stats. The replacement covers the only scanned calling context.",
+    "verification": [
+      {
+        "id": "gate-b:native-filesystem",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "The runtime replacement detects rename-over and parent removal and restoration.",
+        "case": "pollFile"
+      },
+      {
+        "id": "gate-b:platform-fs-streams",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "The raw watcher reports zero for both stat sizes on an existing 13-byte VFS file.",
+        "case": "rawWatchFile",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "The raw stat callback reports zero sizes instead of VFS file metadata."
+  },
+  {
+    "id": "node:fs#write",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Callback descriptor write changes the byte at the requested offset and reports the byte count.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Callback descriptor write changes the byte at the requested offset and reports the byte count.",
+        "case": "data"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#writeFileSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Overwrites exact contents without changing the original mode.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-modes",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Overwrites exact contents without changing the original mode.",
+        "case": "overwritten"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:fs#writeSync",
+    "status": "supported",
+    "implementation": "Run Bun node:fs over its virtual filesystem",
+    "limits": [],
+    "rationale": "Writes two bytes at the requested descriptor position; final file includes the change.",
+    "verification": [
+      {
+        "id": "gate-b:platform-fs-io",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Writes two bytes at the requested descriptor position; final file includes the change.",
+        "case": "bytesWritten"
+      }
+    ],
+    "unavailableBehavior": null
+  }
+]

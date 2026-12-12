@@ -1,0 +1,26 @@
+Signal Text Proof 0.1 is a modified, limited-character screen specimen derived
+from Latin Modern Mono Prop 10 Regular by Bogusław Jackowski and Janusz M. Nowacki.
+The original font and its full license notice accompany this file as
+lmmonoprop10-regular.otf and Latin-Modern-license.txt. The derivative is
+distributed under the GUST Font License. It has a new family and PostScript name.
+This derivative is maintained separately from Latin Modern. The build source is
+source/make_signal_text.py in this project. It increases the lowercase height,
+reduces horizontal proportions, adds weight, redraws lowercase l, and selects
+the original font’s slashed zero. This proof covers printable ASCII and selected
+punctuation. Other characters fall back to the original font in the web proof.
+
+Signal Text Proof Two 0.2 (signal-text-proof-two.otf) is a second trial under
+the same license. Build with --second-cut. The new drawing changes the e
+aperture, r shoulder and zero diagonal. It adjusts word spacing and the rn pair.
+
+Signal Text Proof Three 0.3 (signal-text-proof-three.otf) is a derivative under
+the same license. The build script source/make_signal_text_three.py redraws e
+and adapts the source kerning for this cut, retaining Cut 02's rn adjustment.
+
+Signal Text Regular 0.4 extends the approved proof with Latin Modern outlines
+adapted to the screen cut and restores its OpenType substitutions. The optional
+Signal Text NF Regular build adds Nerd Fonts Symbols Only v3.4.0. See the
+accompanying Nerd Fonts licensing documents for symbol credits and licenses.
+Build source: source/build_features.py.
+
+The reading family is now published as Offhand, the optional icon edition as Offhand Nerd Font, and the 103-character reference as Offhand Cut 03. Earlier Signal Text names above identify the historical builds.

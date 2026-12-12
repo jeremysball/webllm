@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "version": "19.4.11",
+    "commit": "466650e50829dfbc461ec28540dc2394d9cabe0f",
+    "sha256": "d0841cb554dc64330b754c70528c48ea629a5d3bf884ecf599a31398bd12c546"
+  },
+  "baselineSha256": "56f8a7afaea4573c7e053e5472d5d447c8bb376abb677c48beb8f6bc7c105e0a",
+  "method": {
+    "command": "node scripts/omp-compat/compare-inventory.mjs --upstream <verified-omp-19.4.11-source>",
+    "lines": "Nonblank physical lines include comments, not a syntax-aware code metric; generated output, dependencies and declarations are excluded by the original inventory.",
+    "production": "Original seven production responsibility scopes, deduplicated by path; new files under those scopes are included automatically. Shared app/server code outside those scopes is excluded.",
+    "guardrails": "All source files under scripts/omp-compat, including their tests and the inventory scripts, are measured separately; compatibility JSON manifests and immutable baseline data are not code LOC.",
+    "interpretation": "Changed-file growth and reductions are net file-size differences, not added/deleted diff lines or proof of simplification. Moved or split code counts as growth in new files and shrinkage in existing files. Fixes, capability additions and guardrails increase scope as well as transformations.",
+    "pin": "The source directory must be from the verified pinned archive; as in the original inventory, only its declared version is checked here.",
+    "additionalFixtures": "New fixture-named watched files outside the original selected-fixture scope and guardrails are counted separately, using the original fixture filename rule.",
+    "watch": "New watched source outside original production, fixtures and guardrail scopes is reported for manual classification, not silently treated as production."
+  },
+  "production": {
+    "before": 7794,
+    "after": 10492,
+    "net": 2698,
+    "newFiles": {
+      "count": 21,
+      "nonblankLines": 2740,
+      "entries": [
+        {
+          "path": "public/components/omp-native/credentials.ts",
+          "nonblankLines": 18
+        },
+        {
+          "path": "public/components/omp-native/file-poll.ts",
+          "nonblankLines": 26
+        },
+        {
+          "path": "public/components/omp-native/native-capability.ts",
+          "nonblankLines": 15
+        },
+        {
+          "path": "public/components/omp-native/workspace.ts",
+          "nonblankLines": 194
+        },
+        {
+          "path": "scripts/omp-cli/module-map.mjs",
+          "nonblankLines": 45
+        },
+        {
+          "path": "scripts/omp-cli/native-call-transforms.mjs",
+          "nonblankLines": 64
+        },
+        {
+          "path": "scripts/omp-cli/native-desktop-transforms.mjs",
+          "nonblankLines": 165
+        },
+        {
+          "path": "scripts/omp-cli/native-editstore-transforms.mjs",
+          "nonblankLines": 83
+        },
+        {
+          "path": "scripts/omp-cli/native-isolation-transforms.mjs",
+          "nonblankLines": 88
+        },
+        {
+          "path": "scripts/omp-cli/native-shell-transforms.mjs",
+          "nonblankLines": 44
+        },
+        {
+          "path": "scripts/omp-cli/native-vcs-transforms.mjs",
+          "nonblankLines": 19
+        },
+        {
+          "path": "scripts/omp-cli/network-transforms.mjs",
+          "nonblankLines": 33
+        },
+        {
+          "path": "scripts/omp-cli/transforms.mjs",
+          "nonblankLines": 405
+        },
+        {
+          "path": "scripts/omp-native/src/fuzzy.rs",
+          "nonblankLines": 63
+        },
+        {
+          "path": "scripts/runbun/boot.ts",
+          "nonblankLines": 38
+        },
+        {
+          "path": "scripts/runbun/edits.mjs",
+          "nonblankLines": 1155
+        },
+        {
+          "path": "scripts/runbun/source.mjs",
+          "nonblankLines": 51
+        },
+        {
+          "path": "scripts/runbun/transforms.mjs",
+          "nonblankLines": 130
+        },
+        {
+          "path": "scripts/runbun/vite.config.mjs",
+          "nonblankLines": 27
+        },
+        {
+          "path": "scripts/runbun/win32.mjs",
+          "nonblankLines": 44
+        },
+        {
+          "path": "scripts/runbun/writable-web.ts",
+          "nonblankLines": 33
+        }
+      ]
+    },
+    "removedFiles": {
+      "count": 0,
+      "nonblankLines": 0,
+      "entries": []
+    },
+    "existingFiles": {
+      "changedCount": 24,
+      "netGrowthInGrowingFiles": 470,
+      "netReductionInShrinkingFiles": -512
+    },
+    "byResponsibility": {
+      "runtime_preparation_and_transformations": {
+        "before": 530,
+        "after": 1757,
+        "net": 1227
+      },
+      "cli_build_and_substitution": {
+        "before": 537,
+        "after": 1279,
+        "net": 742
+      },
+      "rust_and_wasm_build_adapters": {
+        "before": 1705,
+        "after": 1960,
+        "net": 255
+      },
+      "browser_native_adapters": {
+        "before": 3125,
+        "after": 3609,
+        "net": 484
+      },
+      "runbun_host_bridge": {
+        "before": 217,
+        "after": 217,
+        "net": 0
+      },
+      "runbun_worker_globals": {
+        "before": 700,
+        "after": 690,
+        "net": -10
+      },
+      "app_integration": {
+        "before": 980,
+        "after": 980,
+        "net": 0
+      }
+    }
+  },
+  "originalFixtureScope": {
+    "before": 1843,
+    "after": 2054,
+    "net": 211,
+    "newFiles": {
+      "count": 1,
+      "nonblankLines": 45
+    },
+    "removedFiles": {
+      "count": 0,
+      "nonblankLines": 0
+    },
+    "existingFiles": {
+      "changedCount": 2,
+      "netGrowthInGrowingFiles": 166,
+      "netReductionInShrinkingFiles": 0
+    }
+  },
+  "guardrailSource": {
+    "before": 884,
+    "after": 8384,
+    "net": 7500,
+    "newFiles": {
+      "count": 53,
+      "nonblankLines": 7406
+    },
+    "removedFiles": {
+      "count": 0,
+      "nonblankLines": 0
+    },
+    "existingFiles": {
+      "changedCount": 5,
+      "netGrowthInGrowingFiles": 94,
+      "netReductionInShrinkingFiles": 0
+    }
+  },
+  "additionalFixtureSource": {
+    "files": 1,
+    "nonblankLines": 83,
+    "entries": [
+      {
+        "path": "scripts/omp-cli/transforms.test.mjs",
+        "nonblankLines": 83
+      }
+    ]
+  },
+  "unclassifiedNewSource": []
+}

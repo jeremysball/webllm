@@ -1,0 +1,1860 @@
+[
+  {
+    "id": "bun#Cookie",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses a percent-encoded cookie value without decoding it.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "bun#Cookie: parses a percent-encoded cookie value without decoding it",
+        "case": "bun#Cookie"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "bun#CookieMap",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe reads two named values from a Cookie header.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "bun#CookieMap: reads two named values from a Cookie header",
+        "case": "bun#CookieMap"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "bun#Glob",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe enumerates the fixture file with a recursive JavaScript glob over VFS.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "bun#Glob: enumerates the fixture file with a recursive JavaScript glob over VFS",
+        "case": "bun#Glob"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "bun#JSONC",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses a comment and trailing comma.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "bun#JSONC: parses a comment and trailing comma",
+        "case": "bun#JSONC"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "bun#TOML",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses a quoted scalar through the named Bun import.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "bun#TOML: parses a quoted scalar through the named Bun import",
+        "case": "bun#TOML"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "bun#YAML",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses a flow sequence through the named Bun import.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "bun#YAML: parses a flow sequence through the named Bun import",
+        "case": "bun#YAML"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#Archive",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Run Bun does not expose Bun.Archive."
+    ],
+    "rationale": "Run Bun does not expose Bun.Archive.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#Archive: Constructing an archive from a one-file input throws TypeError: Bun.Archive is not a constructor.",
+        "kind": "degradation",
+        "case": "global:Bun#Archive"
+      }
+    ],
+    "unavailableBehavior": "Constructing an archive from a one-file input throws TypeError: Bun.Archive is not a constructor."
+  },
+  {
+    "id": "global:Bun#Cookie",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses value, Path and Secure from Set-Cookie.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#Cookie: parses value, Path and Secure from Set-Cookie",
+        "case": "global:Bun#Cookie"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#CryptoHasher",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe hashes text and an offset byte view incrementally against the SHA-256 vector.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#CryptoHasher: hashes text and an offset byte view incrementally against the SHA-256 vector",
+        "case": "global:Bun#CryptoHasher"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#Glob",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe matches brace alternatives and walks the fixture directory with absolute output.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#Glob: matches brace alternatives and walks the fixture directory with absolute output",
+        "case": "global:Bun#Glob"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#Image",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Run Bun does not provide the Bun image codec API."
+    ],
+    "rationale": "Run Bun does not provide the Bun image codec API.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#Image: Constructing a Bun.Image with PNG bytes throws TypeError: Bun.Image is not a constructor.",
+        "kind": "degradation",
+        "case": "global:Bun#Image"
+      }
+    ],
+    "unavailableBehavior": "Constructing a Bun.Image with PNG bytes throws TypeError: Bun.Image is not a constructor."
+  },
+  {
+    "id": "global:Bun#JSON5",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses unquoted keys, single quotes and a trailing comma.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#JSON5: parses unquoted keys, single quotes and a trailing comma",
+        "case": "global:Bun#JSON5"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#JSONL",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses two newline-delimited records including Unicode.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#JSONL: parses two newline-delimited records including Unicode",
+        "case": "global:Bun#JSONL"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#SHA1",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/hashing.ts",
+    "limits": [],
+    "rationale": "Browser probe matches the one-shot SHA-1 vector for abc.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#SHA1: matches the one-shot SHA-1 vector for abc",
+        "case": "global:Bun#SHA1"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#SHA256",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/hashing.ts",
+    "limits": [],
+    "rationale": "Browser probe writes digest bytes at the offset of a DataView without overwriting its tail.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#SHA256: writes digest bytes at the offset of a DataView without overwriting its tail",
+        "case": "global:Bun#SHA256"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#TOML",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses a section and quoted Unicode value.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#TOML: parses a section and quoted Unicode value",
+        "case": "global:Bun#TOML"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#Transpiler",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe transforms typed TypeScript into JavaScript that computes the expected value.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#Transpiler: transforms typed TypeScript into JavaScript that computes the expected value",
+        "case": "global:Bun#Transpiler"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#XML",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses a byte input into noncompact element, attribute and text fields.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#XML: parses a byte input into noncompact element, attribute and text fields",
+        "case": "global:Bun#XML"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#YAML",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses a block sequence with Unicode strings.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#YAML: parses a block sequence with Unicode strings",
+        "case": "global:Bun#YAML"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#color",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/color.ts",
+    "limits": [],
+    "rationale": "Browser probe converts a CSS named color to RGB and hex to truecolor SGR.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#color: converts a CSS named color to RGB and hex to truecolor SGR",
+        "case": "global:Bun#color"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#concatArrayBuffers",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/install.ts",
+    "limits": [],
+    "rationale": "Browser probe concatenates an offset DataView and truncates output at the requested length.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#concatArrayBuffers: concatenates an offset DataView and truncates output at the requested length",
+        "case": "global:Bun#concatArrayBuffers"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#deepEquals",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe handles nested Map values and distinguishes reordered array entries.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#deepEquals: handles nested Map values and distinguishes reordered array entries",
+        "case": "global:Bun#deepEquals"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#deflateSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe raw deflate output decodes to the expected Unicode bytes with Node zlib.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#deflateSync: raw deflate output decodes to the expected Unicode bytes with Node zlib",
+        "case": "global:Bun#deflateSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#escapeHTML",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe escapes ampersands, both quote styles and angle brackets in markup.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#escapeHTML: escapes ampersands, both quote styles and angle brackets in markup",
+        "case": "global:Bun#escapeHTML"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#fileURLToPath",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/install.ts",
+    "limits": [],
+    "rationale": "Browser probe decodes escaped Unicode and literal backslash; rejects a remote host with ERR_INVALID_FILE_URL_HOST.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#fileURLToPath: decodes escaped Unicode and literal backslash; rejects a remote host with ERR_INVALID_FILE_URL_HOST",
+        "case": "global:Bun#fileURLToPath"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#gunzipSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes fixed gzip bytes to Unicode text.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#gunzipSync: decodes fixed gzip bytes to Unicode text",
+        "case": "global:Bun#gunzipSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#gzipSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe writes gzip magic and output decodes with Node zlib.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#gzipSync: writes gzip magic and output decodes with Node zlib",
+        "case": "global:Bun#gzipSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#hash",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe matches Bun wyhash for abc and distinguishes different text.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#hash: matches Bun wyhash for abc and distinguishes different text",
+        "case": "global:Bun#hash"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#inflateSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes fixed raw deflate bytes to Unicode text.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#inflateSync: decodes fixed raw deflate bytes to Unicode text",
+        "case": "global:Bun#inflateSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#inspect",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe renders a compact object for diagnostic output.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#inspect: renders a compact object for diagnostic output",
+        "case": "global:Bun#inspect"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#isMainThread",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/install.ts",
+    "limits": [],
+    "rationale": "Browser probe reports true in the Run Bun entry thread and false in a real worker.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#isMainThread: reports true in the Run Bun entry thread and false in a real worker",
+        "case": "global:Bun#isMainThread"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#pathToFileURL",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/install.ts",
+    "limits": [],
+    "rationale": "Browser probe escapes reserved characters, Unicode and literal backslash in a VFS file URL.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#pathToFileURL: escapes reserved characters, Unicode and literal backslash in a VFS file URL",
+        "case": "global:Bun#pathToFileURL"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#randomUUIDv5",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/hashing.ts",
+    "limits": [],
+    "rationale": "Browser probe matches a DNS UUIDv5 vector.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#randomUUIDv5: matches a DNS UUIDv5 vector",
+        "case": "global:Bun#randomUUIDv5"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#randomUUIDv7",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe returns version-7 variant UUIDs in increasing order.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#randomUUIDv7: returns version-7 variant UUIDs in increasing order",
+        "case": "global:Bun#randomUUIDv7"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#readableStreamToText",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/install.ts",
+    "limits": [],
+    "rationale": "Browser probe decodes a UTF-8 code point split across two chunks.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#readableStreamToText: decodes a UTF-8 code point split across two chunks",
+        "case": "global:Bun#readableStreamToText"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#secrets",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "No host credential vault is available inside the browser VFS."
+    ],
+    "rationale": "No host credential vault is available inside the browser VFS.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#secrets: Requesting a synthetic service/name from Bun.secrets throws TypeError because secrets is undefined; no credentials are read.",
+        "kind": "degradation",
+        "case": "global:Bun#secrets"
+      }
+    ],
+    "unavailableBehavior": "Requesting a synthetic service/name from Bun.secrets throws TypeError because secrets is undefined; no credentials are read."
+  },
+  {
+    "id": "global:Bun#semver",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe orders versions and distinguishes an in-range from a newer incompatible major.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#semver: orders versions and distinguishes an in-range from a newer incompatible major",
+        "case": "global:Bun#semver"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#sha",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/hashing.ts",
+    "limits": [],
+    "rationale": "Browser probe matches the SHA-512/256 vector for abc.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#sha: matches the SHA-512/256 vector for abc",
+        "case": "global:Bun#sha"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#sleep",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe yields to a queued microtask before resuming a zero-delay sleep.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#sleep: yields to a queued microtask before resuming a zero-delay sleep",
+        "case": "global:Bun#sleep"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#sleepSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe waits synchronously for a nonzero interval measured by the worker clock.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#sleepSync: waits synchronously for a nonzero interval measured by the worker clock",
+        "case": "global:Bun#sleepSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#stringWidth",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/install.ts",
+    "limits": [],
+    "rationale": "Browser probe measures colored CJK, joined emoji and a precomposed accented glyph.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#stringWidth: measures colored CJK, joined emoji and a precomposed accented glyph",
+        "case": "global:Bun#stringWidth"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#stripANSI",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/install.ts",
+    "limits": [],
+    "rationale": "Browser probe removes foreground SGR without changing Unicode glyphs.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#stripANSI: removes foreground SGR without changing Unicode glyphs",
+        "case": "global:Bun#stripANSI"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#wrapAnsi",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/install.ts",
+    "limits": [],
+    "rationale": "Browser probe wraps by the CJK/emoji cell widths and restores foreground color on the new line.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#wrapAnsi: wraps by the CJK/emoji cell widths and restores foreground color on the new line",
+        "case": "global:Bun#wrapAnsi"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#zstdCompress",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe writes zstd magic and round-trips through Node zlib decompression.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#zstdCompress: writes zstd magic and round-trips through Node zlib decompression",
+        "case": "global:Bun#zstdCompress"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#zstdDecompress",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe asynchronously decodes a fixed zstd frame.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#zstdDecompress: asynchronously decodes a fixed zstd frame",
+        "case": "global:Bun#zstdDecompress"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#zstdDecompressSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe synchronously decodes a fixed zstd frame.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "global:Bun#zstdDecompressSync: synchronously decodes a fixed zstd frame",
+        "case": "global:Bun#zstdDecompressSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:assert/strict#default",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe strict equality rejects numeric-string coercion with an AssertionError.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:assert/strict#default: strict equality rejects numeric-string coercion with an AssertionError",
+        "case": "node:assert/strict#default"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:async_hooks#AsyncLocalStorage",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "Context propagation relies on Run Bun instrumenting project source and wrapping its scheduler; uninstrumented host extensions are outside this check."
+    ],
+    "rationale": "Browser probe keeps overlapping run scopes separate across await and restores the outer no-store scope.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:async_hooks#AsyncLocalStorage: keeps overlapping run scopes separate across await and restores the outer no-store scope",
+        "case": "node:async_hooks#AsyncLocalStorage"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:buffer#Buffer",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe encodes Unicode bytes and base64-encodes a sliced view.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:buffer#Buffer: encodes Unicode bytes and base64-encodes a sliced view",
+        "case": "node:buffer#Buffer"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:console#Console",
+    "status": "supported",
+    "implementation": "scripts/omp-globals/console.ts",
+    "limits": [],
+    "rationale": "Browser probe writes a CJK-width table to stdout and a formatted error to a separate stream.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:console#Console: writes a CJK-width table to stdout and a formatted error to a separate stream",
+        "case": "node:console#Console"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:crypto#*",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "Scoped to the randomBytes, randomUUID and verify methods used by these namespace imports."
+    ],
+    "rationale": "Browser probe creates Anthropic/Kimi identity tokens and verifies a pinned manifest signature while rejecting a modified message.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:crypto#*: creates Anthropic/Kimi identity tokens and verifies a pinned manifest signature while rejecting a modified message",
+        "case": "node:crypto#*"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:crypto#createCipheriv",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe matches fixed AES-256-GCM ciphertext and tag with AAD.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:crypto#createCipheriv: matches fixed AES-256-GCM ciphertext and tag with AAD",
+        "case": "node:crypto#createCipheriv"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:crypto#createDecipheriv",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decrypts fixed AES-256-GCM ciphertext with AAD and rejects a modified tag.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:crypto#createDecipheriv: decrypts fixed AES-256-GCM ciphertext with AAD and rejects a modified tag",
+        "case": "node:crypto#createDecipheriv"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:crypto#hkdfSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe matches RFC 5869 SHA-256 test case 1.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:crypto#hkdfSync: matches RFC 5869 SHA-256 test case 1",
+        "case": "node:crypto#hkdfSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:crypto#pbkdf2Sync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe matches SHA-256 PBKDF2 with two iterations and a 32-byte output.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:crypto#pbkdf2Sync: matches SHA-256 PBKDF2 with two iterations and a 32-byte output",
+        "case": "node:crypto#pbkdf2Sync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:crypto#randomBytes",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe returns requested byte lengths and distinct samples.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:crypto#randomBytes: returns requested byte lengths and distinct samples",
+        "case": "node:crypto#randomBytes"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:crypto#randomUUID",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe returns distinct UUIDs with the version-4 and variant bits set.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:crypto#randomUUID: returns distinct UUIDs with the version-4 and variant bits set",
+        "case": "node:crypto#randomUUID"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:crypto#timingSafeEqual",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe accepts equal and rejects differing bytes of equal length.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:crypto#timingSafeEqual: accepts equal and rejects differing bytes of equal length",
+        "case": "node:crypto#timingSafeEqual"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:crypto#verify",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe accepts a fixed RSA SHA-256 manifest signature and rejects altered manifest bytes.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:crypto#verify: accepts a fixed RSA SHA-256 manifest signature and rejects altered manifest bytes",
+        "case": "node:crypto#verify"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:inspector#*",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "A browser worker cannot open a debugging endpoint."
+    ],
+    "rationale": "Browser probe rejects the postmortem debugger-open attempt and exposes no inspector URL.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:inspector#*: rejects the postmortem debugger-open attempt and exposes no inspector URL",
+        "case": "node:inspector#*",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "open throws an Error explaining that the playground has no debugger to connect to; url remains undefined."
+  },
+  {
+    "id": "node:inspector/promises#*",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Browser code cannot control a DevTools CPU Profiler from this session."
+    ],
+    "rationale": "Browser probe accepts the inspector-session enable handshake but rejects the actual CPU sampling commands.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:inspector/promises#*: accepts the inspector-session enable handshake but rejects the actual CPU sampling commands",
+        "case": "node:inspector/promises#*",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "Profiler.setSamplingInterval and Profiler.start reject with ERR_INSPECTOR_COMMAND; no profile is produced."
+  },
+  {
+    "id": "node:path#*",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "Covers the path operations used by OMP within the POSIX virtual workspace; the distinct Win32 object has its own probe."
+    ],
+    "rationale": "Browser probe resolves, normalizes, and computes relative Unicode virtual workspace paths on POSIX.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#*: resolves, normalizes, and computes relative Unicode virtual workspace paths on POSIX",
+        "case": "node:path#*"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#basename",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe extracts a Unicode basename and strips the given suffix.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#basename: extracts a Unicode basename and strips the given suffix",
+        "case": "node:path#basename"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#default",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe joins and normalizes a file name through the actual ESM default path import.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#default: joins and normalizes a file name through the actual ESM default path import",
+        "case": "node:path#default"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#delimiter",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe joins PATH-style entries with the POSIX colon delimiter.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#delimiter: joins PATH-style entries with the POSIX colon delimiter",
+        "case": "node:path#delimiter"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#dirname",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe extracts the POSIX parent directory.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#dirname: extracts the POSIX parent directory",
+        "case": "node:path#dirname"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#extname",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe recognizes a normal extension and no extension on a dotfile.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#extname: recognizes a normal extension and no extension on a dotfile",
+        "case": "node:path#extname"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#isAbsolute",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe distinguishes relative and absolute POSIX paths.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#isAbsolute: distinguishes relative and absolute POSIX paths",
+        "case": "node:path#isAbsolute"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#join",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe joins and normalizes a Unicode path with a parent segment.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#join: joins and normalizes a Unicode path with a parent segment",
+        "case": "node:path#join"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#normalize",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe normalizes duplicate slashes and dot segments.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#normalize: normalizes duplicate slashes and dot segments",
+        "case": "node:path#normalize"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#parse",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe extracts the POSIX path components of a Unicode filename.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#parse: extracts the POSIX path components of a Unicode filename",
+        "case": "node:path#parse"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#posix",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe preserves a literal backslash in a POSIX basename.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#posix: preserves a literal backslash in a POSIX basename",
+        "case": "node:path#posix"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#relative",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe computes a relative path between two absolute VFS paths.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#relative: computes a relative path between two absolute VFS paths",
+        "case": "node:path#relative"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#resolve",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe resolves a relative parent segment under an absolute VFS path.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#resolve: resolves a relative parent segment under an absolute VFS path",
+        "case": "node:path#resolve"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#sep",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe splits a generated virtual workspace path on the POSIX slash separator.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#sep: splits a generated virtual workspace path on the POSIX slash separator",
+        "case": "node:path#sep"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:path#win32",
+    "status": "supported",
+    "implementation": "scripts/runbun/win32.mjs",
+    "limits": [
+      "These are Windows lexical path operations. The virtual filesystem remains POSIX and does not expose Windows drives."
+    ],
+    "rationale": "OMP normalizes Windows paths in portable input and configuration code even on non-Windows platforms.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:path#win32: identifies an absolute drive path, parses an executable name, extracts a backslash-separated basename and computes a same-drive relative path",
+        "case": "node:path#win32"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:perf_hooks#performance",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe reads a monotonic performance clock and measures from a recorded mark.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:perf_hooks#performance: reads a monotonic performance clock and measures from a recorded mark",
+        "case": "node:perf_hooks#performance"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:stream#*",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "Probes the stream adapters used by ACP stdio and the provider response decoder; this is not evidence of host sockets."
+    ],
+    "rationale": "Browser probe writes UTF-8 bytes through Writable.toWeb and reads a decoded provider response through Readable.toWeb.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:stream#*: writes UTF-8 bytes through Writable.toWeb and reads a decoded provider response through Readable.toWeb",
+        "case": "node:stream#*"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:stream#Readable",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe yields object-mode chunks through async iteration.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:stream#Readable: yields object-mode chunks through async iteration",
+        "case": "node:stream#Readable"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:stream#Transform",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe transforms a writable string and exposes the resulting readable bytes.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:stream#Transform: transforms a writable string and exposes the resulting readable bytes",
+        "case": "node:stream#Transform"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:stream#Writable",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe writes UTF-8 content and calls the end callback.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:stream#Writable: writes UTF-8 content and calls the end callback",
+        "case": "node:stream#Writable"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:stream#pipeline",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe propagates two chunks through a callback-driven readable, transform and writable pipeline.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:stream#pipeline: propagates two chunks through a callback-driven readable, transform and writable pipeline",
+        "case": "node:stream#pipeline"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:stream/promises#pipeline",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe completes a promise-based pipeline with transformed Unicode chunks.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:stream/promises#pipeline: completes a promise-based pipeline with transformed Unicode chunks",
+        "case": "node:stream/promises#pipeline"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:url#*",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe round-trips a POSIX virtual workspace filename containing Unicode, percent, backslash, tab and newline through the file URL helpers.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:url#*: round-trips a POSIX virtual workspace filename containing Unicode, percent, backslash, tab and newline through the file URL helpers",
+        "case": "node:url#*"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:url#fileURLToPath",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes a VFS file URL containing escaped hash and Unicode.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:url#fileURLToPath: decodes a VFS file URL containing escaped hash and Unicode",
+        "case": "node:url#fileURLToPath"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:url#pathToFileURL",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe encodes reserved characters in a VFS path.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:url#pathToFileURL: encodes reserved characters in a VFS path",
+        "case": "node:url#pathToFileURL"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:util#*",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "Scoped to inspect used by the namespace import, not the entire util module."
+    ],
+    "rationale": "Browser probe renders circular evaluation output with the same inspect options as the OMP eval runtime.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:util#*: renders circular evaluation output with the same inspect options as the OMP eval runtime",
+        "case": "node:util#*"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:util#inspect",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe renders a diagnostic object with Unicode and numeric fields.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:util#inspect: renders a diagnostic object with Unicode and numeric fields",
+        "case": "node:util#inspect"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:util#parseArgs",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses short boolean, inline named argument and remaining positional.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:util#parseArgs: parses short boolean, inline named argument and remaining positional",
+        "case": "node:util#parseArgs"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:util#parseEnv",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe parses quoted Unicode, an inline comment and an export-prefixed assignment.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:util#parseEnv: parses quoted Unicode, an inline comment and an export-prefixed assignment",
+        "case": "node:util#parseEnv"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:util#promisify",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe resolves with the result of an asynchronous error-first callback.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:util#promisify: resolves with the result of an asynchronous error-first callback",
+        "case": "node:util#promisify"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:util#types",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe recognizes Uint8Array but not a plain array.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:util#types: recognizes Uint8Array but not a plain array",
+        "case": "node:util#types"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:util/types#isPromise",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe distinguishes an actual Promise from a structural thenable.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:util/types#isPromise: distinguishes an actual Promise from a structural thenable",
+        "case": "node:util/types#isPromise"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:v8#*",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "OMP uses setFlagsFromString on a best-effort basis; the call does not control Chromium flags."
+    ],
+    "rationale": "Browser probe shows accepted flags do not actually enable V8 native syntax in the worker.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:v8#*: shows accepted flags do not actually enable V8 native syntax in the worker",
+        "case": "node:v8#*",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "The flag-setting shim does not change the engine; compiling V8 native syntax still throws SyntaxError."
+  },
+  {
+    "id": "node:vm#*",
+    "status": "partial",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "Script provides syntax checking and same-realm execution, not secure isolation. Native module records required by the local module loader are unavailable."
+    ],
+    "rationale": "Browser probe rejects malformed JS through Script but also rejects the eval loader’s actual VM module constructors.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:vm#*: rejects malformed JS through Script but also rejects the eval loader’s actual VM module constructors",
+        "case": "node:vm#*",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "SourceTextModule and SyntheticModule throw playground not-supported errors."
+  },
+  {
+    "id": "node:vm#Script",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe evaluates a compiled script with a context-bound variable.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:vm#Script: evaluates a compiled script with a context-bound variable",
+        "case": "node:vm#Script"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:vm#SourceTextModule",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Node VM ECMAScript module records are not supported by this browser runtime."
+    ],
+    "rationale": "Node VM ECMAScript module records are not supported by this browser runtime.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:vm#SourceTextModule: Constructing a SourceTextModule throws Error: node:vm.SourceTextModule is not supported in the playground.",
+        "kind": "degradation",
+        "case": "node:vm#SourceTextModule"
+      }
+    ],
+    "unavailableBehavior": "Constructing a SourceTextModule throws Error: node:vm.SourceTextModule is not supported in the playground."
+  },
+  {
+    "id": "node:vm#SyntheticModule",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Node VM synthetic module records are not supported by this browser runtime."
+    ],
+    "rationale": "Node VM synthetic module records are not supported by this browser runtime.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:vm#SyntheticModule: Constructing a SyntheticModule throws Error: node:vm.SyntheticModule is not supported in the playground.",
+        "kind": "degradation",
+        "case": "node:vm#SyntheticModule"
+      }
+    ],
+    "unavailableBehavior": "Constructing a SyntheticModule throws Error: node:vm.SyntheticModule is not supported in the playground."
+  },
+  {
+    "id": "node:vm#createContext",
+    "status": "partial",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "Run Bun models the context within the existing realm; it is not a sandbox."
+    ],
+    "rationale": "A context-bound variable can be read and updated by runInContext.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:vm#createContext: A context-bound variable can be read and updated by runInContext. Evaluating Object inside the context exposes the same Object constructor as the entry worker. A separate realm is not created.",
+        "kind": "degradation",
+        "case": "node:vm#createContext"
+      }
+    ],
+    "unavailableBehavior": "Evaluating Object inside the context exposes the same Object constructor as the entry worker. A separate realm is not created."
+  },
+  {
+    "id": "node:worker_threads#*",
+    "status": "partial",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "Asynchronous message passing works; synchronous draining is not available through browser MessagePort."
+    ],
+    "rationale": "Browser probe posts and receives a real MessagePort reply but cannot synchronously drain it for OMP RPC.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:worker_threads#*: posts and receives a real MessagePort reply but cannot synchronously drain it for OMP RPC",
+        "case": "node:worker_threads#*",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "receiveMessageOnPort returns undefined even when the queued reply is subsequently delivered asynchronously."
+  },
+  {
+    "id": "node:worker_threads#MessagePort",
+    "status": "partial",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "Transferred ports expose the Web EventTarget interface, not the Node EventEmitter interface."
+    ],
+    "rationale": "A port transferred after worker startup retains its MessagePort identity and carries payloads via EventTarget.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:worker_threads#MessagePort: A port transferred after worker startup retains its MessagePort identity and carries payloads via EventTarget. Calling .on on the transferred-port peer throws TypeError; parentPort has its own Node-style messaging API.",
+        "kind": "degradation",
+        "case": "node:worker_threads#MessagePort"
+      }
+    ],
+    "unavailableBehavior": "Calling .on on the transferred-port peer throws TypeError; parentPort has its own Node-style messaging API."
+  },
+  {
+    "id": "node:worker_threads#parentPort",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe delivers and replies to a message in a real Run Bun worker.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:worker_threads#parentPort: delivers and replies to a message in a real Run Bun worker",
+        "case": "node:worker_threads#parentPort"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#*",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [
+      "OMP’s synchronous and stream response decoders are covered by their separate named cases."
+    ],
+    "rationale": "Browser probe uses the promisified gzip and gunzip callbacks for request compression and docs-index decoding.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#*: uses the promisified gzip and gunzip callbacks for request compression and docs-index decoding",
+        "case": "node:zlib#*"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#brotliDecompressSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes a fixed Brotli stream to Unicode text.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#brotliDecompressSync: decodes a fixed Brotli stream to Unicode text",
+        "case": "node:zlib#brotliDecompressSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#createBrotliDecompress",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes Brotli split across writable stream chunks.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#createBrotliDecompress: decodes Brotli split across writable stream chunks",
+        "case": "node:zlib#createBrotliDecompress"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#createGunzip",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes gzip split across writable stream chunks.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#createGunzip: decodes gzip split across writable stream chunks",
+        "case": "node:zlib#createGunzip"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#createGzip",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe streams content into a gzip frame that Bun decodes.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#createGzip: streams content into a gzip frame that Bun decodes",
+        "case": "node:zlib#createGzip"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#createInflate",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes a zlib frame split across writable stream chunks.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#createInflate: decodes a zlib frame split across writable stream chunks",
+        "case": "node:zlib#createInflate"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#createZstdDecompress",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes zstd split across writable stream chunks.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#createZstdDecompress: decodes zstd split across writable stream chunks",
+        "case": "node:zlib#createZstdDecompress"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#gunzipSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes a fixed gzip frame to Unicode text.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#gunzipSync: decodes a fixed gzip frame to Unicode text",
+        "case": "node:zlib#gunzipSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#gzip",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe produces gzip magic and decoded content through the asynchronous callback.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#gzip: produces gzip magic and decoded content through the asynchronous callback",
+        "case": "node:zlib#gzip"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#inflateSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes a fixed zlib frame to Unicode text.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#inflateSync: decodes a fixed zlib frame to Unicode text",
+        "case": "node:zlib#inflateSync"
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:zlib#zstdDecompressSync",
+    "status": "supported",
+    "implementation": "scripts/runbun/prepare.mjs",
+    "limits": [],
+    "rationale": "Browser probe decodes a fixed zstd frame to Unicode text.",
+    "verification": [
+      {
+        "id": "gate-b:platform-globals",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "node:zlib#zstdDecompressSync: decodes a fixed zstd frame to Unicode text",
+        "case": "node:zlib#zstdDecompressSync"
+      }
+    ],
+    "unavailableBehavior": null
+  }
+]

@@ -1,0 +1,236 @@
+[
+  {
+    "id": "global:Bun#connect",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["Browser OMP cannot open host raw sockets; debugger sessions require Linux mode."],
+    "rationale": "DebugTool rejects before loading the DAP client. CDP probes return an unavailable endpoint without attempting a host connection.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Run pinned DebugTool attach and loopback CDP probe and waiter through their browser caller paths.","kind":"degradation","case":"bunSockets"}],
+    "unavailableBehavior": "DebugTool tells users to switch to Linux mode to attach a debugger. CDP probes report an unavailable endpoint; desktop attachment tells users to switch to Linux mode."
+  },
+  {
+    "id": "global:Bun#listen",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["Browser OMP cannot bind host raw sockets for debugger adapters or the Antigravity CLI MCP bridge."],
+    "rationale": "DebugTool rejects before loading DAP transport. The Antigravity CLI provider rejects before staging credentials or launching its desktop MCP bridge.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Run pinned DebugTool launch and Antigravity CLI provider step through their browser caller paths.","kind":"degradation","case":"bunSockets"}],
+    "unavailableBehavior": "DebugTool tells users to switch to Linux mode to launch a debugger. Antigravity CLI tells users to switch to Linux mode or choose another provider."
+  },
+  {
+    "id": "global:Bun#which",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["Bun.which does not search either the browser VFS or the host PATH."],
+    "rationale": "The Browser shell's own which command can find a VFS executable; Bun.which is separate and cannot.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Locate a real VFS fixture via shell which, then query Bun.which by PATH and absolute path.","kind":"degradation","case":"which"}],
+    "unavailableBehavior": "Bun.which returns null even for a planted VFS executable."
+  },
+  {
+    "id": "global:require#*",
+    "status": "partial",
+    "implementation": "Run Bun guest CommonJS module loader",
+    "limits": ["Can load guest JavaScript, not native .node addons."],
+    "rationale": "A guest CommonJS file executes and returns exports through require; there is no native addon loader.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Call the CommonJS export of a VFS file and attempt to require a VFS .node file.","kind":"degradation","case":"loader"}],
+    "unavailableBehavior": "Requiring .node files throws ERR_DLOPEN_FAILED."
+  },
+  {
+    "id": "loader#import",
+    "status": "partial",
+    "implementation": "Run Bun guest dynamic ESM loader",
+    "limits": ["VFS JavaScript imports work, but missing file errors are browser module fetch failures, not Bun resolver errors."],
+    "rationale": "The browser worker evaluates actual ESM from the VFS, but does not expose Bun's missing dynamic-import error contract.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Call a dynamically imported VFS export and attempt to import a missing VFS file.","kind":"degradation","case":"loader"}],
+    "unavailableBehavior": "A missing VFS file rejects with TypeError identifying the missing module."
+  },
+  {
+    "id": "loader#require",
+    "status": "partial",
+    "implementation": "Run Bun guest CommonJS module loader",
+    "limits": ["Computed specifiers can load VFS JavaScript but cannot load native .node addons."],
+    "rationale": "The browser resolves computed JavaScript paths against its own filesystem, not an OS dynamic linker.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Resolve computed VFS paths to a CommonJS module and to a rejected .node addon.","kind":"degradation","case":"loader"}],
+    "unavailableBehavior": "A computed .node require throws ERR_DLOPEN_FAILED."
+  },
+  {
+    "id": "node:http2#*",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["Import does not enable programmatic HTTP/2 sessions."],
+    "rationale": "The importable namespace exposes an unavailable operation, not an HTTP/2 transport.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Call the browser's node:http2 connect API against a loopback URL.","kind":"degradation","case":"otherProtocols"}],
+    "unavailableBehavior": "connect throws 'node:http2.connect is not supported in the playground'."
+  },
+  {
+    "id": "node:http2#connect",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["Run Bun cannot open a managed HTTP/2 client session."],
+    "rationale": "The named connect export refuses to open a session.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Invoke the named HTTP/2 connect export with a loopback URL.","kind":"degradation","case":"otherProtocols"}],
+    "unavailableBehavior": "The operation synchronously throws 'node:http2.connect is not supported in the playground'."
+  },
+  {
+    "id": "node:http2#default",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["The default import cannot establish an HTTP/2 session."],
+    "rationale": "OMP's default import is loadable, but the connect operation it uses is unavailable.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Invoke connect on the default HTTP/2 import using loopback.","kind":"degradation","case":"otherProtocols"}],
+    "unavailableBehavior": "The default import's connect throws 'node:http2.connect is not supported in the playground'."
+  },
+  {
+    "id": "node:https#*",
+    "status": "partial",
+    "implementation": "Run Bun guest node:https browser-fetch facade",
+    "limits": ["No native Agent socket API, TLS control, or wire-level HTTP parity is implied by the browser request facade."],
+    "rationale": "The facade creates and aborts an HTTPS request object but does not expose the Node-managed transport OMP uses for TLS profiling.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Inspect a real offline ClientRequest, abort it, and call the missing Agent socket method.","kind":"degradation","case":"https"}],
+    "unavailableBehavior": "Calling Agent.createConnection throws TypeError instead of opening an Agent-managed socket."
+  },
+  {
+    "id": "node:https#Agent",
+    "status": "partial",
+    "implementation": "Run Bun guest node:https Agent facade",
+    "limits": ["Agent construction does not provide Node-managed TLS sockets or pooling."],
+    "rationale": "The browser accepts the Agent during request construction but delegates network transport to browser fetch.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Construct the Agent, pass it to ClientRequest, and invoke Agent.createConnection.","kind":"degradation","case":"https"}],
+    "unavailableBehavior": "Agent.createConnection is unavailable and calling it throws TypeError."
+  },
+  {
+    "id": "node:https#request",
+    "status": "partial",
+    "implementation": "Run Bun guest node:https browser-fetch request adapter",
+    "limits": ["Only request construction, protocol validation, and cancellation are verified here; native Agent sockets and per-request TLS tuning are unavailable."],
+    "rationale": "HTTPS request metadata and AbortError are real browser outputs, not evidence of a native TLS connection or header wire order.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Check HTTPS request method, path and a header, abort before dispatch, and assert raw Agent connection is unavailable.","kind":"degradation","case":"https"}],
+    "unavailableBehavior": "The supplied Agent cannot create or expose a Node-managed TLS socket."
+  },
+  {
+    "id": "node:module#*",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["OMP's runtime installer cannot use the private Node _resolveFilename hook."],
+    "rationale": "The module namespace is present, but its private resolver is not a functional backend for OMP's resolver wrapper.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Use the module namespace as in OMP and call _resolveFilename with a builtin.","kind":"degradation","case":"loader"}],
+    "unavailableBehavior": "_resolveFilename throws 'node:module._resolveFilename is not supported in the playground'."
+  },
+  {
+    "id": "node:module#createRequire",
+    "status": "partial",
+    "implementation": "Run Bun guest node:module createRequire",
+    "limits": ["An anchored require resolves browser VFS modules; it cannot load native addons."],
+    "rationale": "The browser supports a caller-chosen base URL for relative resolution without opening an operating system library.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Resolve and execute relative CommonJS from an explicit file URL and reject a sibling .node file.","kind":"degradation","case":"loader"}],
+    "unavailableBehavior": "An anchored require of a .node file throws ERR_DLOPEN_FAILED."
+  },
+  {
+    "id": "node:module#isBuiltin",
+    "status": "supported",
+    "implementation": "Run Bun guest node:module builtin registry",
+    "limits": [],
+    "rationale": "The registry distinguishes builtins from relative VFS specifiers and unknown builtin names without loading any module.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Classify prefixed and unprefixed builtins, a relative path, and an unknown node: name.","case":"loader"}],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:net#*",
+    "status": "partial",
+    "implementation": "Run Bun guest node:net virtual stream sockets",
+    "limits": ["Virtual TCP and Unix-style VFS paths are not operating system sockets."],
+    "rationale": "Node-style connections exchange real data between registered endpoints inside Run Bun, not between host services.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Exchange bytes over browser-internal TCP and VFS sockets, then connect to both closed endpoints.","kind":"degradation","case":"net"}],
+    "unavailableBehavior": "Without a registered listener, numeric connections emit ECONNREFUSED and VFS socket paths emit ENOENT."
+  },
+  {
+    "id": "node:net#connect",
+    "status": "partial",
+    "implementation": "Run Bun guest node:net virtual connect",
+    "limits": ["Connects to an in-Run Bun virtual listener, not a raw host TCP service."],
+    "rationale": "The numeric loopback connection transfers UTF-8 data through the browser's virtual listener registry.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Send and receive bytes using a newly allocated virtual port and reconnect after closure.","kind":"degradation","case":"net"}],
+    "unavailableBehavior": "A numeric virtual address without a listener emits ECONNREFUSED."
+  },
+  {
+    "id": "node:net#createConnection",
+    "status": "partial",
+    "implementation": "Run Bun guest node:net virtual createConnection",
+    "limits": ["Unix-style paths resolve only to virtual guest listeners, not operating system Unix sockets."],
+    "rationale": "The pathname maps to a real virtual stream while the listener is registered.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Exchange payloads over a VFS socket path and reconnect after closure.","kind":"degradation","case":"net"}],
+    "unavailableBehavior": "A VFS path with no registered listener emits ENOENT."
+  },
+  {
+    "id": "node:net#createServer",
+    "status": "partial",
+    "implementation": "Run Bun guest node:net virtual Server",
+    "limits": ["Creates listeners in the browser runtime, not host TCP or Unix socket listeners."],
+    "rationale": "The guest returns a usable virtual Server and emits application connections while it is listening.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Create local virtual listeners, check their addresses and data, close them and verify client refusal.","kind":"degradation","case":"net"}],
+    "unavailableBehavior": "Closing the virtual listener unregisters it; subsequent clients are refused."
+  },
+  {
+    "id": "node:net#isIP",
+    "status": "partial",
+    "implementation": "Run Bun guest IP syntax parser",
+    "limits": ["Does not recognize mixed IPv6 syntax with a dotted IPv4 suffix."],
+    "rationale": "The parser recognizes ordinary IPv4 and hexadecimal IPv6 without touching DNS.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Classify valid IPv4 and IPv6, malformed literals, and equivalent mixed and hex IPv6 spellings.","kind":"degradation","case":"ip"}],
+    "unavailableBehavior": "isIP('::ffff:192.0.2.1') returns 0 instead of 6."
+  },
+  {
+    "id": "node:net#isIPv6",
+    "status": "partial",
+    "implementation": "Run Bun guest IPv6 syntax parser",
+    "limits": ["Does not recognize mixed IPv6 syntax with a dotted IPv4 suffix."],
+    "rationale": "The parser accepts hexadecimal IPv6, including the all-hex spelling of an IPv4-mapped address.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Classify valid and malformed literals, including equivalent mixed and hex IPv6 spellings.","kind":"degradation","case":"ip"}],
+    "unavailableBehavior": "isIPv6('::ffff:192.0.2.1') returns false."
+  },
+  {
+    "id": "node:tls#*",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["The importable node:tls namespace does not offer native TLS transport or host trust inspection."],
+    "rationale": "Browser-managed HTTPS is not access to Node's raw TLS socket or CA registry APIs.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Invoke TLS connect, socket construction and the CA API, and read the cipher default.","kind":"degradation","case":"otherProtocols"}],
+    "unavailableBehavior": "TLS socket APIs throw; the cipher default and CA lookup API are absent."
+  },
+  {
+    "id": "node:tls#DEFAULT_CIPHERS",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["The browser does not publish Node cipher defaults through node:tls."],
+    "rationale": "Browser-managed TLS does not expose a Node cipher configuration string.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Read the node:tls.DEFAULT_CIPHERS member inside the real guest.","kind":"degradation","case":"otherProtocols"}],
+    "unavailableBehavior": "The member is undefined."
+  },
+  {
+    "id": "node:tls#TLSSocket",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["Run Bun cannot promote a Node-style socket to TLS."],
+    "rationale": "Constructing the TLS wrapper cannot create a browser-controlled custom TLS socket.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Construct TLSSocket over a guest net.Socket without connecting to any address.","kind":"degradation","case":"otherProtocols"}],
+    "unavailableBehavior": "The constructor throws 'node:tls.TLSSocket is not supported in the playground'."
+  },
+  {
+    "id": "node:tls#connect",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["Run Bun cannot establish a raw Node TLS connection."],
+    "rationale": "TLS negotiation is owned by the browser, not by a Node TLSSocket.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Call node:tls.connect with loopback-only options.","kind":"degradation","case":"otherProtocols"}],
+    "unavailableBehavior": "The call throws 'node:tls.connect is not supported in the playground'."
+  },
+  {
+    "id": "node:tls#getCACertificates",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["Host CA stores are not exposed to the browser guest."],
+    "rationale": "Browser-managed trust is not an inspectable Node CA certificate store.",
+    "verification": [{"id":"gate-b:platform-network","path":"scripts/omp-compat/parity.mjs","scope":"Invoke the Node default CA retrieval call in the guest.","kind":"degradation","case":"otherProtocols"}],
+    "unavailableBehavior": "The API is absent; calling it throws TypeError."
+  }
+]

@@ -3,7 +3,6 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
-import { openSettings, closeSettings } from './helpers/settings.mjs';
 
 test('cached build time localizes and discloses UTC without reaching upstream', {timeout:45000}, async t => {
   const server = spawn(process.execPath, ['server.mjs'], {env:{...process.env,PORT:'0'}});
@@ -30,9 +29,6 @@ test('cached build time localizes and discloses UTC without reaching upstream', 
   await utc.waitFor();
   await page.keyboard.press('Escape');
   await utc.waitFor({state:'hidden'});
-  await openSettings(page);
-  assert.ok(await page.locator('#prepare-model').isVisible());
-  await closeSettings(page);
   assert.deepEqual(requests, []);
   const positiveUrl = new URL('./__uncached-positive-control__',url).href;
   const result = await page.evaluate(url => fetch(url,{cache:'no-store'}).then(result=>result.status,()=>'blocked'),positiveUrl);

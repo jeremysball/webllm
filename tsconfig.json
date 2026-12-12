@@ -3,6 +3,7 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
     "lib": ["DOM", "ES2022"],
     "types": [],
     "strict": true,
@@ -11,5 +12,6 @@
     "exactOptionalPropertyTypes": true,
     "noEmit": true
   },
-  "include": ["public/components/**/*.ts"]
+  "include": ["public/components/**/*.ts"],
+  "exclude": ["public/components/omp-native/**"]
 }

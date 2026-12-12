@@ -1,0 +1,1472 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "repo": "https://github.com/can1357/oh-my-pi",
+    "version": "19.4.11",
+    "commit": "466650e50829dfbc461ec28540dc2394d9cabe0f",
+    "sourceArchiveSha256": "d0841cb554dc64330b754c70528c48ea629a5d3bf884ecf599a31398bd12c546",
+    "bunVersion": "1.4.5",
+    "rustToolchain": "nightly-2026-11-08",
+    "wasiSdkVersion": "27.0"
+  },
+  "scope": {
+    "paths": [
+      "scripts/omp-cli/build.mjs",
+      "scripts/omp-cli/platform.mjs"
+    ],
+    "note": "Production CLI source recipes, resolver substitutions and build-time/generated source mechanisms; native adapters, Rust algorithms, guest, model bridge and Run Bun implementation have separate owners. No app or implementation changes for this snapshot."
+  },
+  "counts": {
+    "sourceFiles": 27,
+    "sourceRecipes": 27,
+    "literalReplacementSites": 33,
+    "ffiStaticImportRemovals": 11,
+    "ffiLazyInsertionSites": 12,
+    "totalSourceEditSites": 56,
+    "nonuniqueLiteralAnchors": 1,
+    "packageResolverEntries": 8,
+    "runtimeWrappers": 7,
+    "loaderStateOverlayImporters": 6,
+    "loaderStateResolverEntries": 1,
+    "buildMechanismGroups": 9,
+    "locations": {
+      "definition": "Physical lines including comments and blanks; separator lines assigned to preceding section except where grouped with resolver.",
+      "platformMjs": {
+        "total": 230,
+        "constantsAndPrimitiveReplacer": {
+          "lines": "1-56",
+          "count": 56
+        },
+        "transformDispatchAndBodies": {
+          "lines": "57-200",
+          "count": 144
+        },
+        "resolverAndSeparator": {
+          "lines": "201-230",
+          "count": 30
+        }
+      },
+      "buildMjs": {
+        "total": 179,
+        "provenanceAndExtraction": {
+          "lines": "1-55",
+          "count": 55
+        },
+        "nativeAssetBuildAndLicenses": {
+          "lines": "56-95",
+          "count": 40
+        },
+        "bundleAndReleaseMetadata": {
+          "lines": "96-137",
+          "count": 42
+        },
+        "generatorsAndStagedPublish": {
+          "lines": "138-179",
+          "count": 42
+        }
+      }
+    }
+  },
+  "method": {
+    "performed": [
+      "Checked pinned downloaded source archive SHA-256 and extracted all 27 relevant members directly from the verified archive. Independently compared the archived and locally cached file bytes for the sampled sources (27/27 identical).",
+      "Applied existing adaptBrowserSource in memory to each pinned member, instrumenting only the literal helper to capture actual match occurrence count and replacement; no upstream execution, build, or browser launched during this inventory.",
+      "Read pinned native package exports, stock loader consumers and bundle helper wiring, and inventoried relevant existing browser/host checks."
+    ],
+    "counting": "One recipe per upstream TS source transformed by platform.mjs and one edit site per literal replacement invocation, FFI static declaration removal or FFI local binding insertion. Resolver entries and upstream/declarative build mechanisms counted separately. Upstream lines are original one-based pinned-source lines, not identifiers for future releases.",
+    "baselineMeaning": "Digests capture current behavior, including known defects. They are not independent proof of correctness and must not freeze broken semantics."
+  },
+  "sourceTransforms": [
+    {
+      "id": "defer-ffi-credential-cipher",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/ai/src/auth/credential-cipher.ts",
+      "pinnedInputSha256": "951a18cf3556a14174d3f3ecf5450ca98eb08fd0b88ac7a4d777df6514b91975",
+      "pinnedOutputSha256": "e35cdd389916fd5ee36ca7187619bef4d2f1311845040b1cdbb1088e9b2a5208",
+      "patches": [
+        {
+          "upstreamLine": 21,
+          "match": "import { dlopen, FFIType, ptr } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const libSystem = dlopen(\"libSystem.B.dylib\", {",
+          "upstreamLine": 105,
+          "insertBefore": "const { dlopen, FFIType, ptr } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "teamSigned",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType, ptr }",
+        "nativeCalls": "libSystem.B.dylib#csops",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "macOS team-signature detection inside vaultTrusted; non-Darwin skips; existing probe catch returns true if inspection itself is unavailable. Does not add an OS vault.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "cli-host-gates",
+      "kind": "browser-host-guard",
+      "upstreamFile": "packages/coding-agent/src/cli.ts",
+      "pinnedInputSha256": "c3627db27412d1b6a25439d53a377eb417cf76ccdf4ccaab8e13d72bdfcec453",
+      "pinnedOutputSha256": "56b31883c9e30c3ffd8d475e360baf65ed99747e948382aada077f37d46d96fc",
+      "patches": [
+        {
+          "match": "Bun.semver.order(Bun.version, MIN_BUN_VERSION)",
+          "upstreamLine": 73,
+          "pinnedMatchCount": 1,
+          "replacement": "Bun.semver.order(Bun.version.replace(/-browser$/, \"\"), MIN_BUN_VERSION)",
+          "scope": "entrypoint / minimum version check",
+          "rationale": "Strip terminal `-browser` only from the version passed to semver; leave the real minimum and runtime marker intact."
+        },
+        {
+          "match": "if (arg === DAEMON_WORKER_ARG) {",
+          "upstreamLine": 338,
+          "pinnedMatchCount": 1,
+          "replacement": "if (arg === DAEMON_WORKER_ARG) {\n\t\tif (Bun.version.endsWith(\"-browser\")) throw new Error(\"The OMP daemon requires Linux mode.\");",
+          "scope": "worker argument dispatch",
+          "rationale": "Reject direct internal daemon worker startup explicitly in browser; the worker requires a Linux host daemon."
+        }
+      ],
+      "dependencies": [
+        "Bun.version",
+        "Bun.semver.order",
+        "MIN_BUN_VERSION",
+        "DAEMON_WORKER_ARG",
+        "Run Bun `-browser` suffix"
+      ],
+      "assumptions": [
+        "The marker is an exact tail suffix and not a prerelease.",
+        "Daemon CLI dispatch has one DAEMON_WORKER_ARG branch reached before desktop side effects."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "Chromium --help and real TUI startup were observed in earlier integration; neither exercises older versions or an explicit daemon worker invocation."
+      }
+    },
+    {
+      "id": "defer-ffi-gc-compress",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/coding-agent/src/cli/gc-compress.ts",
+      "pinnedInputSha256": "65b66acaf2cb7c98e37098f3d352071dd43de6f9ac0e0469f437e3c1d9a79d1a",
+      "pinnedOutputSha256": "fa25519b09812289c98d5d90863076f536305537aa5c954cae6dd55683471627",
+      "patches": [
+        {
+          "upstreamLine": 13,
+          "match": "import { dlopen, FFIType, ptr } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const kernel32 = dlopen(\"kernel32.dll\", {",
+          "upstreamLine": 103,
+          "insertBefore": "const { dlopen, FFIType, ptr } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "isCompressingNtfsVolume",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType, ptr }",
+        "nativeCalls": "kernel32.dll#GetVolumeInformationW",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "Optional Windows NTFS compression detection; depends on compressMethod platform dispatch and its try/catch protecting the caller.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "reject-explicit-desktop-ps",
+      "kind": "browser-host-guard",
+      "upstreamFile": "packages/coding-agent/src/commands/ps.ts",
+      "pinnedInputSha256": "43a0d8946c6a50d46da7eba50f26e594323b158c7e77909838aecb557a294b1c",
+      "pinnedOutputSha256": "bd637c8f90e5e2d66929f0a4838271209afc02fc9997609378207e7055697791",
+      "patches": [
+        {
+          "match": "const { args, flags } = await this.parse(Ps);",
+          "upstreamLine": 56,
+          "pinnedMatchCount": 1,
+          "replacement": "const { args, flags } = await this.parse(Ps);\n\t\tif (Bun.version.endsWith(\"-browser\")) throw new Error(\"omp ps requires Linux mode.\");",
+          "scope": "Ps.run after this.parse(Ps)",
+          "rationale": "Reject actual command execution with `omp ps requires Linux mode.` instead of showing misleading desktop roster."
+        }
+      ],
+      "dependencies": [
+        "oclif parse/help",
+        "desktop daemon/process discovery"
+      ],
+      "assumptions": [
+        "Oclif handles help in parse; guard remains before daemon use."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "Prior focused IPC probe exercised command rejection; no committed Chromium fixture for help or daemon side effects."
+      }
+    },
+    {
+      "id": "reject-explicit-desktop-stream",
+      "kind": "browser-host-guard",
+      "upstreamFile": "packages/coding-agent/src/commands/stream.ts",
+      "pinnedInputSha256": "cb1e17d38059f5fa4eeca51f6311e5eb4edb25d902340e40aa68fda7d5e9d8dc",
+      "pinnedOutputSha256": "4f0bbbcab8eff173af6cb7cd2207f0026a63b8c9301c65344f2c785a1379c6d2",
+      "patches": [
+        {
+          "match": "const { flags } = await this.parse(Stream);",
+          "upstreamLine": 27,
+          "pinnedMatchCount": 1,
+          "replacement": "const { flags } = await this.parse(Stream);\n\t\tif (Bun.version.endsWith(\"-browser\")) throw new CliUsageError(\"omp stream requires Linux mode.\");",
+          "scope": "Stream.run after this.parse(Stream)",
+          "rationale": "Reject actual command execution with `omp stream requires Linux mode.` after upstream help/argument parsing and before auth or IPC."
+        }
+      ],
+      "dependencies": [
+        "oclif parse/help",
+        "CliUsageError",
+        "desktop IPC/auth setup"
+      ],
+      "assumptions": [
+        "Oclif handles help in parse; guard stays before first auth or socket side effect."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "Prior focused IPC probe exercised command rejection; no committed Chromium fixture for help and no auth side effects."
+      }
+    },
+    {
+      "id": "model-registry-clone-compat",
+      "kind": "module-substitution",
+      "upstreamFile": "packages/coding-agent/src/config/model-registry.ts",
+      "pinnedInputSha256": "6f138e704a5118943f767fa8ab3bcb069255ceb971dd6e90bbfb5b5875893d0d",
+      "pinnedOutputSha256": "73e90c52225859043f0f6f1d63525355ba2e611047c8a0360f286f434c0a9ba1",
+      "patches": [
+        {
+          "match": "from \"bun:jsc\";",
+          "upstreamLine": 1,
+          "pinnedMatchCount": 1,
+          "replacement": "from \"node:v8\";",
+          "scope": "top-level serialize/deserialize import",
+          "rationale": "Use Run Bun node:v8 instead of nonexistent direct Bun JSC built-in for cache serialization."
+        }
+      ],
+      "dependencies": [
+        "bun:jsc#serialize,deserialize",
+        "node:v8#serialize,deserialize",
+        "startup model discovery cache; serialize `binaryType: nodebuffer`"
+      ],
+      "assumptions": [
+        "Run Bun is expected to expose matching serialize/deserialize value and byte behavior; stock Node’s V8 codec does not establish compatibility with Bun/JSC bytes. Shared import substitution with startup cache."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "Browser startup was observed; cold and warm cache rounds and exact pinned cross-implementation fixtures are not established by boot alone."
+      }
+    },
+    {
+      "id": "disable-host-debug-signal",
+      "kind": "browser-host-guard",
+      "upstreamFile": "packages/coding-agent/src/debug/debug-request.ts",
+      "pinnedInputSha256": "06165e402c1e393d9352ac2326eb9854e8c817dd4ec431fc63ede83f220b710b",
+      "pinnedOutputSha256": "1bb0e0eda3982199f74c9d1aa00b0b72cd688f31e99cec4b70d099da1d258e85",
+      "patches": [
+        {
+          "match": "const startedAt = processStartTime(process.pid);",
+          "upstreamLine": 89,
+          "pinnedMatchCount": 1,
+          "replacement": "if (Bun.version.endsWith(\"-browser\")) return;\n\tconst startedAt = processStartTime(process.pid);",
+          "scope": "registerDebugSignal ready file setup",
+          "rationale": "Avoid advertising a signal path the browser cannot deliver; local event dispatch is unchanged."
+        }
+      ],
+      "dependencies": [
+        "registerDebugSignal",
+        "processStartTime",
+        "process.pid",
+        "SIGUSR2",
+        "debug ready file"
+      ],
+      "assumptions": [
+        "Ready file and signal listener setup remain downstream of the inserted guard; guard is intentionally before processStartTime, not at module import."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "Original startup error diagnosed through real Chromium and removed by guard. No committed ready-file or signal ownership fixture identified."
+      }
+    },
+    {
+      "id": "defer-jsc-heap-stats",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/coding-agent/src/debug/profiler.ts",
+      "pinnedInputSha256": "470be9892b498be5d54705f441b235ee2a4b1f51d45a07bcf7662ccbddeebee9",
+      "pinnedOutputSha256": "5cf702783e85f4db9c945ef9364c0b77c82ed7af69b402adb2be924e7029a9fe",
+      "patches": [
+        {
+          "match": "import { type HeapStats, heapStats } from \"bun:jsc\";",
+          "upstreamLine": 5,
+          "pinnedMatchCount": 1,
+          "replacement": "import type { HeapStats } from \"bun:jsc\";",
+          "scope": "top-level JSC import",
+          "rationale": "Retain type-only import."
+        },
+        {
+          "match": "const heap = heapStats();",
+          "upstreamLine": 261,
+          "pinnedMatchCount": 1,
+          "replacement": "const heap = import.meta.require(\"bun:\" + \"jsc\").heapStats();",
+          "scope": "collectMemoryStats",
+          "rationale": "Defer true heap stats to explicit diagnostics; browser lacks JavaScriptCore counters and this call can fail rather than faking values."
+        }
+      ],
+      "dependencies": [
+        "bun:jsc#heapStats",
+        "bun:jsc type HeapStats",
+        "import.meta.require(\"bun:\" + \"jsc\")"
+      ],
+      "assumptions": [
+        "Build erases type import and does not hoist computed require. Existing call sites must not request heap stats during normal browser startup. Error is loader-specific, not a tested actionable capability message."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "No committed memory diagnostics fixture in browser, with or without capability."
+      }
+    },
+    {
+      "id": "defer-jsc-remote-debugger",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/coding-agent/src/debug/remote-debugger.ts",
+      "pinnedInputSha256": "849e73f1fca55c5c6fb0374d9fc34fa4e2a61822056519695bedcaeefc670774",
+      "pinnedOutputSha256": "635ee5494a4a6199d587c7ca5023f7fe7e5e328a42a212bd5309429b57695921",
+      "patches": [
+        {
+          "match": "import { startRemoteDebugger } from \"bun:jsc\";\n",
+          "upstreamLine": 17,
+          "pinnedMatchCount": 1,
+          "replacement": "",
+          "scope": "top-level JSC import",
+          "rationale": "Remove module-load dependency."
+        },
+        {
+          "match": "async function launch({ port, start = startRemoteDebugger }: StartRemoteDebuggerOptions): Promise<RemoteDebuggerInfo> {",
+          "upstreamLine": 115,
+          "pinnedMatchCount": 1,
+          "replacement": "async function launch({ port, start = import.meta.require(\"bun:\" + \"jsc\").startRemoteDebugger }: StartRemoteDebuggerOptions): Promise<RemoteDebuggerInfo> {",
+          "scope": "launch default start parameter",
+          "rationale": "Defer true debugger resolution until explicit launch; preserve injected start function when supplied. Browser direct launch can fail rather than claim debugger started."
+        }
+      ],
+      "dependencies": [
+        "bun:jsc#startRemoteDebugger",
+        "StartRemoteDebuggerOptions.start injection",
+        "import.meta.require(\"bun:\" + \"jsc\")"
+      ],
+      "assumptions": [
+        "Startup never supplies debugger by default; parameter default evaluates only when not provided; build must not hoist computed require."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "No committed direct browser debugger error or injected-start branch fixture identified."
+      }
+    },
+    {
+      "id": "defer-ffi-python-console",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/coding-agent/src/eval/py/spawn-options.ts",
+      "pinnedInputSha256": "8b7d07baaecb794cb923a2830f54a691d43cf16a8032e0d20a5b99fe3c6f90bf",
+      "pinnedOutputSha256": "aca37babf3fe219df9382801556f04ea79578873626bac950426acdf4bc4ba84",
+      "patches": [
+        {
+          "upstreamLine": 9,
+          "match": "import { dlopen, FFIType } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const lib = dlopen(\"kernel32.dll\", {",
+          "upstreamLine": 92,
+          "insertBefore": "const { dlopen, FFIType } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "probeWindowsConsoleWindow",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType }",
+        "nativeCalls": "kernel32.dll#GetConsoleWindow",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "Optional Windows Python spawn console probe; retain probe fallback and avoid making kernel32 a CLI module-load dependency.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "defer-ffi-python-interrupt",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/coding-agent/src/eval/py/windows-interrupt.ts",
+      "pinnedInputSha256": "cea7b0a74a4862f365074bfa87b4461a169a407a6893d8dbfa8d1fddf63cb06d",
+      "pinnedOutputSha256": "9c96b7e0efa7f9031b18a117466f4bd6f356e53789cf0805a9d359c3bf0e906a",
+      "patches": [
+        {
+          "upstreamLine": 13,
+          "match": "import { dlopen, FFIType } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const { symbols } = dlopen(\"kernel32.dll\", {",
+          "upstreamLine": 34,
+          "insertBefore": "const { dlopen, FFIType } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "loadKernel32",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType }",
+        "nativeCalls": "kernel32.dll#CreateEventW,SetEvent,CloseHandle",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "Optional Windows Python event-based interruption; keep existing error handling and do not emulate host handles.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "browser-shell-executor",
+      "kind": "browser-shell-policy",
+      "upstreamFile": "packages/coding-agent/src/exec/bash-executor.ts",
+      "pinnedInputSha256": "80ac88aba610fdc565554fa1cbe274e445b35d6b82e81b457b976203f0de568a",
+      "pinnedOutputSha256": "cf57265f43695e8420bc912ab7d84c488eb2ac066a8adb6abec5ce2230841f70",
+      "patches": [
+        {
+          "match": "\tconst withPrefix = (line: string): string =>",
+          "upstreamLine": 323,
+          "pinnedMatchCount": 1,
+          "replacement": "\tif (Bun.version.endsWith(\"-browser\")) {\n\t\tif (opts.commandPrefix) throw new Error(\"Configured shell prefixes are not available in browser OMP.\");\n\t\treturn { command, env: opts.callerEnv };\n\t}\n\tconst withPrefix = (line: string): string =>",
+          "scope": "applyDirenvPreflight",
+          "rationale": "Bypass direnv and return unchanged command and caller environment; reject configured command prefix."
+        },
+        {
+          "match": "\tconst minimizer = options?.minimize === false",
+          "upstreamLine": 834,
+          "pinnedMatchCount": 1,
+          "replacement": "\tconst browser = Bun.version.endsWith(\"-browser\");\n\tif (browser && (cfgShellPath.get(settings) || usePty)) {\n\t\tthrow new Error(\"Configured host shells and PTYs are not available in browser OMP.\");\n\t}\n\tconst minimizer = options?.minimize === false",
+          "scope": "executeBash / shell selection",
+          "rationale": "Reject configured host shell and actual PTY branch before trying host preflight."
+        },
+        {
+          "match": "\tconst finalCommand =\n\t\toptions?.useUserShell === true && !bashShell && !isCmdShell(shell) && !runCdInPersistentShell",
+          "upstreamLine": 865,
+          "pinnedMatchCount": 1,
+          "replacement": "\tconst wrapUserShell = options?.useUserShell === true && !bashShell && !isCmdShell(shell) && !runCdInPersistentShell;\n\tif (browser && wrapUserShell && shell !== \"sh\") throw new Error(\"Host login shells are not available in browser OMP.\");\n\tconst finalCommand =\n\t\twrapUserShell && !browser",
+          "scope": "executeBash / final command",
+          "rationale": "Unwrap default browser sh; reject requests for non-sh host login shells; retain native wrapping outside browser."
+        },
+        {
+          "match": "const touchTracked = Boolean(options?.filesystem?.onFileChange);",
+          "upstreamLine": 953,
+          "pinnedMatchCount": 1,
+          "replacement": "const touchTracked = !browser && Boolean(options?.filesystem?.onFileChange);",
+          "scope": "executeBash / touch tracking",
+          "rationale": "Skip daemon/preload/seccomp touch routing; Run Bun VFS is the filesystem authority."
+        },
+        {
+          "match": "const controller = launch && shellJobController(launch.manager);",
+          "upstreamLine": 990,
+          "pinnedMatchCount": 1,
+          "replacement": "const controller = !browser && launch && shellJobController(launch.manager);",
+          "scope": "executeBash / background job controller",
+          "rationale": "Do not admit/publish native background jobs to the host daemon."
+        },
+        {
+          "match": "const runTrace = options?.onTrace ? new RunTrace(finalCommand) : undefined;",
+          "upstreamLine": 1066,
+          "pinnedMatchCount": 1,
+          "replacement": "const runTrace = options?.onTrace && typeof RunTrace === \"function\" ? new RunTrace(finalCommand) : undefined;",
+          "scope": "executeBash / trace constructor",
+          "rationale": "Only construct a native RunTrace when exposed as a function."
+        }
+      ],
+      "dependencies": [
+        "DirenvPreflightOptions.commandPrefix, callerEnv, loadDirenvEnv",
+        "executeBash: Settings.getShellConfig, cfgShellPath, usePty, isBashShell, isCmdShell, isPersistentShellCdCommand",
+        "native Shell adapter backed by Run Bun shell/VFS",
+        "filesystem.onFileChange, hasSeccompTracking, touchHookDir, openDaemonTouch",
+        "shellJobController, backgroundJobs/launch",
+        "RunTrace, pollRunTrace, onTrace"
+      ],
+      "assumptions": [
+        "Host selection and native paths remain below these specific anchors.",
+        "Browser defaults to shell `sh`; Run Bun adapter must preserve normal execution, output and cancellation.",
+        "Worker VFS mutation semantics need to be verified independently; no substitute browser trace, daemon job publication, or touch-event parity is claimed."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "No focused checked-in fixtures for unsupported switches, host script bypass, touch tracking, native background jobs, trace, or stock Bash cancellation found. The real Chromium probe exercises Read, not Bash."
+      }
+    },
+    {
+      "id": "preserve-local-agent-routing",
+      "kind": "browser-host-guard",
+      "upstreamFile": "packages/coding-agent/src/internal-urls/agent-protocol.ts",
+      "pinnedInputSha256": "88614f486639fb055bbf191b0d08b89c2b90d3797673f3457926da16929b50b6",
+      "pinnedOutputSha256": "733e6470be8e6abbaa48abe10af49fd2397548677cade43fdacb359875c0ce8c",
+      "patches": [
+        {
+          "match": "function pidTarget(",
+          "upstreamLine": 80,
+          "pinnedMatchCount": 1,
+          "replacement": "function browserLocalPidTarget(url: InternalUrl, registry: AgentRegistry): PidTarget | undefined {\n\tif (!Bun.version.endsWith(\"-browser\")) return undefined;\n\tconst host = url.rawHost || url.hostname;\n\tif (registry.get(host)) return undefined;\n\tconst target = pidTarget(url);\n\tif (host === \"peers\" || (target && !target.local)) {\n\t\tthrow new Error(\"Cross-instance agent messaging requires Linux mode; use a same-session agent ID instead.\");\n\t}\n\treturn target;\n}\n\nfunction pidTarget(",
+          "scope": "insert helper before pidTarget",
+          "rationale": "Add browser classifier: existing registry IDs take precedence, own PID stays local, remote PID and `peers` raise a Linux-mode error."
+        },
+        {
+          "match": "const ref = registry.get(outputId);",
+          "upstreamLine": 350,
+          "pinnedMatchCount": 2,
+          "replacement": "if (browserLocalPidTarget(url, registry)) return null;\n\t\tconst ref = registry.get(outputId);",
+          "scope": "intended AgentProtocolHandler.locate; actual isSuperseded",
+          "rationale": "Intended to force same-PID lookup through resolve or error on unsupported directory lookup. Actual first-match edit runs in unrelated isSuperseded and references undefined `url`.",
+          "intendedUpstreamLine": 394,
+          "actualUpstreamLine": 350
+        },
+        {
+          "match": "const pid = cfgTaskCrossInstance.get(session.settings) ? pidTarget(url) : undefined;",
+          "upstreamLine": 409,
+          "pinnedMatchCount": 1,
+          "replacement": "const pid = cfgTaskCrossInstance.get(session.settings) ? pidTarget(url) : browserLocalPidTarget(url, registry);",
+          "scope": "AgentProtocolHandler.write",
+          "rationale": "Allow same-PID write when mesh is effectively off; no desktop broadcast/delivery."
+        },
+        {
+          "match": "const pid = crossInstance ? pidTarget(url) : undefined;",
+          "upstreamLine": 497,
+          "pinnedMatchCount": 1,
+          "replacement": "const pid = crossInstance ? pidTarget(url) : browserLocalPidTarget(url, registry);",
+          "scope": "AgentProtocolHandler.resolve",
+          "rationale": "Allow same-PID read when mesh is effectively off and reject explicit remote routing rather than returning an empty roster."
+        }
+      ],
+      "dependencies": [
+        "AgentRegistry.get",
+        "pidTarget and PidTarget.local",
+        "InternalUrl.rawHost/hostname/pathname",
+        "agent://peers",
+        "cfgTaskCrossInstance",
+        "AgentProtocolHandler.locate/write/resolve"
+      ],
+      "assumptions": [
+        "The local-name-before-PID semantics rely on registry lookup ordering.",
+        "The locator literal appears twice in pinned source; first-match semantics violate the intended scope even at this pin."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "Earlier focused IPC probe exercised local/remote routes, not the duplicated locator’s `isSuperseded` branch; deterministic fixture must reach nonempty existing same-session output via locate and verify cross-instance errors in locate, resolve and write."
+      }
+    },
+    {
+      "id": "disable-desktop-stream-publisher",
+      "kind": "browser-host-guard",
+      "upstreamFile": "packages/coding-agent/src/stream/publisher.ts",
+      "pinnedInputSha256": "71a024ce703e37071b27012dfc64e043e208b78b54d82b99546a97f3d7bc7c4f",
+      "pinnedOutputSha256": "1946b587d9c0dc183257f579da3be219e78af67ccf69a5c46bda3b2d9e5b18c1",
+      "patches": [
+        {
+          "match": "async function openStreamSocket(options: Omit<StreamPublisherOptions, \"redactor\">): Promise<OpenedStreamSocket | null> {",
+          "upstreamLine": 66,
+          "pinnedMatchCount": 1,
+          "replacement": "async function openStreamSocket(options: Omit<StreamPublisherOptions, \"redactor\">): Promise<OpenedStreamSocket | null> {\n\tif (Bun.version.endsWith(\"-browser\")) return null;",
+          "scope": "openStreamSocket",
+          "rationale": "Use upstream no-socket/null outcome before resolving desktop IPC; interactive TUI cannot claim stream publication."
+        }
+      ],
+      "dependencies": [
+        "StreamPublisher.connectLazy",
+        "openStreamSocket",
+        "ipcEndpoint",
+        "IpcConnection",
+        "separately started `omp stream`"
+      ],
+      "assumptions": [
+        "Automatic publishers use openStreamSocket and connection callers treat null as unavailable. Separate browser roots do not share desktop endpoint state."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "Prior focused IPC probe observed browser skips the socket and explicit commands fail; no checked-in automatic startup IPC fixture identified."
+      }
+    },
+    {
+      "id": "agent-discovery-clone-compat",
+      "kind": "module-substitution",
+      "upstreamFile": "packages/coding-agent/src/task/discovery-cache.ts",
+      "pinnedInputSha256": "c52a436d30ed9fbe2440185146078f0ac7bffeb8a458d7871c02ca86f93eb819",
+      "pinnedOutputSha256": "f7e8293932d01b99152e0ac583a4baf871e9f255cbf741b58529e10916585f3f",
+      "patches": [
+        {
+          "match": "from \"bun:jsc\";",
+          "upstreamLine": 1,
+          "pinnedMatchCount": 1,
+          "replacement": "from \"node:v8\";",
+          "scope": "top-level serialize/deserialize import",
+          "rationale": "Use runtime serializer seam for task discovery cache without importing browser-unavailable Bun JSC at load time."
+        }
+      ],
+      "dependencies": [
+        "bun:jsc#serialize,deserialize",
+        "node:v8#serialize,deserialize",
+        "readCache/createAgentFileCache",
+        "binaryType: nodebuffer"
+      ],
+      "assumptions": [
+        "Both functions are exported under same names, serialization buffer shape/codec matches intended cache contract; readCache accepts upstream fallback on corrupt caches."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "No focused checked-in fixture with cold/warm discovery or cache format round-trip."
+      }
+    },
+    {
+      "id": "disable-cross-instance-setting",
+      "kind": "browser-host-guard",
+      "upstreamFile": "packages/coding-agent/src/task/settings.ts",
+      "pinnedInputSha256": "b091acaf02ca54ae6d6592f51dc52e906373a648eb3c7b05802469c91e547a23",
+      "pinnedOutputSha256": "daaa823760d5db2d6410910066bee75a17c4e4cbd74a9b57d81fcff20727f892",
+      "patches": [
+        {
+          "match": "export const cfgTaskCrossInstance = register({\n\tid: \"task.crossInstance\",\n\ttype: \"boolean\",\n\tdefault: true,\n\tui: {",
+          "upstreamLine": 516,
+          "pinnedMatchCount": 1,
+          "replacement": "const taskCrossInstance = register({\n\tid: \"task.crossInstance\",\n\ttype: \"boolean\",\n\tdefault: true,\n\tui: Bun.version.endsWith(\"-browser\") ? undefined : {",
+          "scope": "cfgTaskCrossInstance register opener",
+          "rationale": "Keep the raw default/preference, hide browser Settings UI for unavailable desktop feature."
+        },
+        {
+          "match": "});\n\n/** Let subagents message other agents;",
+          "upstreamLine": 526,
+          "pinnedMatchCount": 1,
+          "replacement": "});\nexport const cfgTaskCrossInstance = Bun.version.endsWith(\"-browser\") ? taskCrossInstance.map(() => false) : taskCrossInstance;\n\n/** Let subagents message other agents;",
+          "scope": "cfgTaskCrossInstance export after registration",
+          "rationale": "Export a mapped false effective value in browser so binding, preference listeners, and capability advertisement cannot enable a desktop peer mesh."
+        }
+      ],
+      "dependencies": [
+        "register",
+        "SettingHandle.map/get/listen",
+        "task.crossInstance",
+        "irc/mesh.bindAgentMesh",
+        "SDK/system prompt and agent URL routes consume exported effective setting"
+      ],
+      "assumptions": [
+        "SettingHandle.map applies to get and listen, not only initial value; all browser activation goes through exported handle; next JSDoc comment must match the literal boundary."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "Prior focused IPC probe exercised reactive mesh; no checked-in fixture yet for persisted preferences, UI visibility, and advertised help."
+      }
+    },
+    {
+      "id": "bash-pipeline-observability",
+      "kind": "native-capability-guard",
+      "upstreamFile": "packages/coding-agent/src/tools/bash.ts",
+      "pinnedInputSha256": "e87588d6c6b0c656ca198a5720b0441f2912c10e99386358a1c3c805fb3da3fe",
+      "pinnedOutputSha256": "75289027987ab9372212ca447b8a39cfb300c6d806ec38fc9bb20cf36bef85c3",
+      "patches": [
+        {
+          "match": "const streams = new PipeStreams();",
+          "upstreamLine": 1719,
+          "pinnedMatchCount": 1,
+          "replacement": "const streams = typeof PipeStreams === \"function\" ? new PipeStreams() : undefined;",
+          "scope": "Bash tool pipeline tracking constructor",
+          "rationale": "Make native per-pipe tap construction conditional on capability."
+        },
+        {
+          "match": "const pipeSources = sanitizeOutput ? undefined : new PipeTextSources(streams);",
+          "upstreamLine": 1726,
+          "pinnedMatchCount": 1,
+          "replacement": "const pipeSources = sanitizeOutput || !streams ? undefined : new PipeTextSources(streams);",
+          "scope": "Bash tool per-pipe text sources",
+          "rationale": "Do not construct PipeTextSources absent taps or when output is sanitized; retain standard output journal and approval."
+        }
+      ],
+      "dependencies": [
+        "@oh-my-pi/pi-natives#PipeStreams",
+        "PipeTextSources",
+        "sanitizeOutput",
+        "existing output journal and approval path"
+      ],
+      "assumptions": [
+        "Unavailable class is `undefined`, not a stub function. Other tap use must remain optional; removing a tap must not remove approved normal execution."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "No checked-in test distinguishes the native tap, tap absence, and preserved ordinary Bash output."
+      }
+    },
+    {
+      "id": "disable-downloadable-native-grammars",
+      "kind": "browser-host-guard",
+      "upstreamFile": "packages/coding-agent/src/utils/grammars.ts",
+      "pinnedInputSha256": "7de0f63967a5b8299d10420d77f4f73f8fc7e6ed89947ac532e9575c68598bfa",
+      "pinnedOutputSha256": "51af96b8f295d077d2fb5051db1712b22f8f116c6bbe828410a706179c6a528c",
+      "patches": [
+        {
+          "match": "ensureGrammar(query: WasmGrammarQuery): Promise<boolean> {",
+          "upstreamLine": 116,
+          "pinnedMatchCount": 1,
+          "replacement": "ensureGrammar(query: WasmGrammarQuery): Promise<boolean> {\n\tif (Bun.version.endsWith(\"-browser\")) return false;",
+          "scope": "ensureGrammar",
+          "rationale": "Return false on missing single grammar install in browser."
+        },
+        {
+          "match": "ensureGrammars(languages: readonly string[]): Promise<boolean> {",
+          "upstreamLine": 127,
+          "pinnedMatchCount": 1,
+          "replacement": "ensureGrammars(languages: readonly string[]): Promise<boolean> {\n\tif (Bun.version.endsWith(\"-browser\")) return false;",
+          "scope": "ensureGrammars",
+          "rationale": "Return false on missing multiple grammar installs; preserve existing result rather than pretending it is complete."
+        },
+        {
+          "match": "return `Skipped ${languages.join(\", \")} files: grammar could not be downloaded (offline?); results exclude them.`;",
+          "upstreamLine": 152,
+          "pinnedMatchCount": 1,
+          "replacement": "const reason = Bun.version.endsWith(\"-browser\") ? \"grammar is not built into browser OMP\" : \"grammar could not be downloaded (offline?)\";\n\treturn `Skipped ${languages.join(\", \")} files: ${reason}; results exclude them.`;",
+          "scope": "missingGrammarsNote",
+          "rationale": "Report unbuilt grammar instead of alleging an offline download failure."
+        }
+      ],
+      "dependencies": [
+        "WasmGrammarQuery",
+        "installGrammar",
+        "getNativeGrammarsDir",
+        "rerunWithGrammars",
+        "upstream Rust built-in grammar set",
+        "WASI adapter cannot load host native add-on grammar plugins"
+      ],
+      "assumptions": [
+        "Both ensure functions remain async; only missing grammars use these paths.",
+        "Built-in parsing happens before these download helpers. Direct callers of installGrammar (unmodified) are not automatically covered."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "No checked-in mixed built-in/unavailable grammar fixture or assertion that no network request occurs."
+      }
+    },
+    {
+      "id": "disable-host-shell-snapshot",
+      "kind": "browser-host-guard",
+      "upstreamFile": "packages/coding-agent/src/utils/shell-snapshot.ts",
+      "pinnedInputSha256": "bdd5b8f8008c9be209aa0b397c55aa327f2e0265d42a2ef86a102d86eec013db",
+      "pinnedOutputSha256": "5d1ca18f09fa326960e499474a251292097b88fc375ed5c96fc5511a06ddb74c",
+      "patches": [
+        {
+          "match": "// Skip on Windows (no .bashrc in standard location)\n\tif (process.platform === \"win32\") {",
+          "upstreamLine": 195,
+          "pinnedMatchCount": 1,
+          "replacement": "// A browser session has no approved host login profile to source.\n\tif (process.platform === \"win32\" || Bun.version.endsWith(\"-browser\")) {",
+          "scope": "getOrCreateSnapshot platform guard",
+          "rationale": "Extend existing no-snapshot branch to browser. Picked directory grants VFS access, not sourcing any host startup profile."
+        }
+      ],
+      "dependencies": [
+        "getOrCreateSnapshot",
+        "process.platform",
+        "Bun.version",
+        "user shell rc file"
+      ],
+      "assumptions": [
+        "The existing Windows branch returns no snapshot before reading/sourcing profile. Callers accept no snapshot."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "No deterministic fixture with a sentinel executable shell rc and a positive regular shell action."
+      }
+    },
+    {
+      "id": "defer-ffi-console-title",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/coding-agent/src/utils/title-generator.ts",
+      "pinnedInputSha256": "ee05ba835050191b3c90e2201ba0facd978e78bf48f27544f1c3af561796b04a",
+      "pinnedOutputSha256": "c10377c32fca76c2b137510eebb4758de8238fc40cbbb4081c8ff94dcde9e911",
+      "patches": [
+        {
+          "upstreamLine": 4,
+          "match": "import { dlopen, FFIType, ptr } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const kernel32 = dlopen(\"kernel32.dll\", {",
+          "upstreamLine": 68,
+          "insertBefore": "const { dlopen, FFIType, ptr } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "getWindowsConsoleTitleApi",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType, ptr }",
+        "nativeCalls": "kernel32.dll#SetConsoleTitleW,GetConsoleTitleW",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "Optional Windows native console-title API; the existing Windows guard and catch return null when not available. Does not change the terminal escape path.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "defer-ffi-tty-id",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/coding-agent/src/utils/ttyid.ts",
+      "pinnedInputSha256": "9699b9ea945c64c5cc081248907f3c49db3dd9b83f32d310f08997acb24386fe",
+      "pinnedOutputSha256": "40b6215ad00f95a2201b95542b75c6cac3090e3153d588b0076b18ad0a9e70bb",
+      "patches": [
+        {
+          "upstreamLine": 1,
+          "match": "import { CString, dlopen, FFIType } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const lib = dlopen(libName, {",
+          "upstreamLine": 20,
+          "insertBefore": "const { CString, dlopen, FFIType } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "getTtyPath",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ CString, dlopen, FFIType }",
+        "nativeCalls": "platform libc#ttyname",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "Interactive TTY identity can try existing procfs or ttyname fallbacks. Browser module loads without requiring host descriptors; native probe failure is already caught.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "defer-jsc-loop-sampler",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/tui/src/diag/loop-sampler.ts",
+      "pinnedInputSha256": "9689a8df19923e2a225df41c3ce9579ec708373c09130709ad12c1207e75228d",
+      "pinnedOutputSha256": "5f88b4abd2916f721a4e8aadae3bbcf917ceab5186e13df0970bcda17b91698a",
+      "patches": [
+        {
+          "match": "import { profile, type SamplingProfileStackTraces, samplingProfilerStackTraces, startSamplingProfiler } from \"bun:jsc\";",
+          "upstreamLine": 9,
+          "pinnedMatchCount": 1,
+          "replacement": "import type { SamplingProfileStackTraces } from \"bun:jsc\";\n\ntype Jsc = typeof import(\"bun:jsc\");\nlet sampling: Jsc | undefined;",
+          "scope": "top-level JSC import",
+          "rationale": "Retain only type import and optional module state; avoid evaluating JSC on TUI load."
+        },
+        {
+          "match": "if (--holds > 0 || runningSamplers === 0) return;\n\t\tstartSamplingProfiler(undefined, SAMPLE_INTERVAL_US);\n\t\tsamplingProfilerStackTraces();",
+          "upstreamLine": 77,
+          "pinnedMatchCount": 1,
+          "replacement": "if (--holds > 0 || runningSamplers === 0 || !sampling) return;\n\t\tsampling.startSamplingProfiler(undefined, SAMPLE_INTERVAL_US);\n\t\tsampling.samplingProfilerStackTraces();",
+          "scope": "holdLoopSampling release callback",
+          "rationale": "Guard the hold-release restart/flush against absence of lazy sampler."
+        },
+        {
+          "match": "\tlet running = false;\n\treturn {",
+          "upstreamLine": 95,
+          "pinnedMatchCount": 1,
+          "replacement": "\ttry {\n\t\tsampling ??= import.meta.require(\"bun:\" + \"jsc\");\n\t} catch {\n\t\t// A browser engine has no JavaScriptCore sampler. The event-loop watchdog still runs.\n\t\treturn null;\n\t}\n\tconst { profile, samplingProfilerStackTraces, startSamplingProfiler } = sampling!;\n\tlet running = false;\n\treturn {",
+          "scope": "createJscLoopSampler lazy initialization",
+          "rationale": "Try real JSC at creation, return null if unavailable; independent event-loop watchdog remains."
+        }
+      ],
+      "dependencies": [
+        "bun:jsc#profile,startSamplingProfiler,samplingProfilerStackTraces",
+        "bun:jsc type SamplingProfileStackTraces",
+        "watchdog accepts null sampler",
+        "import.meta.require(\"bun:\" + \"jsc\")"
+      ],
+      "assumptions": [
+        "The lazy require must not be statically evaluated by Bun build. Any caller of real profiling must receive a JSC module; null sampler remains supported upstream."
+      ],
+      "validation": {
+        "existing": [
+          "String.includes then String.replace (first match), only if Bun onLoad encounters the file.",
+          "Inventory explicitly applied the existing transform to the checksum-verified pinned file; exact pre/post digests and anchor counts recorded."
+        ],
+        "gap": "Chromium boot observed; no committed watchdog/no-JSC or successful underlying sampler arm fixture identified."
+      }
+    },
+    {
+      "id": "defer-ffi-dataless-files",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/utils/src/dataless-files.ts",
+      "pinnedInputSha256": "dcdc66eda6dc7c497ad093724afa6b338695a76fa87113b52377731b190a9f49",
+      "pinnedOutputSha256": "48896255dde7a0c1651e4d0338efc7762979db33338cca3fd7cff7de89598a49",
+      "patches": [
+        {
+          "upstreamLine": 16,
+          "match": "import { dlopen, FFIType } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const libSystem = dlopen(\"libSystem.B.dylib\", {",
+          "upstreamLine": 36,
+          "insertBefore": "const { dlopen, FFIType } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "materializeDatalessFiles",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType }",
+        "nativeCalls": "libSystem.B.dylib#setiopolicy_np",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "Optional Darwin materialization policy; existing Darwin guard and catch keep it best-effort.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "defer-ffi-process-name",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/utils/src/process-name.ts",
+      "pinnedInputSha256": "a9aa10206f0c44168510c79005ec6acbbc80b7c36be7788574eee31e71978417",
+      "pinnedOutputSha256": "958b9955bc2dbd043e77b3155ad589b5405cb5647daaaab667deef6fbfa382e7",
+      "patches": [
+        {
+          "upstreamLine": 19,
+          "match": "import { dlopen, FFIType, ptr } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const libc = dlopen(soname, {",
+          "upstreamLine": 44,
+          "insertBefore": "const { dlopen, FFIType, ptr } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "setProcessName",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType, ptr }",
+        "nativeCalls": "platform libc#prctl",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "Startup tagging of native process name is best effort. JS process-title assignment and existing native candidate-loop catch are preserved.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "defer-ffi-process-qos",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/utils/src/process-qos.ts",
+      "pinnedInputSha256": "4046d9baeb01117e3bcd7491eace6073c579048e9ea63ba68efd29cbdaf915ca",
+      "pinnedOutputSha256": "0cd5074aab8c1da6f49bff62e16b03afcbf4c7848d46f7a3bc17bb173f0b3d71",
+      "patches": [
+        {
+          "upstreamLine": 16,
+          "match": "import { dlopen, FFIType, ptr } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const libSystem = dlopen(\"libSystem.B.dylib\", {",
+          "upstreamLine": 39,
+          "insertBefore": "const { dlopen, FFIType, ptr } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "raiseInteractiveQos",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType, ptr }",
+        "nativeCalls": "libSystem.B.dylib#pthread_set_qos_class_self_np,task_self_trap,task_policy_get,task_policy_set",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "Startup QoS is Darwin only; platform guard and catch stay upstream, without host scheduling effects in the browser.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "defer-ffi-terminal-fd-guard",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/utils/src/terminal-output-guard.ts",
+      "pinnedInputSha256": "37129df1c3b3f2fe913b215d60cbdf34d2a716bd103a9cee4a254a9a0450b268",
+      "pinnedOutputSha256": "af934201d1737f23e69ae66bbc0167bbbc96d15a29c2fa30e9f8090c7cae804b",
+      "patches": [
+        {
+          "upstreamLine": 33,
+          "match": "import { dlopen, FFIType } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const libc = dlopen(candidate, {",
+          "upstreamLine": 63,
+          "insertBefore": "const { dlopen, FFIType } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "libcFdOps",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType }",
+        "nativeCalls": "platform libc#dup2",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "Native fd protection can be attempted on the browser’s Linux-looking process platform; the upstream catch handles unavailable descriptors and does not replace terminal handling.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 1 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    },
+    {
+      "id": "defer-ffi-unset-env",
+      "kind": "defer-builtin",
+      "upstreamFile": "packages/utils/src/unset-env.ts",
+      "pinnedInputSha256": "5a76923d680150f91e7f023459e867e0b87d764755f7c17b75f4803fbd3263e8",
+      "pinnedOutputSha256": "c705bc7806d7b59dcd2da17f30e2eee1f68f78d46c4a02cb2507c46c8947c993",
+      "patches": [
+        {
+          "upstreamLine": 10,
+          "match": "import { dlopen, FFIType, ptr } from \"bun:ffi\";\n",
+          "replacement": ""
+        },
+        {
+          "match": "const libc = dlopen(candidate, { unsetenv: { args: [FFIType.ptr], returns: FFIType.i32 } });",
+          "upstreamLine": 32,
+          "insertBefore": "const { dlopen, FFIType, ptr } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        },
+        {
+          "match": "const kernel32 = dlopen(\"kernel32.dll\", {",
+          "upstreamLine": 47,
+          "insertBefore": "const { dlopen, FFIType, ptr } = import.meta.require(\"bun:\" + \"ffi\");",
+          "indentation": "inherit call indentation"
+        }
+      ],
+      "upstreamScope": "unsetLibcEnv,unsetWindowsEnv",
+      "dependencies": {
+        "specifier": "bun:ffi",
+        "importBindings": "{ dlopen, FFIType, ptr }",
+        "nativeCalls": "platform libc#unsetenv; kernel32.dll#SetEnvironmentVariableW",
+        "localHook": "import.meta.require(\"bun:\" + \"ffi\")"
+      },
+      "rationale": "JS process.env deletion still runs; these optional best-effort host env mutations are not emulated. The two existing dispatch/catch paths remain.",
+      "assumptions": [
+        "One single-line named import with literal double quotes and semicolon. Binding names retain their original scope only if solely used in or after the matched local statement.",
+        "Matching declaration is line-leading `const … = dlopen(`; the call must already be protected by upstream platform dispatch and/or exception handling. Alias, split statement, or new FFI call shape is not discoverable by this regex."
+      ],
+      "validation": {
+        "existing": [
+          "Enforce presence of first matching import and exactly the configured number of regex-matching call statements.",
+          "Pinned archive inspection: 1 import, 2 matched declaration(s); observed output digest recorded."
+        ],
+        "gap": "No independent symbol/reference scope check or deterministic browser/host fixture; Bun transpilation alone cannot prove lazy paths or prevent import re-hoisting."
+      }
+    }
+  ],
+  "moduleResolvers": {
+    "implementation": "scripts/omp-cli/platform.mjs:202-230",
+    "nativePackage": [
+      {
+        "specifier": "@oh-my-pi/pi-natives",
+        "upstreamExport": ".",
+        "resolveTo": "packages/natives/native/index.js",
+        "upstreamTypes": "packages/natives/native/index.d.ts",
+        "importsLoaderState": true,
+        "role": "Stock wrapper with browser adapter loader"
+      },
+      {
+        "specifier": "@oh-my-pi/pi-natives/clipboard",
+        "upstreamExport": "./clipboard",
+        "resolveTo": "packages/natives/native/clipboard.js",
+        "upstreamTypes": "packages/natives/native/clipboard.d.ts",
+        "importsLoaderState": true,
+        "role": "Stock wrapper with browser adapter loader"
+      },
+      {
+        "specifier": "@oh-my-pi/pi-natives/desktop",
+        "upstreamExport": "./desktop",
+        "resolveTo": "packages/natives/native/desktop.js",
+        "upstreamTypes": "packages/natives/native/desktop.d.ts",
+        "importsLoaderState": true,
+        "role": "Stock wrapper with browser adapter loader"
+      },
+      {
+        "specifier": "@oh-my-pi/pi-natives/file-poll",
+        "upstreamExport": "./file-poll",
+        "resolveTo": "packages/natives/native/file-poll.js",
+        "upstreamTypes": "packages/natives/native/file-poll.d.ts",
+        "importsLoaderState": false,
+        "role": "Stock JavaScript polling wrapper, node:fs.watchFile/unwatchFile"
+      },
+      {
+        "specifier": "@oh-my-pi/pi-natives/path",
+        "upstreamExport": "./path",
+        "resolveTo": "packages/natives/native/path.js",
+        "upstreamTypes": "packages/natives/native/path.d.ts",
+        "importsLoaderState": true,
+        "role": "Stock wrapper with browser adapter loader"
+      },
+      {
+        "specifier": "@oh-my-pi/pi-natives/sqlite-locks",
+        "upstreamExport": "./sqlite-locks",
+        "resolveTo": "packages/natives/native/sqlite-locks.js",
+        "upstreamTypes": "packages/natives/native/sqlite-locks.d.ts",
+        "importsLoaderState": true,
+        "role": "Stock wrapper with browser adapter loader"
+      },
+      {
+        "specifier": "@oh-my-pi/pi-natives/vcs",
+        "upstreamExport": "./vcs",
+        "resolveTo": "packages/natives/native/vcs.js",
+        "upstreamTypes": "packages/natives/native/vcs.d.ts",
+        "importsLoaderState": true,
+        "role": "Stock wrapper with browser adapter loader"
+      },
+      {
+        "specifier": "@oh-my-pi/pi-natives/THIRD-PARTY-NOTICES.txt",
+        "upstreamExport": "./THIRD-PARTY-NOTICES.txt",
+        "resolveTo": "packages/natives/THIRD-PARTY-NOTICES.txt",
+        "importsLoaderState": false,
+        "role": "Upstream text asset, like stock npm package"
+      }
+    ],
+    "loaderOverlay": {
+      "specifier": "./loader-state.js",
+      "destination": "public/components/omp-native/loader-state.ts",
+      "upstreamOriginal": "packages/natives/native/loader-state.js",
+      "allowlist": "Only the seven exact mapped wrapper paths can match, but six wrappers actually import this specifier in pinned release.",
+      "dependencies": [
+        "loadNative",
+        "missingNativeExportMessage",
+        "missingNativeExport",
+        "missingNativeClass",
+        "./index.ts (local browser native export namespace)"
+      ],
+      "rationale": "Preserve upstream wrapper code and identity while substituting its sole host add-on boundary; missing Rust capabilities are actual undefined rather than callable fakes.",
+      "assumptions": [
+        "Native conditional exports still point at the pinned wrapper layout and they continue to use the exact relative import.",
+        "A new pi-natives path throws only if the bundler actually tries to resolve it. An upstream wrapper switching its loader specifier or adding a new dependency outside this filter may bypass the overlay silently."
+      ],
+      "validation": [
+        "Upstream package exports and six actual loader consumers inspected statically.",
+        "Unmapped pi-natives import throws in onResolve; no independent graph/export-signature/overlay reachability guard in this baseline. Run Bun runtime FS implementation is required by file-poll.js; wrappers’ presence does not prove feature support."
+      ]
+    }
+  },
+  "buildMechanisms": [
+    {
+      "id": "install-locked-upstream",
+      "lines": "151-152",
+      "dependencies": [
+        "pinned codeload archive",
+        "root package.json",
+        "upstream bun.lock",
+        "Bun 1.4.5"
+      ],
+      "behavior": "Verify archive SHA-256, then extract and install --frozen-lockfile --ignore-scripts --omit=optional into a fresh scratch source root.",
+      "rationale": "Use pinned workspaces and JS dependencies without installing arbitrary host native sidecars.",
+      "assumptions": "All dependencies needed immediately by the real CLI bundle are available without lifecycle scripts or optional package install.",
+      "validation": "Pinned SHA-256 enforced, Bun version strict, child exit codes checked; no independent guard checks a skipped native lifecycle does not become required upstream."
+    },
+    {
+      "id": "generate-stock-assets",
+      "lines": "153-154",
+      "dependencies": [
+        "root package.json scripts gen:stats and gen:export-viewer",
+        "packages/stats generator",
+        "packages/collab-web export viewer generator"
+      ],
+      "behavior": "Execute upstream stats and collab viewer generators in scratch; they may write upstream generated files there.",
+      "rationale": "Retain full downstream CLI asset workflows without maintaining generated source or resetting the disposable tree.",
+      "assumptions": "Upstream scripts and output paths remain the same; both generators depend on locked workspace dependencies.",
+      "validation": "Command exit status only; inventory did not run generators or validate browser end-use."
+    },
+    {
+      "id": "upstream-docs",
+      "lines": "97-101,112,125",
+      "dependencies": [
+        "packages/coding-agent/scripts/generate-docs-index.ts#buildDocsIndexPayload",
+        "packages/coding-agent/src/internal-urls/docs-index.ts",
+        "process.env.PI_DOCS_EMBED",
+        "dist/docs-index.generated.txt"
+      ],
+      "behavior": "Inline original payload via Bun define and write same payload as sidecar.",
+      "rationale": "Preserve upstream bundled and source-compatible docs resolution.",
+      "assumptions": "Payload remains usable by both consumers and define consumes a string literal.",
+      "validation": "Upstream helper/Bun.build errors surface; staged manifest includes sidecar. No checked-in browser docs resolution fixture identified."
+    },
+    {
+      "id": "upstream-bundle-mode",
+      "lines": "102-116",
+      "dependencies": [
+        "packages/coding-agent/src/cli.ts",
+        "Bun.build target bun / format esm",
+        "process.env.PI_BUNDLED",
+        "export/html/index.ts and extensibility/plugins/legacy-pi-compat.ts",
+        "upstream npm bundle-dist.ts lines 110-129"
+      ],
+      "behavior": "Use real CLI entry with target Bun, ESM, one un-split minified entry, keepNames; compile PI_BUNDLED to string true. Browser runtime modules for the target remain external to this script.",
+      "rationale": "Retain upstream commands, TUI, embedded export path and extension compatibility; avoid thousands of tiny legacy registry chunks.",
+      "assumptions": "Bun ESM runtime and required compatibility packages are available from Run Bun browser; build produces dist/cli.js; single entry may still load emitted file assets.",
+      "validation": "Bundle success and CLI output file checked; prior Chromium --help and interactive sessions exercised real emitted bundle, not entire command surface. No independent import capability enumeration yet."
+    },
+    {
+      "id": "upstream-json-plugin",
+      "lines": "97-99,108",
+      "dependencies": [
+        "packages/coding-agent/scripts/json-parse-plugin.ts#createJsonParsePlugin",
+        "omp-json-asset virtual namespace",
+        "Bun.zstdCompressSync",
+        "browser decompression/runtime file access"
+      ],
+      "behavior": "Use original JSON parse plugin; large JSON gets a zstd-backed file asset and generated JS loader, not a local source recipe.",
+      "rationale": "Match distribution and defer large literal parsing.",
+      "assumptions": "Bundle asset paths and zstd are available in worker after origin handoff.",
+      "validation": "Bundle success plus emitted manifest; no isolated full built CLI JSON asset fidelity check in this inventory."
+    },
+    {
+      "id": "upstream-legacy-extension-plugin",
+      "lines": "97-99,108",
+      "dependencies": [
+        "packages/coding-agent/scripts/legacy-pi-virtual-module.ts#createLegacyPiVirtualModulePlugin",
+        "omp-legacy-pi-modules",
+        "PI_BUNDLED"
+      ],
+      "behavior": "Use original legacy Pi virtual module and dynamically enumerated imports.",
+      "rationale": "Preserve upstream legacy extension behavior in the bundle.",
+      "assumptions": "The registry can be resolved in the browser despite some per-extension host facilities being unavailable; only capability-specific work is browser-adapted.",
+      "validation": "Bundler success for discovered imports, not execution for arbitrary extensions or untrusted projects."
+    },
+    {
+      "id": "upstream-relay-asset",
+      "lines": "97-99,109",
+      "dependencies": [
+        "packages/coding-agent/scripts/embed-relay-extension.ts#embeddedRelayExtensionFiles",
+        "Bun.zstdCompress",
+        "Browser Relay generated extension payload"
+      ],
+      "behavior": "Supply stock embedded relay extension file-override payload to Bun.build.",
+      "rationale": "Preserve complete stock assets without downloading at browser startup.",
+      "assumptions": "Upstream helper asset path and loader stay compatible; inclusion does not guarantee relay capability.",
+      "validation": "Bundler and upstream helper errors only; no per-feature browser relay fixture identified."
+    },
+    {
+      "id": "keep-host-model-runtimes-external",
+      "lines": "107-108",
+      "dependencies": [
+        "@huggingface/transformers",
+        "fastembed",
+        "onnxruntime-node",
+        "upstream coding-agent/scripts/bundle-dist.ts ALWAYS_EXTERNAL and RUNTIME_EXTERNAL",
+        "coding-agent/src/subprocess/worker-runtime.ts",
+        "mnemopi embed-worker, ASR and tiny workers"
+      ],
+      "behavior": "Retain three native model runtimes as external; bundle pi-natives via resolver and bundle puppeteer-core / @babel/parser (external in stock npm bundle). Does not supply those three packages in browser.",
+      "rationale": "Do not embed various hardware/N-API runtimes; primary K2 browser provider is supplied externally by WebLLM, not these optional worker pathways.",
+      "assumptions": "Optional model paths stay lazy; release does not imply dedicated native model worker support. Build must not introduce a startup static import of any absent external.",
+      "validation": "Bundle succeeds and release manifest omits host modules; not an availability guard on direct optional command use. No exhaustive import/runtime classifier yet."
+    },
+    {
+      "id": "assemble-browser-package",
+      "lines": "56-94,118-135,155-173",
+      "dependencies": [
+        "local scripts/omp-native Cargo crates and edit/build.sh",
+        "pinned Rust nightly and WASI SDK",
+        "upstream native notices, tokenizer notices and coding-agent LICENSE/THIRD-PARTY-NOTICES.txt",
+        "dist/cli.js consumer in public/components/omp-session"
+      ],
+      "behavior": "Build five WASM artifacts under omp/native, preserve notices, write package.json/upstream.json, list every emitted asset in manifest, and replace a recognized release via staging and rollback.",
+      "rationale": "Install original executable package in browser worker VFS with self-contained assets and provenance, not a host npm dependency tree.",
+      "assumptions": "WASM asset names, loader paths and carried dependency host behavior agree. License and manifest paths must exist in the source and output.",
+      "validation": "Toolchain/compile and existence checks; manifest handoff contract and previous five byte-identical WASM artifacts verified for the CLI-only IPC rebundle. Native adapter export/runtime parity audited separately."
+    }
+  ],
+  "excludedFindings": [
+    {
+      "path": "packages/utils/src/ptree.ts:30-48",
+      "detail": "createLinuxSubreaperScript returns a string containing an eager bun:ffi import and direct assignment dlopen. Not a module import and untouched by the CLI transform; classify host script launch separately before any browser call path is asserted."
+    },
+    {
+      "path": "packages/coding-agent/scripts/bundle-dist.ts:110-134",
+      "detail": "Stock build’s shebang and reset behavior is not replicated for the browser ESM package. No target or desktop implementation is maintained here."
+    }
+  ],
+  "knownRisks": [
+    {
+      "id": "agent-protocol-first-match-bug",
+      "severity": "high",
+      "evidence": "Pinned agent-protocol.ts:350 in isSuperseded and :394 in AgentProtocolHandler.locate both match. The live first-match patch inserts a reference to undeclared url into isSuperseded and leaves locate untouched. Subsequent read of a real scoped transcript can hit that branch.",
+      "followUp": "Transform exact AST property/method scope and exercise populated local artifact + explicit remote routes through locate, write, and resolve."
+    },
+    {
+      "id": "partial-fail-close",
+      "severity": "high",
+      "evidence": "Literal helper checks presence only, then blindly edits first occurrence; 1/33 anchors already ambiguous. onLoad validates only modules reached by bundler. New static builtin imports or indirect uses are not enumerated.",
+      "followUp": "Exhaustive source recipe and new unsupported import inventory, scoped uniqueness and AST validation; trusted Gate A checks independently."
+    },
+    {
+      "id": "host-shell-vfs-observability",
+      "severity": "high",
+      "evidence": "Shell port bypasses project host scripts, host PTY, daemon tracking/background publication, and native tap/trace. Ordinary shell output must remain functional; per-file touch and background job semantics are not ported by these transforms.",
+      "followUp": "Capability classify each unsupported path and verify stock execution/cancellation/file effects and unsupported paths with deterministic VFS fixtures."
+    },
+    {
+      "id": "native-overlay-resolution",
+      "severity": "high",
+      "evidence": "Resolver is tied to exact release wrapper paths and ./loader-state.js. Unknown exported subpath rejects only at import; silent bypass of renamed internal import is possible.",
+      "followUp": "Declarative loaded-map check against actual package exports and parsed wrapper imports, plus runtime symbol signatures and real WASM/native parity."
+    },
+    {
+      "id": "computed-require",
+      "severity": "medium",
+      "evidence": "FFI/JSC require uses import.meta.require(\"bun:\" + NAME) to avoid eager evaluation. String format, syntax, binding scope and build re-hoisting are not protected by transpilation.",
+      "followUp": "Prove resolution remains lazy and scoped, preserve intentional host guards, and reject new unclassified builtin requests."
+    },
+    {
+      "id": "cache-and-optional-diagnostics",
+      "severity": "medium",
+      "evidence": "Browser cache substitutions depend on Run Bun’s serialize/deserialize contract. Explicit heap/remote debugging may produce a missing builtin loader error rather than actionable unsupported output.",
+      "followUp": "Byte/value fixtures for cache portability; explicit unsupported diagnostics policy if retaining commands."
+    }
+  ],
+  "existingVerification": {
+    "build": [
+      "Archive checksum, Bun/WASI SDK pins, locked native Cargo builds, Bun bundle result and dist/cli.js checkpoint."
+    ],
+    "browserCoverage": [
+      "scripts/probe-browser-omp.mjs:250-369 is an opt-in real stock CLI/xterm `/hotkeys` + offline origin + actual K2 Read probe with Linux requests/worker/install checks; the cpu-read arm changes upstream flags after stock boot. Not rerun in inventory.",
+      "test/omp-session.test.mjs is a host-boundary fixture with injected runtime, mounted project and cancellation; not proof of emitted CLI execution.",
+      "test/omp-shell-offline.test.mjs covers installation/shell discovery while app origin is unavailable; it does not exercise all CLI recipes.",
+      "Earlier reported help, startup/TUI Chromium, focused IPC checks, and a CLI-only emitted artifact comparison were manual/isolated checks; not an independent release gate."
+    ],
+    "gaps": [
+      "No committed transform-specific test for every deployed source recipe; browser startup is not a proxy for optional command behavior.",
+      "No current coverage for duplicate locator scope, absent capabilities, exact serialization bytes, optional diagnostics, or failure of trusted checks under seeded mutations."
+    ]
+  }
+}

@@ -1,0 +1,375 @@
+[
+  {
+    "id": "bun#$",
+    "status": "supported",
+    "implementation": "Run Bun shell",
+    "limits": [
+      "Verified for echo; native executables and host shells are outside this case."
+    ],
+    "rationale": "The bun module shell runs a browser-supported command.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-shell-module",
+        "scope": "Compare echo output in native Bun and browser guest."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "bun#plugin",
+    "status": "partial",
+    "implementation": "Run Bun plugin API",
+    "limits": [
+      "A registered virtual-module loader did not resolve the tested module in the browser.",
+      "The trusted native-runner dynamic virtual import also fails with ERR_MODULE_NOT_FOUND; this does not establish general native plugin support."
+    ],
+    "rationale": "The module exposes plugin, but tested virtual-module loading fails.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-bun-module",
+        "scope": "Compare module plugin export."
+      },
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-plugin",
+        "scope": "Compare dynamic virtual import after Bun.plugin(): native ERR_MODULE_NOT_FOUND, browser TypeError.",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "TypeError: Failed to resolve module specifier 'platform-cjs-virtual'."
+  },
+  {
+    "id": "global:__dirname#*",
+    "status": "supported",
+    "implementation": "Run Bun CommonJS module loader",
+    "limits": [
+      "Verified in a VFS CommonJS file."
+    ],
+    "rationale": "The CJS module observes its containing directory.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-cjs",
+        "scope": "Compare dirname, module.exports and exports in real CJS files."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#[dynamic]",
+    "status": "partial",
+    "implementation": "Run Bun global object",
+    "limits": [
+      "Dynamic version access works; dynamic plugin use does not resolve the tested module.",
+      "Other dynamic properties are not exhaustively verified."
+    ],
+    "rationale": "Dynamic property access cannot confer APIs the browser lacks.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-version",
+        "scope": "Compare dynamic and direct version values."
+      },
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-plugin",
+        "scope": "Dynamic plugin registration cannot resolve the tested virtual module.",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "The tested dynamic plugin use fails with TypeError: Failed to resolve module specifier 'platform-cjs-virtual'."
+  },
+  {
+    "id": "global:Bun#*",
+    "status": "partial",
+    "implementation": "Run Bun global object",
+    "limits": [
+      "This wildcard does not imply support for every Bun property.",
+      "The tested virtual plugin module does not resolve."
+    ],
+    "rationale": "Run Bun exposes some Bun operations, not all desktop functionality.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-shell-global",
+        "scope": "Compare the global shell's echo operation."
+      },
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-plugin",
+        "scope": "Compare plugin virtual module resolution.",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "The tested plugin virtual module fails to resolve in the browser."
+  },
+  {
+    "id": "global:Bun#$",
+    "status": "supported",
+    "implementation": "Run Bun shell",
+    "limits": [
+      "Verified for echo; native executables and host shells are outside this case."
+    ],
+    "rationale": "The Bun global shell runs a browser-supported command.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-shell-global",
+        "scope": "Compare echo output in native Bun and browser guest."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#argv",
+    "status": "supported",
+    "implementation": "Run Bun process arguments",
+    "limits": [
+      "The fixture checks the array and entry type, not all CLI argument semantics."
+    ],
+    "rationale": "The worker exposes its entry arguments.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-argv",
+        "scope": "Compare argument-array and entry types."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#env",
+    "status": "supported",
+    "implementation": "Run Bun worker environment",
+    "limits": [
+      "Browser values are worker-provided, not the host OS environment."
+    ],
+    "rationale": "Bun.env exposes the worker HOME value.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-env",
+        "scope": "Compare environment object and configured HOME."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#gc",
+    "status": "supported",
+    "implementation": "Run Bun gc method",
+    "limits": [
+      "Only successful invocation is checked; collection is not measured."
+    ],
+    "rationale": "The method can be called without throwing.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-gc",
+        "scope": "Compare return from an invocation; no memory-collection claim."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#main",
+    "status": "supported",
+    "implementation": "Run Bun entry metadata",
+    "limits": [
+      "The browser reports its VFS guest entry rather than a host file."
+    ],
+    "rationale": "Both runtimes expose an absolute entry path.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-main",
+        "scope": "Compare entry path type and absolute form."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#plugin",
+    "status": "partial",
+    "implementation": "Run Bun plugin API",
+    "limits": [
+      "The tested virtual-module loader does not resolve in the browser."
+    ],
+    "rationale": "The global is present but its tested virtual-module behavior fails.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-bun-module",
+        "scope": "Compare global and module plugin function."
+      },
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-plugin",
+        "scope": "Compare dynamic virtual import after Bun.plugin(): native ERR_MODULE_NOT_FOUND, browser TypeError.",
+        "kind": "degradation"
+      }
+    ],
+    "unavailableBehavior": "TypeError: Failed to resolve module specifier 'platform-cjs-virtual'."
+  },
+  {
+    "id": "global:Bun#resolveSync",
+    "status": "supported",
+    "implementation": "Run Bun module resolver",
+    "limits": [
+      "Verified for an existing VFS CommonJS file only."
+    ],
+    "rationale": "A concrete relative file resolves in both runtimes.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-resolve",
+        "scope": "Resolve the same relative CJS file."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#serve",
+    "status": "supported",
+    "implementation": "Run Bun browser request routing",
+    "limits": [
+      "Only a same-runtime request is tested; host TCP exposure is not asserted."
+    ],
+    "rationale": "A server callback answers an actual same-runtime fetch.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-serve",
+        "scope": "Compare server response to same-runtime fetch."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#stderr",
+    "status": "supported",
+    "implementation": "Run Bun terminal output bridge",
+    "limits": [
+      "The fixture covers one text write."
+    ],
+    "rationale": "Guest stderr reaches the browser session host.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-stdio",
+        "scope": "Write a marker to actual stderr and check host output."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#stdin",
+    "status": "supported",
+    "implementation": "Run Bun terminal input bridge",
+    "limits": [
+      "Only the stream method's presence is checked; input delivery is not covered by this fixture."
+    ],
+    "rationale": "The worker exposes stdin stream access.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-stdio",
+        "scope": "Compare stdin stream method availability."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#stdout",
+    "status": "supported",
+    "implementation": "Run Bun terminal output bridge",
+    "limits": [
+      "The fixture covers one text write."
+    ],
+    "rationale": "Guest stdout reaches the browser session host.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-stdio",
+        "scope": "Write a marker to actual stdout and check host output."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:Bun#version",
+    "status": "supported",
+    "implementation": "Run Bun version marker",
+    "limits": [
+      "The browser version has a -browser suffix; native Bun version is not required to match."
+    ],
+    "rationale": "Both runtimes expose a version and consistent dynamic access.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-version",
+        "scope": "Compare version format and dynamic access."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:exports#*",
+    "status": "supported",
+    "implementation": "Run Bun CommonJS module loader",
+    "limits": [
+      "Verified for a simple CJS module in the VFS."
+    ],
+    "rationale": "CJS exports and module.exports refer to the same object.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-cjs",
+        "scope": "Compare an actual exports assignment and aliasing."
+      }
+    ],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "global:module#*",
+    "status": "supported",
+    "implementation": "Run Bun CommonJS module loader",
+    "limits": [
+      "Verified for a simple CJS module in the VFS."
+    ],
+    "rationale": "The browser can load module.exports from a CJS file.",
+    "verification": [
+      {
+        "id": "gate-b:platform-cjs",
+        "path": "scripts/omp-compat/parity.mjs",
+        "case": "platform:cjs-cjs",
+        "scope": "Compare an actual module.exports assignment."
+      }
+    ],
+    "unavailableBehavior": null
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "package": "@oh-my-pi/pi-natives",
+    "version": "19.4.11",
+    "commit": "466650e50829dfbc461ec28540dc2394d9cabe0f"
+  },
+  "parts": [
+    "platform/cjs.json",
+    "platform/desktop.json",
+    "platform/filesystem.json",
+    "platform/globals.json",
+    "platform/network.json",
+    "platform/os.json"
+  ]
+}

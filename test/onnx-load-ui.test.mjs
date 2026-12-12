@@ -6,8 +6,9 @@ import { test } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import { openSettings } from './helpers/settings.mjs';
+import { packedGitHubRef } from '../public/onnx-source.js';
 
-test('Prepare WebNN requests staging only, without importing full ORT', {timeout:20000}, async t=>{
+test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle', {timeout:20000}, async t=>{
   const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0'}});
   t.after(()=>server.kill());
   const [line]=await once(server.stdout,'data');
@@ -16,14 +17,43 @@ test('Prepare WebNN requests staging only, without importing full ORT', {timeout
   t.after(()=>browser.close());
   const page=await browser.newPage({serviceWorkers:'block'});
   await page.addInitScript(()=>Object.defineProperty(navigator,'ml',{value:{}}));
-  await page.route('**/onnx-int4/**/manifest.json',r=>r.fulfill({status:503}));
+  const pages = 'https://raw.githubusercontent.com/jeremysball/' +
+    'webllm-int4-assets/' + packedGitHubRef + '/k2-horizon-09b-int4-v1/';
+  const mirror = 'https://mirror.example/k2-int4/';
+  const providers = [];
+  await page.route('**/*', r => {
+    const target = r.request().url();
+    if (new URL(target).origin === new URL(url).origin) return r.continue();
+    providers.push(target);
+    return r.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}});
+  });
   const assets=[];
   page.on('request',r=>assets.push(r.url()));
   await page.goto(url);
   await openSettings(page);
   await page.locator('#model').selectOption('k2-onnx-int4');
+  const settings = page.locator('#int4-source-panel');
+  await settings.locator('summary').click();
+  await page.waitForFunction(() => document.querySelector('#int4-pack-status')
+    .textContent.startsWith('No complete INT4 pack'));
+  assert.match(await settings.innerText(), /Selected source: GitHub/);
+  assert.deepEqual(providers, []);
   await page.locator('#prepare-model').click();
-  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('HTTP 503'));
+  await page.waitForFunction(()=>document.querySelector('#prepare-status').textContent.includes('HTTP 503'));
+  assert.match(await page.locator('#prepare-status').textContent(), /Checking saved INT4 files and selected source/);
+  assert.ok(await page.getByRole('button', {name:'Retry preparation'}).isVisible());
+  assert.deepEqual(providers, [pages+'manifest.json']);
+  await settings.getByLabel('Prepacked INT4 source').selectOption('https');
+  await settings.getByLabel('Public HTTPS directory', {exact:false}).fill(mirror);
+  await settings.getByRole('button', {name:'Save INT4 source'}).click();
+  await settings.getByText('Selected source: ' + mirror).waitFor();
+  assert.ok(await page.getByRole('button', {name:'Retry preparation'}).isHidden());
+  assert.deepEqual(providers, [pages+'manifest.json']);
+  await page.locator('#prepare-model').click();
+  await page.waitForFunction(() => document.querySelector('#prepare-status')
+    .textContent.includes('HTTP 503 from mirror.example'));
+  assert.deepEqual(providers, [pages+'manifest.json', mirror+'manifest.json']);
+  assert.ok(!assets.some(url=>new URL(url).pathname.includes('/onnx-int4/')));
   assert.ok(assets.some(url=>/\/onnx-stage-[A-Z0-9]+\.js$/.test(url)));
   assert.ok(!assets.some(url=>/\/onnx-[A-Z0-9]+\.js$/.test(url)));
   assert.ok(!assets.some(url=>/ort-wasm/.test(url)));

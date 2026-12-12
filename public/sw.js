@@ -6,6 +6,8 @@ const modelCache = 'k2-horizon-onnx-v1:' + scopePath;
 const runtimeCache = 'k2-horizon-runtimes:' + scopePath;
 const assets = new Set(shellAssets);
 const runtime = new Set(runtimeAssets);
+// Linux assets stay available on request without affecting offline app setup.
+const requiredRuntimeAssets = runtimeAssets.filter(path => !path.startsWith('linux/'));
 const runtimeKey = (path) => new URL(path + '?version=' + fileInfo[path].hash, shellURL).href;
 const ports = new Set();
 let runtimeSave;
@@ -110,7 +112,7 @@ async function saveRuntime() {
   const cache = await caches.open(runtimeCache);
   // Migrate verified files from installations predating content-addressed runtimes.
   const legacy = (await caches.keys()).filter(name => name.startsWith(shellPrefix) && name !== shellCache);
-  await saveFiles(runtimeAssets, async (path, onBytes) => {
+  await saveFiles(requiredRuntimeAssets, async (path, onBytes) => {
     const key = runtimeKey(path);
     if (await cache.match(key)) return;
     const url = new URL(path, shellURL);
@@ -137,7 +139,7 @@ self.addEventListener('install', (event) => {
         // already on the device. A changed runtime keeps the normal wait rule.
         const cache = await caches.open(runtimeCache);
         const existing = new Set((await cache.keys()).map(request => request.url));
-        const compatible = runtimeAssets.every(path => existing.has(runtimeKey(path)));
+        const compatible = requiredRuntimeAssets.every(path => existing.has(runtimeKey(path)));
         await saveRuntime();
         if (compatible) await self.skipWaiting();
       }
@@ -162,6 +164,9 @@ self.addEventListener('message', (event) => {
   if (!port) return;
   if (event.data === 'offline-release') {
     port.postMessage(release);
+  } else if (event.data?.type === 'browser-omp-ready') {
+    port.postMessage(event.data.release === release &&
+      assets.has('runbun/omp-cli/manifest.json'));
   } else if (event.data === 'save-runtime' || event.data === 'save-runtime-progress') {
     const detailed = event.data === 'save-runtime-progress';
     if (detailed) {
@@ -181,12 +186,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(scopePath)) return;
   const path = url.pathname.slice(scopePath.length);
-  const navigating = event.request.mode === 'navigate';
-  const latest = navigating && path === 'latest/';
-  if ((navigating && path === '') || latest || assets.has(path)) {
-    event.respondWith(/* pages-isolation */(async () =>
-      latest ? fetch(event.request, { cache: 'reload' }) :
-        await caches.match(new URL(path, shellURL), { cacheName: shellCache }) ?? fetch(event.request))());
+  if ((event.request.mode === 'navigate' && path === '') || assets.has(path)) {
+    event.respondWith((async () =>
+      await caches.match(new URL(path, shellURL), { cacheName: shellCache }) ?? fetch(event.request))());
   } else if (/^assets\/[A-Za-z0-9._-]+-[A-Z0-9]{8}\.js$/.test(path)) {
     event.respondWith((async () => {
       const key = new URL(path, shellURL);

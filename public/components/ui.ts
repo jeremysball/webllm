@@ -1,3 +1,4 @@
+import '@awesome.me/webawesome/dist/components/button/button.js';
 import './build-stamp';
 import './reading-font-settings';
 import './settings-menu';

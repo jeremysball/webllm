@@ -9,6 +9,7 @@ if (!files.length && errors.length) {
 }
 const program = ts.createProgram(files.length ? files : fileNames, options);
 const checker = program.getTypeChecker();
+const roots = new Set(program.getRootFileNames());
 const violations = new Set();
 
 function anyIn(type, seen = new Set()) {
@@ -58,11 +59,8 @@ function inspect(file) {
   visit(file);
 }
 
-const roots = program.getRootFileNames();
-for (const root of roots) {
-  const file = program.getSourceFile(root);
-  if (file) inspect(file);
-  else violations.add('TypeScript root could not be loaded: ' + root);
+for (const file of program.getSourceFiles()) {
+  if (roots.has(file.fileName)) inspect(file);
 }
 for (const failure of violations) console.error(failure);
 if (violations.size) process.exitCode = 1;

@@ -1,10 +1,89 @@
-Other bundled and optional fonts retain the original SIL Open Font License
-texts in their versioned directories.
+WebLLM typography comparisons
 
-Offhand Regular v0.4 (offhand/Offhand-Regular.woff2) and Offhand Small Hint
-Regular v0.1 (offhand-small-hint/OffhandSmallHint-Regular.woff2) are unmodified
-WebLLM-distributed WOFF2 builds derived from Latin Modern. Latin Modern was
-created by Bogusław Jackowski and Janusz M. Nowacki for the TeX Users Groups
-(copyright 2003 to 2021) and is based on Donald E. Knuth's Computer Modern.
-Offhand is distributed under the GUST Font License
-(offhand/GUST-FONT-LICENSE.txt).
+The bundled reading and mono WOFF2 binaries are byte-identical upstream
+files. Optional encodings are noted below. The SIL Open Font License 1.1 texts
+retain their original terms. Paths are relative to this notice. The upstream
+package, tag, or commit and the font's internal version can differ.
+
+Reading
+
+IBM Plex Sans: IBM/plex tag @ibm/plex-sans@1.3.6; internal version 3.006.
+Latin1 subset: Regular, Bold, Italic and Bold Italic. Other glyphs fall back
+through the System reading stack.
+Source: https://github.com/IBM/plex/releases/tag/%40ibm%2Fplex-sans%401.3.6
+License: ibm-plex-sans-1.3.6/OFL.txt
+
+Source Sans 3: Adobe Source Sans release 3.052R; internal version 3.052.
+Regular only (static, TrueType-flavored WOFF2).
+Source: https://github.com/adobe-fonts/source-sans/releases/tag/3.052R
+License: source-sans-3-3.052R/OFL.txt
+
+Atkinson Hyperlegible Next: upstream commit
+7925f50f649b3813257faf2f4c0b381011f434f1; internal version 2.001.
+Regular only. Bold and italic are synthesized for both regular-only choices.
+Source: https://github.com/googlefonts/atkinson-hyperlegible-next/tree/7925f50f649b3813257faf2f4c0b381011f434f1
+License: atkinson-next-7925f50/OFL.txt
+
+Public Sans: existing USWDS v2.001 release, unchanged.
+Source: https://github.com/uswds/public-sans/releases/tag/v2.001
+License: public-sans-2.001/OFL.txt
+
+Code and Terminal
+
+IBM Plex Mono: IBM/plex tag @ibm/plex-mono@2.5.0; internal version 2.005.
+Complete WOFF2 files, not language subsets: Regular and Bold.
+Source: https://github.com/IBM/plex/releases/tag/%40ibm%2Fplex-mono%402.5.0
+License: ibm-plex-mono-2.5.0/OFL.txt
+
+JetBrains Mono: upstream v2.304; internal version 2.304. Regular and Bold.
+Source: https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304
+License: jetbrains-mono-2.304/OFL.txt
+
+Optional downloads
+
+The app downloads only the selected candidate, or all five files when you
+choose Download all (888,264 bytes before subtracting verified cached files).
+Opening a picker can load bundled previews but never fetches optional fonts.
+Only complete verified files are kept for offline use; a retry skips those
+already saved.
+
+Lexend: internal version 1.007. Upright variable, weight 100 to 900.
+Google Fonts commit e2332cf862ac3145c0ee5f24f04f4c1819b2410b
+Source path: ofl/lexend/Lexend[wght].ttf
+Source SHA-256: 3add53e641fbc81da64da4bb254285e2831b52b029527bc0714e2b9610832ee6
+Converted to WOFF2 via woff2_compress, no subsetting.
+File: lexend-e2332cf/Lexend-Variable.woff2 (71,760 bytes)
+SHA-256: 24ef5c4830b32e9b4291d05c89759497de6203bfcbbbf960ce078d6e99a3f945
+License: lexend-e2332cf/OFL.txt
+
+Newsreader: internal version 1.003. Upright and italic variable, optical
+size and weight 200 to 800.
+Google Fonts commit 8f0bd9221b9358fc2dca3cd8919ae95050546be7
+Source paths: ofl/newsreader/Newsreader[opsz,wght].ttf
+              ofl/newsreader/Newsreader-Italic[opsz,wght].ttf
+Upright SHA-256: 8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1
+Italic SHA-256: 796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792
+Converted to WOFF2 via woff2_compress, no subsetting.
+File: newsreader-8f0bd92/Newsreader-Variable.woff2 (215,036 bytes)
+SHA-256: 42ba76a42d3ae6df9abb083dcc221fa667b846d48cb87a9c13205e4a4981211a
+File: newsreader-8f0bd92/Newsreader-Italic-Variable.woff2 (239,276 bytes)
+SHA-256: 043691d07cbb37b8b17510ef9fba14d93b0ff46abcdbe98df47d9151d8e5ab3c
+License: newsreader-8f0bd92/OFL.txt
+
+Inconsolata: internal version 3.001. Upright variable, width and weight
+200 to 900. The app uses the default width.
+Google Fonts commit 0b58fb370093f9a9f4ff785d94405710b79de67c
+Source path: ofl/inconsolata/Inconsolata[wdth,wght].ttf
+Source SHA-256: 23ded25b447074d00659392bf9b1123d89df55cb07b0ad9bfef3366d199b5fcb
+Converted to WOFF2 via woff2_compress, no subsetting.
+File: inconsolata-0b58fb3/Inconsolata-Variable.woff2 (151,708 bytes)
+SHA-256: f6620bd94912d9cbb8ebd4fcf4fcd354faef39f95c3cea98b7acdaa771ce0bd9
+License: inconsolata-0b58fb3/OFL.txt
+
+Cascadia Mono (no coding ligatures): internal version 2407.024. Upright
+variable, weight 200 to 700. Byte-identical CascadiaMono.woff2 member.
+Source: https://github.com/microsoft/cascadia-code/releases/tag/v2407.24
+Archive: CascadiaCode-2407.24.zip
+File: cascadia-mono-2407.24/CascadiaMono.woff2 (210,484 bytes)
+SHA-256: 7d4986a68fbbd674c90cdd8cd5d4a28c698640d3472572b006d2978006049799
+License: cascadia-mono-2407.24/OFL.txt (LICENSE at tag v2407.24)

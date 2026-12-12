@@ -1,23 +1,11 @@
+import { isProjectEntry } from './components/project-entry.ts';
+
 const entryLimit = 2048;
 // Bound staging traffic, not the project. The guest's own filesystem
 // determines how much of the selected directory can fit.
 const batchBytes = 2 * 1024 * 1024;
 const batchCommands = 128;
 const depthLimit = 32;
-const excludedNames = new Set([
-  'node_modules', 'bower_components', 'vendor', 'venv', '__pycache__',
-  'secrets', 'credentials', 'secret', 'credential', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa',
-]);
-
-export const projectExclusions = 'Dotfiles, dependency folders (node_modules, bower_components, vendor, venv, __pycache__), secret/credential names, SSH private-key names, and PEM/key/keystore files are excluded. Other files may still contain secrets; only open folders you trust.';
-
-export function isProjectEntry(name) {
-  const lower = name.toLowerCase();
-  return name && !name.startsWith('.') && !/[\\/\0]/.test(name) && !excludedNames.has(lower)
-    && !/^(?:secrets?|credentials?)[._-]/.test(lower)
-    && !/\.(?:pem|key|p12|pfx|jks|keystore|kdbx)$/.test(lower);
-}
-
 const encoder = new TextEncoder();
 const quote = (word) => "'" + word.replaceAll("'", "'\\''") + "'";
 

@@ -13,6 +13,12 @@ export const readingFontFiles = [
       [`PublicSans-${face}.woff2`, 'font/woff2']),
     ['OFL.txt', plain],
   ]),
+  ...fontFiles('fonts/offhand-small-hint/', [
+    ['OffhandSmallHint-Regular.woff2', 'font/woff2'],
+    ['Latin-Modern-license.txt', plain],
+    ['Offhand-notice.txt', plain],
+    ['PROVENANCE.txt', plain],
+  ]),
   ...oflFonts('ibm-plex-sans-1.3.6',
     ['Regular', 'Bold', 'Italic', 'BoldItalic']
       .map(face => `IBMPlexSans-${face}-Latin1`)),
@@ -22,12 +28,6 @@ export const readingFontFiles = [
   ...oflFonts('jetbrains-mono-2.304', ['JetBrainsMono-Regular', 'JetBrainsMono-Bold']),
   ...fontFiles('fonts/', [['PROVENANCE.txt', plain]]),
 ];
-
-export const offhandFontFiles = fontFiles('fonts/', [
-  ['offhand/Offhand-Regular.woff2', 'font/woff2'],
-  ['offhand-small-hint/OffhandSmallHint-Regular.woff2', 'font/woff2'],
-  ['offhand/GUST-FONT-LICENSE.txt', plain],
-]);
 
 export const optionalFontFiles = [
   ...oflFonts('lexend-e2332cf', ['Lexend-Variable']),
@@ -41,5 +41,4 @@ export const shellFiles = [
   ...['manifest.webmanifest', 'icon-192.png', 'icon-512.png']
     .map(path => [path, 'public/' + path]),
   ...readingFontFiles.map(([path, [source]]) => [path, source]),
-  ...offhandFontFiles.map(([path, [source]]) => [path, source]),
 ];
