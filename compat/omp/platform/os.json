@@ -1,0 +1,281 @@
+[
+  {
+    "id": "node:os#*",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Reports the guest identity, not a host OS probe."],
+    "rationale": "OMP's namespace imports can identify the virtual Linux environment.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Read type, architecture, and release through the guest OS namespace.","kind":"degradation","case":"node:os#*"}],
+    "unavailableBehavior": "The namespace reports Linux, x64, and 6.0.0 for the virtual system."
+  },
+  {
+    "id": "node:os#arch",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Does not detect the host CPU architecture."],
+    "rationale": "The guest exposes a fixed architecture for platform selection.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Call the named architecture query and assert x64.","kind":"degradation","case":"node:os#arch"}],
+    "unavailableBehavior": "Returns the fixed guest architecture x64."
+  },
+  {
+    "id": "node:os#availableParallelism",
+    "status": "partial",
+    "implementation": "Run Bun browser concurrency hint",
+    "limits": ["Uses the browser concurrency hint rather than native process affinity."],
+    "rationale": "OMP can size browser work from the same hint Chrome supplies to its worker.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Compare availableParallelism with the actual worker navigator.hardwareConcurrency value.","kind":"degradation","case":"node:os#availableParallelism"}],
+    "unavailableBehavior": "Reports browser hardwareConcurrency instead of querying host scheduling constraints."
+  },
+  {
+    "id": "node:os#constants",
+    "status": "supported",
+    "implementation": "Run Bun guest POSIX constants",
+    "limits": [],
+    "rationale": "The Linux guest provides the POSIX signal and low-priority constants OMP reads.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Check SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGKILL, and PRIORITY_LOW against their Linux values.","case":"node:os#constants"}],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:os#cpus",
+    "status": "partial",
+    "implementation": "Run Bun browser concurrency hint",
+    "limits": ["No real CPU model, frequency, or utilization counters."],
+    "rationale": "OMP can count the slots the browser reports but cannot derive CPU telemetry.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Check that CPU count matches browser concurrency and every entry has placeholder telemetry.","kind":"degradation","case":"node:os#cpus"}],
+    "unavailableBehavior": "Each CPU slot has an empty model and zero speed and times."
+  },
+  {
+    "id": "node:os#EOL",
+    "status": "supported",
+    "implementation": "Run Bun guest POSIX constants",
+    "limits": [],
+    "rationale": "The virtual POSIX environment uses LF line endings.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Join two lines with EOL and assert a single LF delimiter.","case":"node:os#EOL"}],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:os#freemem",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Not a measurement of browser or system free memory."],
+    "rationale": "The browser shim gives a fixed memory value rather than querying the OS.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Call freemem and assert the shim reports 2 GiB in bytes.","kind":"degradation","case":"node:os#freemem"}],
+    "unavailableBehavior": "Returns a constant 2 GiB."
+  },
+  {
+    "id": "node:os#homedir",
+    "status": "partial",
+    "implementation": "Run Bun guest filesystem layout",
+    "limits": ["Ignores HOME overrides."],
+    "rationale": "OMP can resolve files below the standard virtual home directory.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Change HOME in the guest and assert homedir still resolves to /home/user.","kind":"degradation","case":"node:os#homedir"}],
+    "unavailableBehavior": "Returns /home/user even when the guest HOME differs."
+  },
+  {
+    "id": "node:os#hostname",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Does not look up the host machine name."],
+    "rationale": "OMP gets a deterministic label, not the host network identity.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Call hostname in the worker and assert the virtual localhost identity.","kind":"degradation","case":"node:os#hostname"}],
+    "unavailableBehavior": "Returns localhost regardless of the browser host name."
+  },
+  {
+    "id": "node:os#networkInterfaces",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["No OS or loopback interface enumeration."],
+    "rationale": "The guest network transport does not expose host interface records.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Call networkInterfaces and assert it enumerates no interfaces, including loopback.","kind":"degradation","case":"node:os#networkInterfaces"}],
+    "unavailableBehavior": "Returns an empty object."
+  },
+  {
+    "id": "node:os#platform",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Does not detect the host platform."],
+    "rationale": "OMP platform branches see the virtual POSIX guest.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Call platform in the browser worker and assert linux.","kind":"degradation","case":"node:os#platform"}],
+    "unavailableBehavior": "Returns linux rather than the browser device's OS."
+  },
+  {
+    "id": "node:os#release",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Does not detect the host kernel release."],
+    "rationale": "Diagnostic metadata gets a virtual kernel release, not a system release measurement.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Check that release reports the synthetic 6.0.0 guest release.","kind":"degradation","case":"node:os#release"}],
+    "unavailableBehavior": "Returns a synthetic 6.0.0 release."
+  },
+  {
+    "id": "node:os#setPriority",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["Cannot change process priority; does not validate priority range."],
+    "rationale": "OMP's background niceness request cannot reach the browser host scheduler.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Read guest priority before and after OMP's low-priority request and an out-of-range request.","kind":"degradation","case":"node:os#setPriority"}],
+    "unavailableBehavior": "Silently returns undefined for both requests; getPriority stays at 0."
+  },
+  {
+    "id": "node:os#tmpdir",
+    "status": "partial",
+    "implementation": "Run Bun guest filesystem layout",
+    "limits": ["Ignores TMPDIR overrides."],
+    "rationale": "OMP can locate the standard virtual temporary directory.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Change TMPDIR in the guest and assert tmpdir still resolves to /tmp.","kind":"degradation","case":"node:os#tmpdir"}],
+    "unavailableBehavior": "Returns /tmp even when the guest TMPDIR differs."
+  },
+  {
+    "id": "node:os#totalmem",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Not a measurement of device memory or the worker's memory budget."],
+    "rationale": "The browser shim exposes a nominal memory size only.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Call totalmem and assert the nominal 4 GiB byte count.","kind":"degradation","case":"node:os#totalmem"}],
+    "unavailableBehavior": "Returns a constant 4 GiB."
+  },
+  {
+    "id": "node:os#type",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Does not detect the host OS family."],
+    "rationale": "The reported operating system family describes the guest only.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Call type in the worker and assert Linux.","kind":"degradation","case":"node:os#type"}],
+    "unavailableBehavior": "Returns Linux for the virtual guest."
+  },
+  {
+    "id": "node:os#userInfo",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Returns the synthetic user; ignores buffer encoding."],
+    "rationale": "OMP can derive a guest display name, not the host user identity.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Read the guest uid, gid, name, and home with and without buffer encoding requested.","kind":"degradation","case":"node:os#userInfo"}],
+    "unavailableBehavior": "Returns the virtual user with uid/gid 1000 and text fields even when buffers are requested."
+  },
+  {
+    "id": "node:os#version",
+    "status": "partial",
+    "implementation": "Run Bun guest POSIX profile",
+    "limits": ["Does not read the host kernel build string."],
+    "rationale": "Version metadata describes the virtual guest rather than probing the browser host.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Check that version returns the guest marker #1 SMP.","kind":"degradation","case":"node:os#version"}],
+    "unavailableBehavior": "Returns a synthetic #1 SMP version."
+  },
+  {
+    "id": "node:readline/promises#*",
+    "status": "partial",
+    "implementation": "Run Bun guest readline promises",
+    "limits": ["Aborting a question clears it without rejecting its promise."],
+    "rationale": "Ordinary streamed questions work through the promise namespace; cancelling a question does not settle its returned promise.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Cancel a question, answer the next prompt, and assert the cancelled promise is still pending; verify invalid input rejection.","kind":"degradation","case":"node:readline/promises#*"}],
+    "unavailableBehavior": "The next question can be answered while the cancelled question's promise remains pending."
+  },
+  {
+    "id": "node:readline/promises#createInterface",
+    "status": "partial",
+    "implementation": "Run Bun guest readline promises",
+    "limits": ["Aborting a question clears it without rejecting its promise."],
+    "rationale": "OMP's promise-based terminal questions and close errors work, but callers cannot wait for cancellation to reject.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Cancel and replace a terminal prompt, feed a Unicode command, and check promise cancellation and use after close.","kind":"degradation","case":"node:readline/promises#createInterface"}],
+    "unavailableBehavior": "An aborted terminal question stays pending after the next question completes."
+  },
+  {
+    "id": "node:readline#*",
+    "status": "supported",
+    "implementation": "Run Bun guest readline streams",
+    "limits": [],
+    "rationale": "The callback namespace provides the nonterminal line events OMP consumes from guest input.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Read a split CRLF line and a final unterminated line through a namespace-created interface.","case":"node:readline#*"}],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:readline#createInterface",
+    "status": "supported",
+    "implementation": "Run Bun guest readline streams",
+    "limits": [],
+    "rationale": "OMP's callback questions support terminal editing, prompt replacement after cancellation, and use-after-close errors.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Abort a callback question, answer the next with Unicode and backspace, then query the closed interface.","case":"node:readline#createInterface"}],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:readline#emitKeypressEvents",
+    "status": "partial",
+    "implementation": "Run Bun guest readline key decoder",
+    "limits": ["Does not recognize an arrow sequence when ESC arrives as its own input chunk."],
+    "rationale": "OMP receives Unicode, complete arrow sequences, and Ctrl-C, but chunk boundaries can change the emitted keys.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Feed split UTF-8, complete and split up-arrow sequences, and Ctrl-C through a real input stream.","kind":"degradation","case":"node:readline#emitKeypressEvents"}],
+    "unavailableBehavior": "ESC plus a later [A chunk emits Escape, [, and A rather than one up-arrow event."
+  },
+  {
+    "id": "node:timers/promises#*",
+    "status": "partial",
+    "implementation": "Run Bun guest promise timers",
+    "limits": ["AbortError does not carry the signal reason as its cause."],
+    "rationale": "Namespace timers schedule and reject on cancellation, but do not forward the reason.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Schedule a namespace timeout with a return value and pre-abort a namespace scheduler wait with a reason.","kind":"degradation","case":"node:timers/promises#*"}],
+    "unavailableBehavior": "Rejects with ABORT_ERR but does not attach the provided reason."
+  },
+  {
+    "id": "node:timers/promises#scheduler",
+    "status": "partial",
+    "implementation": "Run Bun guest promise timers",
+    "limits": ["AbortError does not carry the signal reason as its cause."],
+    "rationale": "Both scheduling operations yield asynchronously; cancelling a wait loses the reason.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Run wait and yield after a microtask and cancel an in-flight wait with a reason.","kind":"degradation","case":"node:timers/promises#scheduler"}],
+    "unavailableBehavior": "A cancelled wait rejects with ABORT_ERR but does not attach the provided reason."
+  },
+  {
+    "id": "node:timers/promises#setImmediate",
+    "status": "partial",
+    "implementation": "Run Bun guest promise timers",
+    "limits": ["AbortError does not carry the signal reason as its cause."],
+    "rationale": "The guest produces an asynchronous return value or an abort error without the reason.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Await an immediate value after a microtask, then pre-abort another immediate with a reason.","kind":"degradation","case":"node:timers/promises#setImmediate"}],
+    "unavailableBehavior": "Rejects with ABORT_ERR but does not attach the provided reason."
+  },
+  {
+    "id": "node:timers/promises#setInterval",
+    "status": "partial",
+    "implementation": "Run Bun guest promise timers",
+    "limits": ["AbortError does not carry the signal reason as its cause."],
+    "rationale": "OMP can consume timer ticks through async iteration; cancellation does not forward the reason.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Read two interval ticks, return from the iterator and check completion, then cancel an in-flight tick with a reason.","kind":"degradation","case":"node:timers/promises#setInterval"}],
+    "unavailableBehavior": "A cancelled tick rejects with ABORT_ERR but does not attach the provided reason."
+  },
+  {
+    "id": "node:timers/promises#setTimeout",
+    "status": "partial",
+    "implementation": "Run Bun guest promise timers",
+    "limits": ["AbortError does not carry the signal reason as its cause."],
+    "rationale": "Promised timeouts yield values and reject on cancellation, but not with the reason provided by the caller.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Await a timeout value and cancel an in-flight timeout with a reason.","kind":"degradation","case":"node:timers/promises#setTimeout"}],
+    "unavailableBehavior": "Rejects with ABORT_ERR but does not attach the provided reason."
+  },
+  {
+    "id": "node:tty#*",
+    "status": "partial",
+    "implementation": "Run Bun guest virtual terminal",
+    "limits": ["The namespace cannot construct a TTY stream bound to a specific descriptor."],
+    "rationale": "OMP can query which guest descriptors are terminals, but the WriteStream constructor does not honor a private descriptor.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Use the TTY namespace to distinguish stdout from an open VFS descriptor, then construct a stream for that descriptor.","kind":"degradation","case":"node:tty#*"}],
+    "unavailableBehavior": "The constructor reports fd 1 instead of the requested descriptor."
+  },
+  {
+    "id": "node:tty#isatty",
+    "status": "supported",
+    "implementation": "Run Bun guest virtual terminal",
+    "limits": [],
+    "rationale": "OMP can distinguish attached guest stdio terminals from files and invalid descriptors.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Classify stdin, stdout, stderr, a real VFS file descriptor, and invalid descriptors in the terminal guest.","case":"node:tty#isatty"}],
+    "unavailableBehavior": null
+  },
+  {
+    "id": "node:tty#WriteStream",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": ["The shim exposes geometry but is not a writable stream and cannot refresh the descriptor's size."],
+    "rationale": "OMP's private-terminal-output path requires writing to and refreshing a real descriptor; the browser stream cannot do either.",
+    "verification": [{"id":"gate-b:platform-os","path":"scripts/omp-compat/parity.mjs","scope":"Construct on an open descriptor, check virtual geometry, call write and _refreshSize, and verify the file is unchanged.","kind":"degradation","case":"node:tty#WriteStream"}],
+    "unavailableBehavior": "Ignores the supplied descriptor and reports fd 1; write and _refreshSize throw TypeError."
+  }
+]

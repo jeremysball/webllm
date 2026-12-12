@@ -1,0 +1,2719 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "version": "19.4.11",
+    "commit": "466650e50829dfbc461ec28540dc2394d9cabe0f",
+    "archiveSha256": "d0841cb554dc64330b754c70528c48ea629a5d3bf884ecf599a31398bd12c546",
+    "note": "Caller must supply source extracted from the pinned verified archive; the version check alone does not verify its identity."
+  },
+  "methodology": {
+    "command": "node scripts/omp-compat/inventory.mjs --upstream <verified-omp-19.4.11-source> > compat/omp/baseline/implementation.json",
+    "comparison": "node scripts/omp-compat/inventory.mjs --upstream <verified-omp-19.4.11-source> > /tmp/omp-implementation-after.json && diff -u compat/omp/baseline/implementation.json /tmp/omp-implementation-after.json",
+    "lines": "Physical lines include comments and blanks; nonblank lines include comments. Neither is a syntax-aware code-only LOC metric.",
+    "scope": "Explicit browser OMP source and selected fixtures only. No generated output, lockfiles, dependencies, binaries, or declaration files. Shared app, server and general terminal files are excluded rather than attributing all their lines to OMP.",
+    "rust": "Local Rust counts all handwritten Rust files including build scripts and wrappers; it is not a count of reimplemented algorithm lines. Upstream counts unique original files in the selected input trees, including comments, test modules and potentially unselected files in those trees, before transformations; it is an upper bound on selected original source, not compiled or generated LOC. The figures are not additive or a parity metric.",
+    "additions": "scopeWatch inventories all source files under scripts, public/components and test, including files outside current OMP categories. Additions appear in a diff and need manual classification; presence does not imply OMP ownership."
+  },
+  "byResponsibility": {
+    "runtime_preparation_and_transformations": {
+      "files": 3,
+      "physicalLines": 544,
+      "nonblankLines": 530,
+      "entries": [
+        {
+          "path": "scripts/runbun/frame.ts",
+          "physicalLines": 169,
+          "nonblankLines": 164,
+          "sha256": "65a2238028809a07bbcca85bf4d64997bcd01a7a3fc9566a2495782a906a14d0"
+        },
+        {
+          "path": "scripts/runbun/index.html",
+          "physicalLines": 10,
+          "nonblankLines": 10,
+          "sha256": "c67a8af8c69e836323b0ed8716154f35be6bfee58dcf2ae9d7fc8c2d87d67623"
+        },
+        {
+          "path": "scripts/runbun/prepare.mjs",
+          "physicalLines": 365,
+          "nonblankLines": 356,
+          "sha256": "873899616cd0e71ae65accbdbb2af61d996a764da2cfcaabcd3e3ea45f98a4ba"
+        }
+      ]
+    },
+    "cli_build_and_substitution": {
+      "files": 3,
+      "physicalLines": 560,
+      "nonblankLines": 537,
+      "entries": [
+        {
+          "path": "scripts/omp-cli/build.mjs",
+          "physicalLines": 179,
+          "nonblankLines": 171,
+          "sha256": "7272b6e106515e34bd8e70dc5087190b92209ac687ab0bc857f08fad8a0c309c"
+        },
+        {
+          "path": "scripts/omp-cli/platform.mjs",
+          "physicalLines": 230,
+          "nonblankLines": 224,
+          "sha256": "2919a692da384c618da6817059be2b0f8ebc1e17259441e030fa9234b752302d"
+        },
+        {
+          "path": "scripts/prepare-browser-omp.mjs",
+          "physicalLines": 151,
+          "nonblankLines": 142,
+          "sha256": "d5ade0738ff3db292cdd72aa5b1bf8fda159dc5ba3f7b7bd4ef0dd019fe85097"
+        }
+      ]
+    },
+    "rust_and_wasm_build_adapters": {
+      "files": 17,
+      "physicalLines": 1867,
+      "nonblankLines": 1705,
+      "entries": [
+        {
+          "path": "scripts/omp-native/build.rs",
+          "physicalLines": 110,
+          "nonblankLines": 105,
+          "sha256": "f037e3c1f453719e86143c3317002b2be5d25b800a94c888e4cf3f8a2d1195fc"
+        },
+        {
+          "path": "scripts/omp-native/edit/build.rs",
+          "physicalLines": 123,
+          "nonblankLines": 114,
+          "sha256": "c9100b6a5f3c6929ddb40858ce20af5eba02fe188ceb586b7557229b22dab258"
+        },
+        {
+          "path": "scripts/omp-native/edit/build.sh",
+          "physicalLines": 18,
+          "nonblankLines": 18,
+          "sha256": "7f08f46f5cb5f75bfb87846b4228dccdda35eafee0c6fde338618847dbfe0028"
+        },
+        {
+          "path": "scripts/omp-native/edit/src/driver.rs",
+          "physicalLines": 120,
+          "nonblankLines": 106,
+          "sha256": "a685d184ca84fd5f6fd518a0ed2a4699c96e1024e2b97ea556d51683574c27e1"
+        },
+        {
+          "path": "scripts/omp-native/edit/src/lib.rs",
+          "physicalLines": 245,
+          "nonblankLines": 223,
+          "sha256": "e5d64ade2cc08337a222e12065e1864e5001455fd7ceed38b54fdd2d92c530b5"
+        },
+        {
+          "path": "scripts/omp-native/edit/src/projection.rs",
+          "physicalLines": 140,
+          "nonblankLines": 133,
+          "sha256": "e0a2f066b5da0f9bc371a02acc75af3a7a91e6e897c10be1baa61464cbe992d8"
+        },
+        {
+          "path": "scripts/omp-native/edit/src/recovery.rs",
+          "physicalLines": 44,
+          "nonblankLines": 39,
+          "sha256": "f2e29e6a014d317f9db7be167b18cfe618eac1ca35531d6186b953d6cbef6ffc"
+        },
+        {
+          "path": "scripts/omp-native/highlight/build.rs",
+          "physicalLines": 61,
+          "nonblankLines": 57,
+          "sha256": "8d19be1468281de0bf4b5769647874ce44e06f1106a8de71b1c8a1a2602b319d"
+        },
+        {
+          "path": "scripts/omp-native/highlight/src/lib.rs",
+          "physicalLines": 108,
+          "nonblankLines": 92,
+          "sha256": "7ddbadb24117cc1efb0af7a796269a118b75903d1114efb9e19b210cb792bf15"
+        },
+        {
+          "path": "scripts/omp-native/shell/build.rs",
+          "physicalLines": 54,
+          "nonblankLines": 52,
+          "sha256": "41924bbea4451c5d6686ba0b61eae38d3d316eedc583d56172fad1fea4d78af9"
+        },
+        {
+          "path": "scripts/omp-native/shell/protocol.ts",
+          "physicalLines": 33,
+          "nonblankLines": 29,
+          "sha256": "4847324b548039722af6eb269a66907024d43664d658fafc3a9165f9df033475"
+        },
+        {
+          "path": "scripts/omp-native/shell/runbun.ts",
+          "physicalLines": 266,
+          "nonblankLines": 254,
+          "sha256": "780e165caf0e576d4fa066e06fce53711f0be5aa9cd06a37dea33dec3fd4bb55"
+        },
+        {
+          "path": "scripts/omp-native/shell/src/lib.rs",
+          "physicalLines": 49,
+          "nonblankLines": 41,
+          "sha256": "4265b8c20cf78aa549f69271b2d5546debb76a6cd187aa34610ae4566126c309"
+        },
+        {
+          "path": "scripts/omp-native/src/lib.rs",
+          "physicalLines": 285,
+          "nonblankLines": 255,
+          "sha256": "f0721f7922f9fd264338c3b379cb1f388169fa259cf0884968e66a97c4eeafcc"
+        },
+        {
+          "path": "scripts/omp-native/tokenizer/build.rs",
+          "physicalLines": 86,
+          "nonblankLines": 80,
+          "sha256": "fb4f9d3af0d77b4bc07ce61022cded63c71ad5f262a352bdaadf20d22034ab6c"
+        },
+        {
+          "path": "scripts/omp-native/tokenizer/src/lib.rs",
+          "physicalLines": 82,
+          "nonblankLines": 70,
+          "sha256": "9921382fd426bf6518f849fba7e28c4103f0c7cffd5487779b908665f32af407"
+        },
+        {
+          "path": "scripts/omp-native/upstream.rs",
+          "physicalLines": 43,
+          "nonblankLines": 37,
+          "sha256": "d083e25aec427b36203895f08442143194d39b66beee14cbda338628651aed9e"
+        }
+      ]
+    },
+    "browser_native_adapters": {
+      "files": 18,
+      "physicalLines": 3501,
+      "nonblankLines": 3125,
+      "entries": [
+        {
+          "path": "public/components/omp-native/clipboard.ts",
+          "physicalLines": 35,
+          "nonblankLines": 29,
+          "sha256": "6d38a7542bd891ecaecc8158724f7ccba67c4fff34c743e843b47c16a6db67da"
+        },
+        {
+          "path": "public/components/omp-native/desktop.ts",
+          "physicalLines": 25,
+          "nonblankLines": 20,
+          "sha256": "6e273db261b4946bc4577e9252b3c0db658f9886171a334cb3136254077b0101"
+        },
+        {
+          "path": "public/components/omp-native/edit-projection.ts",
+          "physicalLines": 208,
+          "nonblankLines": 170,
+          "sha256": "b5c765ed1009bc1a8570abb92c33ec4c8ba4eecbae530b532036360c80b8862b"
+        },
+        {
+          "path": "public/components/omp-native/edit-runtime.ts",
+          "physicalLines": 113,
+          "nonblankLines": 96,
+          "sha256": "7071359f49f91951c9610d4f85aee304ac9179edb88a3334fec2d0f3bd3b0e3a"
+        },
+        {
+          "path": "public/components/omp-native/edit-types.ts",
+          "physicalLines": 135,
+          "nonblankLines": 115,
+          "sha256": "dfaadb9f41f7d2463f20ddca782ca94d6c66b0e5c648967a7edf1a8c37210e72"
+        },
+        {
+          "path": "public/components/omp-native/edit.ts",
+          "physicalLines": 258,
+          "nonblankLines": 227,
+          "sha256": "fd891107de45c7cc60d49450acd9dfa8ac94ec9e50a20ea3f0281129f87c0b87"
+        },
+        {
+          "path": "public/components/omp-native/highlight-wasi.ts",
+          "physicalLines": 56,
+          "nonblankLines": 55,
+          "sha256": "7b6ce25f26b8213ca6678ac4014640910541e4059a8f08f4f90cd0936943e1bb"
+        },
+        {
+          "path": "public/components/omp-native/highlight.ts",
+          "physicalLines": 168,
+          "nonblankLines": 143,
+          "sha256": "fd3ebb8d8151bf87856337cd31b63ddb41a536bafb5b3b024c7d212f00b36f12"
+        },
+        {
+          "path": "public/components/omp-native/index.ts",
+          "physicalLines": 23,
+          "nonblankLines": 20,
+          "sha256": "c86178b4ff16b38d57494c593edd83ba1f88f2c334264f123322ea1700e8c6d5"
+        },
+        {
+          "path": "public/components/omp-native/loader-state.ts",
+          "physicalLines": 19,
+          "nonblankLines": 15,
+          "sha256": "fbe9189cb575ed58e7fd1e7050feda87eae86b0b4e3cb0afc460bda73c280ff7"
+        },
+        {
+          "path": "public/components/omp-native/path.ts",
+          "physicalLines": 9,
+          "nonblankLines": 8,
+          "sha256": "ccf1ea82ffddcd4056e65e2e8d796272a27f7d53c0580637ae130b0c484ae8ba"
+        },
+        {
+          "path": "public/components/omp-native/process.ts",
+          "physicalLines": 87,
+          "nonblankLines": 74,
+          "sha256": "383586e5e8bdc83de2761a0283d78f3473b118b1d58018c0b6afddec26478d74"
+        },
+        {
+          "path": "public/components/omp-native/search.ts",
+          "physicalLines": 1181,
+          "nonblankLines": 1103,
+          "sha256": "5930258aa3ba1374c81ef3696e2d9236c678aff71e6fba358755b9acfb715863"
+        },
+        {
+          "path": "public/components/omp-native/shell.ts",
+          "physicalLines": 289,
+          "nonblankLines": 253,
+          "sha256": "8990fb07215202d63d67e08425e3a349ef42ab53b8e1a844e1263751ecc3d832"
+        },
+        {
+          "path": "public/components/omp-native/sqlite-locks.ts",
+          "physicalLines": 79,
+          "nonblankLines": 66,
+          "sha256": "17eb074b28a759730f4147cd80d8752b2f12e21b31afb00780326771afd71060"
+        },
+        {
+          "path": "public/components/omp-native/terminal.ts",
+          "physicalLines": 380,
+          "nonblankLines": 331,
+          "sha256": "72a3411c672a1cd135696e7a8a3d0da1458664e98f83943caa8d9888e95e347e"
+        },
+        {
+          "path": "public/components/omp-native/tokens.ts",
+          "physicalLines": 366,
+          "nonblankLines": 339,
+          "sha256": "2f626fe9a9799773221f789eae4c7ae6c006c21e21e8fbd53efda0ac1ab46689"
+        },
+        {
+          "path": "public/components/omp-native/vcs.ts",
+          "physicalLines": 70,
+          "nonblankLines": 61,
+          "sha256": "de4a33e229f151a6aac8d1fff1e1da832412c57952a3bea27f6d9dda9acb18d3"
+        }
+      ]
+    },
+    "runbun_host_bridge": {
+      "files": 2,
+      "physicalLines": 223,
+      "nonblankLines": 217,
+      "entries": [
+        {
+          "path": "public/components/runbun/model.js",
+          "physicalLines": 94,
+          "nonblankLines": 91,
+          "sha256": "681a8bbbe4a365df30a1bf76d11ec700b829bcef65969a1e5603798f8253ae3f"
+        },
+        {
+          "path": "public/components/runbun/session.js",
+          "physicalLines": 129,
+          "nonblankLines": 126,
+          "sha256": "92654544d23e99e8137e738a77d0d7c53f043b2fc2ba9db3b0ed670545624a42"
+        }
+      ]
+    },
+    "runbun_worker_globals": {
+      "files": 4,
+      "physicalLines": 778,
+      "nonblankLines": 700,
+      "entries": [
+        {
+          "path": "scripts/omp-globals/color.ts",
+          "physicalLines": 107,
+          "nonblankLines": 98,
+          "sha256": "4d6f911cfe0bc77ec06c221ab95a36f82c07c219441cabaaa11b017e207fe130"
+        },
+        {
+          "path": "scripts/omp-globals/console.ts",
+          "physicalLines": 433,
+          "nonblankLines": 382,
+          "sha256": "1912b6a8a8bf0081c24f3145909847de00a498a8bab9d0e708e7049232a05889"
+        },
+        {
+          "path": "scripts/omp-globals/hashing.ts",
+          "physicalLines": 164,
+          "nonblankLines": 149,
+          "sha256": "373410d4142ed3fbb20a4780677ee9bbdbbf4a26fe8263afde0c164553687a60"
+        },
+        {
+          "path": "scripts/omp-globals/install.ts",
+          "physicalLines": 74,
+          "nonblankLines": 71,
+          "sha256": "89af71c1e8e54626ecfdfa45a491b0ab14aeedacf321c8d0aca7f8246c978dea"
+        }
+      ]
+    },
+    "app_integration": {
+      "files": 10,
+      "physicalLines": 1050,
+      "nonblankLines": 980,
+      "entries": [
+        {
+          "path": "public/components/omp-project.ts",
+          "physicalLines": 98,
+          "nonblankLines": 90,
+          "sha256": "93317fba628d3b322e03230ad005ffc7d1938d6abb3f65bad1a8ef418d456d8d"
+        },
+        {
+          "path": "public/components/omp-provider/k2.ts",
+          "physicalLines": 282,
+          "nonblankLines": 268,
+          "sha256": "23a572fe1fa924737b65e8f24566b8116536b0a3a9f3000d857bd46bef653a34"
+        },
+        {
+          "path": "public/components/omp-session/contract.ts",
+          "physicalLines": 63,
+          "nonblankLines": 54,
+          "sha256": "31c3c706fc838939a865a116ad05d483c2540b89748b02452925d9d548715f52"
+        },
+        {
+          "path": "public/components/omp-session/index.ts",
+          "physicalLines": 40,
+          "nonblankLines": 36,
+          "sha256": "878846408c99666587db07d2048c9f29da64d1c7d11b6c282afc73aad98a4586"
+        },
+        {
+          "path": "public/components/omp-session/manifest.ts",
+          "physicalLines": 184,
+          "nonblankLines": 172,
+          "sha256": "0345db03cc3d81a79c6899f3aca8e91cfb5d7a12eed9845f99a98904f2d82301"
+        },
+        {
+          "path": "public/components/omp-session/offline.ts",
+          "physicalLines": 70,
+          "nonblankLines": 68,
+          "sha256": "1a01c228ea7858249aa7bfe4125bad2fe334bb9a8ee0fef33bd3124cd8b020ec"
+        },
+        {
+          "path": "public/components/omp-session/project.ts",
+          "physicalLines": 24,
+          "nonblankLines": 21,
+          "sha256": "171ec266971bd317a36795b2953ed63bb6e5913150c947c7d41df0be2ac862ea"
+        },
+        {
+          "path": "public/components/omp-session/session.ts",
+          "physicalLines": 147,
+          "nonblankLines": 138,
+          "sha256": "4297dfe6149c9e646b70bd735b9d15ea2f3065c4324c2578c1b291595bc98757"
+        },
+        {
+          "path": "public/components/omp-session/terminal.ts",
+          "physicalLines": 44,
+          "nonblankLines": 40,
+          "sha256": "c1950985b78d271b3db2d94d9ea2889eb9db8e0edc5af2e4ba0bb83c804fabbf"
+        },
+        {
+          "path": "public/components/omp-session/trust-notice.ts",
+          "physicalLines": 98,
+          "nonblankLines": 93,
+          "sha256": "ab15954847be598fcba2a92831c636c8668b2a8f8b1b0975b8afe82ab0e4d1c3"
+        }
+      ]
+    },
+    "automated_fixtures": {
+      "files": 13,
+      "physicalLines": 1913,
+      "nonblankLines": 1843,
+      "entries": [
+        {
+          "path": "scripts/omp-globals/console.test.mjs",
+          "physicalLines": 108,
+          "nonblankLines": 101,
+          "sha256": "bee52346a8c6da344e1074f0b5205b0688f3b711eb21aa276634a808dd290889"
+        },
+        {
+          "path": "scripts/omp-globals/globals.test.mjs",
+          "physicalLines": 71,
+          "nonblankLines": 64,
+          "sha256": "d293376a820e722696dbde45833a29f4b072cfe3961b718d0a2b9dc83d5011e0"
+        },
+        {
+          "path": "scripts/omp-native/edit/edit.test.mjs",
+          "physicalLines": 202,
+          "nonblankLines": 190,
+          "sha256": "b4531921402e3f36f471ade47fbd20ea67bd07382361e39b32fe9a7507eb1ca7"
+        },
+        {
+          "path": "scripts/omp-native/edit/test-runbun.ts",
+          "physicalLines": 49,
+          "nonblankLines": 48,
+          "sha256": "d8773ea962cfab9810979b7aea7ada2671ad2d4e091437fa11915c2bf39354bb"
+        },
+        {
+          "path": "scripts/omp-native/search/fixture.mjs",
+          "physicalLines": 109,
+          "nonblankLines": 103,
+          "sha256": "37090e639ef1b10fa68e3cdaf0643fa8bea1c7f20c7ae8fdc8f3f9ba2bddcc0c"
+        },
+        {
+          "path": "scripts/omp-native/search/probe.mjs",
+          "physicalLines": 112,
+          "nonblankLines": 111,
+          "sha256": "dbd3e58f9e85785af2b324f37e6238b6e1f0eac8b2f6a553e727922c77b87cf0"
+        },
+        {
+          "path": "scripts/omp-native/tokenizer/test.mjs",
+          "physicalLines": 114,
+          "nonblankLines": 110,
+          "sha256": "85ad47727fd2007f3e729a32fef31be5f8e479e098d102e12547298fe282b3b4"
+        },
+        {
+          "path": "scripts/probe-browser-omp.mjs",
+          "physicalLines": 395,
+          "nonblankLines": 386,
+          "sha256": "ee32a5385ad4ccb1aac851bf3e1c7c38566a92e7d433c04f71958a46c9fce01c"
+        },
+        {
+          "path": "scripts/runbun/probe.mjs",
+          "physicalLines": 247,
+          "nonblankLines": 244,
+          "sha256": "7eeb9b10b83e73185d76222d2c9ad51a488bfe029e3f743881dea2d268636882"
+        },
+        {
+          "path": "test/omp-session.test.mjs",
+          "physicalLines": 179,
+          "nonblankLines": 168,
+          "sha256": "59cd71c413aa992cbf618e56ae70235f17a3db1b5194b0c013ec3ca16e1e015e"
+        },
+        {
+          "path": "test/omp-shell-offline.test.mjs",
+          "physicalLines": 205,
+          "nonblankLines": 200,
+          "sha256": "2a6639222d40aa5884ac28ea1347d095b3e0f583c3928cd627d2c29b44e348d6"
+        },
+        {
+          "path": "test/omp-snapshot.test.mjs",
+          "physicalLines": 54,
+          "nonblankLines": 53,
+          "sha256": "fcb69628721ceb2aa168f023eb89f3d0162d5c36bdefaa5de8039e6e69eaafee"
+        },
+        {
+          "path": "test/runbun-server.test.mjs",
+          "physicalLines": 68,
+          "nonblankLines": 65,
+          "sha256": "9c6afe9dbd11ccda9b1c20314fb9ba2b22e43e35d41cb3eba4b89b11a2df2e6f"
+        }
+      ]
+    }
+  },
+  "rust": {
+    "locallyOwned": {
+      "files": 14,
+      "physicalLines": 1550,
+      "nonblankLines": 1404,
+      "entries": [
+        {
+          "path": "scripts/omp-native/build.rs",
+          "physicalLines": 110,
+          "nonblankLines": 105,
+          "sha256": "f037e3c1f453719e86143c3317002b2be5d25b800a94c888e4cf3f8a2d1195fc"
+        },
+        {
+          "path": "scripts/omp-native/edit/build.rs",
+          "physicalLines": 123,
+          "nonblankLines": 114,
+          "sha256": "c9100b6a5f3c6929ddb40858ce20af5eba02fe188ceb586b7557229b22dab258"
+        },
+        {
+          "path": "scripts/omp-native/edit/src/driver.rs",
+          "physicalLines": 120,
+          "nonblankLines": 106,
+          "sha256": "a685d184ca84fd5f6fd518a0ed2a4699c96e1024e2b97ea556d51683574c27e1"
+        },
+        {
+          "path": "scripts/omp-native/edit/src/lib.rs",
+          "physicalLines": 245,
+          "nonblankLines": 223,
+          "sha256": "e5d64ade2cc08337a222e12065e1864e5001455fd7ceed38b54fdd2d92c530b5"
+        },
+        {
+          "path": "scripts/omp-native/edit/src/projection.rs",
+          "physicalLines": 140,
+          "nonblankLines": 133,
+          "sha256": "e0a2f066b5da0f9bc371a02acc75af3a7a91e6e897c10be1baa61464cbe992d8"
+        },
+        {
+          "path": "scripts/omp-native/edit/src/recovery.rs",
+          "physicalLines": 44,
+          "nonblankLines": 39,
+          "sha256": "f2e29e6a014d317f9db7be167b18cfe618eac1ca35531d6186b953d6cbef6ffc"
+        },
+        {
+          "path": "scripts/omp-native/highlight/build.rs",
+          "physicalLines": 61,
+          "nonblankLines": 57,
+          "sha256": "8d19be1468281de0bf4b5769647874ce44e06f1106a8de71b1c8a1a2602b319d"
+        },
+        {
+          "path": "scripts/omp-native/highlight/src/lib.rs",
+          "physicalLines": 108,
+          "nonblankLines": 92,
+          "sha256": "7ddbadb24117cc1efb0af7a796269a118b75903d1114efb9e19b210cb792bf15"
+        },
+        {
+          "path": "scripts/omp-native/shell/build.rs",
+          "physicalLines": 54,
+          "nonblankLines": 52,
+          "sha256": "41924bbea4451c5d6686ba0b61eae38d3d316eedc583d56172fad1fea4d78af9"
+        },
+        {
+          "path": "scripts/omp-native/shell/src/lib.rs",
+          "physicalLines": 49,
+          "nonblankLines": 41,
+          "sha256": "4265b8c20cf78aa549f69271b2d5546debb76a6cd187aa34610ae4566126c309"
+        },
+        {
+          "path": "scripts/omp-native/src/lib.rs",
+          "physicalLines": 285,
+          "nonblankLines": 255,
+          "sha256": "f0721f7922f9fd264338c3b379cb1f388169fa259cf0884968e66a97c4eeafcc"
+        },
+        {
+          "path": "scripts/omp-native/tokenizer/build.rs",
+          "physicalLines": 86,
+          "nonblankLines": 80,
+          "sha256": "fb4f9d3af0d77b4bc07ce61022cded63c71ad5f262a352bdaadf20d22034ab6c"
+        },
+        {
+          "path": "scripts/omp-native/tokenizer/src/lib.rs",
+          "physicalLines": 82,
+          "nonblankLines": 70,
+          "sha256": "9921382fd426bf6518f849fba7e28c4103f0c7cffd5487779b908665f32af407"
+        },
+        {
+          "path": "scripts/omp-native/upstream.rs",
+          "physicalLines": 43,
+          "nonblankLines": 37,
+          "sha256": "d083e25aec427b36203895f08442143194d39b66beee14cbda338628651aed9e"
+        }
+      ]
+    },
+    "upstreamOriginalInputs": {
+      "files": 140,
+      "physicalLines": 92879,
+      "nonblankLines": 87238,
+      "entries": [
+        {
+          "path": "crates/ast/src/block.rs",
+          "physicalLines": 1686,
+          "nonblankLines": 1555,
+          "sha256": "1eece5f1b92670b790360030215a8eba161e02c15a229bad857a0417ca75f605"
+        },
+        {
+          "path": "crates/ast/src/language/grammar.rs",
+          "physicalLines": 266,
+          "nonblankLines": 244,
+          "sha256": "e3371605b899b48871d3c707869043ccc7ca6833971d6200b9c818e53600d173"
+        },
+        {
+          "path": "crates/ast/src/language/mod.rs",
+          "physicalLines": 964,
+          "nonblankLines": 887,
+          "sha256": "d715e188f0532cc103d6e8b4ca6d1b35d1d48c6a8bb47533dc44feb1d69b2eb7"
+        },
+        {
+          "path": "crates/ast/src/language/parsers.rs",
+          "physicalLines": 59,
+          "nonblankLines": 57,
+          "sha256": "f0826ed090fed7bb7fc2563a543da3326aef3c29eb7c475f43d0274755005589"
+        },
+        {
+          "path": "crates/ast/src/language/wasm_grammars.rs",
+          "physicalLines": 361,
+          "nonblankLines": 320,
+          "sha256": "ee12eff2634a80a1ac99ad4172d9938165c1aa148064d059cfba8e3c473ea615"
+        },
+        {
+          "path": "crates/ast/src/parse_cache.rs",
+          "physicalLines": 1195,
+          "nonblankLines": 1078,
+          "sha256": "a89ac894b673fb4e3d9b7e613a43168e240b5eaa7cf56890b67f95ed896507b6"
+        },
+        {
+          "path": "crates/ast/src/summary.rs",
+          "physicalLines": 1477,
+          "nonblankLines": 1378,
+          "sha256": "36f6cee4da5e689a9434a2df298dc02288ded8bfc9a1668ce99ae448d2f2b500"
+        },
+        {
+          "path": "crates/diff/src/lib.rs",
+          "physicalLines": 1279,
+          "nonblankLines": 1196,
+          "sha256": "106f46ea2bc73835e82ae65c879abcd4db859c6cec67f79180a4ee92c3a6432f"
+        },
+        {
+          "path": "crates/edit/src/diff_string.rs",
+          "physicalLines": 1706,
+          "nonblankLines": 1606,
+          "sha256": "ef671bb3835a70d8fbb35a90f252c195f7ef2e47bb7bd773dfd325fec66a1c69"
+        },
+        {
+          "path": "crates/edit/src/engine.rs",
+          "physicalLines": 281,
+          "nonblankLines": 255,
+          "sha256": "ac25cebd5f5176ca73489f01aaf580113f284b72266df87b147eccd930e6ed73"
+        },
+        {
+          "path": "crates/edit/src/error.rs",
+          "physicalLines": 229,
+          "nonblankLines": 212,
+          "sha256": "e6401969a89020f14e58c8ba26f1d52e75f9b66dd9da93becd382e1bc896070b"
+        },
+        {
+          "path": "crates/edit/src/files.rs",
+          "physicalLines": 435,
+          "nonblankLines": 399,
+          "sha256": "8b205ec457b4a5f255f7863b70c5deec2583fe4166f33cfa1c352e894a3bb811"
+        },
+        {
+          "path": "crates/edit/src/fuzzy.rs",
+          "physicalLines": 1848,
+          "nonblankLines": 1761,
+          "sha256": "040edb64bcce5f00cfef0b566bf56e1dc593064f4714d91abb5f749c379c05cc"
+        },
+        {
+          "path": "crates/edit/src/lib.rs",
+          "physicalLines": 68,
+          "nonblankLines": 64,
+          "sha256": "61a25d791fa7131c512055e3a43c476c8d5f1786b27475be8bd0239f9c775d51"
+        },
+        {
+          "path": "crates/edit/src/modes/apply_patch.rs",
+          "physicalLines": 707,
+          "nonblankLines": 669,
+          "sha256": "abc5e8faac297eee10a0559faeb0137b14067700667e733a6caaa09d23363b97"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/apply.rs",
+          "physicalLines": 1417,
+          "nonblankLines": 1375,
+          "sha256": "f05a61698a9e6fc66b44de1f38f0a35d510b18e607b7e74d70ba4013e5e8c03c"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/block.rs",
+          "physicalLines": 343,
+          "nonblankLines": 331,
+          "sha256": "be5793de3769b27022fde1f554ed0e8184b21b1266107ea86a352a51dde9251a"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/clipboard.rs",
+          "physicalLines": 267,
+          "nonblankLines": 257,
+          "sha256": "5103cc0dd5633fbbdd872ca5d16693d0b3566679add9395abd9e36a61a5ebf6c"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/format.rs",
+          "physicalLines": 127,
+          "nonblankLines": 122,
+          "sha256": "89efb70f9ac2e89789bc439b7bb015a24f1231208fd0a04a969557ffae093846"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/input.rs",
+          "physicalLines": 550,
+          "nonblankLines": 518,
+          "sha256": "37e7c7c4eca7e41466b090ddbf2658c6ca7e0924ba94e31c1281d90904773743"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/messages.rs",
+          "physicalLines": 1275,
+          "nonblankLines": 1175,
+          "sha256": "bebded5a19b29054ad0b0f39d53b0005a0b470aa007d47f34c3e6b19a3c0b8c8"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/mismatch.rs",
+          "physicalLines": 330,
+          "nonblankLines": 313,
+          "sha256": "32c27b5e78f5c01770aa85a59362fb5ce3d06f7e87faed5a5d056ba53f3cf655"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/mod.rs",
+          "physicalLines": 204,
+          "nonblankLines": 192,
+          "sha256": "f80000c8aeca7f71bcbb08bb5ffb0fcaf681f5f2d642420464057a5ad65c5a21"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/parser.rs",
+          "physicalLines": 943,
+          "nonblankLines": 904,
+          "sha256": "b0ca921c262996137395c7f3529e462000b84d24301e2c30637457e8937fabe9"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/patcher.rs",
+          "physicalLines": 2092,
+          "nonblankLines": 1990,
+          "sha256": "c2df311e930ac2d7a9502bdeb15aa6c4bfecd7fb53b5a961054af5d9d1b9f598"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/prefixes.rs",
+          "physicalLines": 243,
+          "nonblankLines": 226,
+          "sha256": "8322fd7ab5426bc6aae9fbd99957f667d8b4126703d849cb1772d881223574f2"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/preview.rs",
+          "physicalLines": 263,
+          "nonblankLines": 254,
+          "sha256": "36e5e1b0647f1f7d3f2f286c7369607656343b05e1c986721ec367bf56bc57b5"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/recovery.rs",
+          "physicalLines": 700,
+          "nonblankLines": 666,
+          "sha256": "f03d2b4964d5bf337899a7cd87909e9d8ee445b2e17571b83d6576857b7be262"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/syntax.rs",
+          "physicalLines": 207,
+          "nonblankLines": 193,
+          "sha256": "17c8df04e70294c08344a5ed8aaf21f96a84298e126a3f10ef66976bdf076ab1"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/tokenizer.rs",
+          "physicalLines": 614,
+          "nonblankLines": 579,
+          "sha256": "86d14ab6b479ebdc27fc270981f72df5443f4f3bc446a484dfd201ba276afc31"
+        },
+        {
+          "path": "crates/edit/src/modes/hashline/types.rs",
+          "physicalLines": 160,
+          "nonblankLines": 146,
+          "sha256": "8a1f92c2eda30e46c5efb537703883a7ef0876aa2111c63cfbe988f6f232b09b"
+        },
+        {
+          "path": "crates/edit/src/modes/mod.rs",
+          "physicalLines": 55,
+          "nonblankLines": 51,
+          "sha256": "fb2b3b96cb4b85199ef6f7c2fe971e781183d3422a0d47f53dc120cb057e5030"
+        },
+        {
+          "path": "crates/edit/src/modes/patch.rs",
+          "physicalLines": 2038,
+          "nonblankLines": 1979,
+          "sha256": "6d549f1621909a4c2b16fb4692dbe5cb2412fa07ad096abc4d0d2bdaca6ff03c"
+        },
+        {
+          "path": "crates/edit/src/modes/replace.rs",
+          "physicalLines": 287,
+          "nonblankLines": 272,
+          "sha256": "b6ec27c89ca2b18c3e46491a67293556d002cde5acc9c8a8d875a07320a4e475"
+        },
+        {
+          "path": "crates/edit/src/modes/sloppy/apply.rs",
+          "physicalLines": 3676,
+          "nonblankLines": 3590,
+          "sha256": "2d309dcd3c845b700d18c229d9c20d832a130b5b9e53766c396e2b0aa4daf73c"
+        },
+        {
+          "path": "crates/edit/src/modes/sloppy/mod.rs",
+          "physicalLines": 290,
+          "nonblankLines": 276,
+          "sha256": "95692586675c9670a04884ebd8cb59d21d3522a1618d8029ab3ecd5702548493"
+        },
+        {
+          "path": "crates/edit/src/modes/sloppy/parse.rs",
+          "physicalLines": 3759,
+          "nonblankLines": 3605,
+          "sha256": "4f879f0623cd67ab70668db990a364b4fa732f2baa4335ce99f14458c878a46e"
+        },
+        {
+          "path": "crates/edit/src/modes/sloppy/types.rs",
+          "physicalLines": 250,
+          "nonblankLines": 230,
+          "sha256": "5e1da1ae2983f957ec9ccf19f107a39de7af3674bf6c5cfab242b90628840de8"
+        },
+        {
+          "path": "crates/edit/src/modes/sloppy/update_patch.rs",
+          "physicalLines": 196,
+          "nonblankLines": 187,
+          "sha256": "63025a5fd6351fa2d15e90a84730049bbb8b9a59fc44ed6fe00d6610db23b5cd"
+        },
+        {
+          "path": "crates/edit/src/notebook.rs",
+          "physicalLines": 716,
+          "nonblankLines": 669,
+          "sha256": "130543fa92f2227b1af73cc13d03f3e48ef45cc6bca7a466a4840f94a06bd271"
+        },
+        {
+          "path": "crates/edit/src/path_policy.rs",
+          "physicalLines": 1274,
+          "nonblankLines": 1200,
+          "sha256": "fd838b9977af79c55a1c4e3b4f82cd6de85180bea8aed565710d09e7990bc9fa"
+        },
+        {
+          "path": "crates/edit/src/scan.rs",
+          "physicalLines": 71,
+          "nonblankLines": 64,
+          "sha256": "8a92ac301275b3d85fa26cdd8c377b04ebc29cae963b85a9da8c39c10c6243db"
+        },
+        {
+          "path": "crates/edit/src/session.rs",
+          "physicalLines": 714,
+          "nonblankLines": 660,
+          "sha256": "0464ac9f6263a1360e2c6feac5e672ef0473e1a441f201f0a14d1951dbfe1f13"
+        },
+        {
+          "path": "crates/edit/src/store.rs",
+          "physicalLines": 1323,
+          "nonblankLines": 1227,
+          "sha256": "9fdf50918d528a1e2ce3e342ce6135699581e41b6cd6a51862bab9cc1154c10c"
+        },
+        {
+          "path": "crates/edit/src/stream_json.rs",
+          "physicalLines": 772,
+          "nonblankLines": 709,
+          "sha256": "624dcf564e87213f95c5086d37cd72be233c86e20bdabeed62837e7429f58703"
+        },
+        {
+          "path": "crates/edit/src/text.rs",
+          "physicalLines": 517,
+          "nonblankLines": 473,
+          "sha256": "4c3b3658c897f6da6a92f8e902912a621269854e91360999069f3e50edd1c99f"
+        },
+        {
+          "path": "crates/natives/src/highlight.rs",
+          "physicalLines": 1069,
+          "nonblankLines": 982,
+          "sha256": "7e10116885445d32df82994bd774e06d310e5051d5ac34ee0b38c5115e07c1fc"
+        },
+        {
+          "path": "crates/natives/src/keys.rs",
+          "physicalLines": 1877,
+          "nonblankLines": 1686,
+          "sha256": "f9603df9d655894fe1f450efb2de53e0712dc4fa65bb006dae40bbf95254aeab"
+        },
+        {
+          "path": "crates/natives/src/mermaid/ansi.rs",
+          "physicalLines": 334,
+          "nonblankLines": 311,
+          "sha256": "7d3ef8e9e32278753ada0d00bef12c2445a40c40d6eb4190a59e0ccfc28fd244"
+        },
+        {
+          "path": "crates/natives/src/mermaid/canvas.rs",
+          "physicalLines": 725,
+          "nonblankLines": 657,
+          "sha256": "ca81117c509d6871a0c7eebb617763fef718a7a5fe01a556d8dd0f71b400da74"
+        },
+        {
+          "path": "crates/natives/src/mermaid/class/mod.rs",
+          "physicalLines": 971,
+          "nonblankLines": 917,
+          "sha256": "4ec26bf826c4bab7866fc70a2e21feb3c8333a71d0a365040a61f48bab945f92"
+        },
+        {
+          "path": "crates/natives/src/mermaid/class/parser.rs",
+          "physicalLines": 458,
+          "nonblankLines": 425,
+          "sha256": "58c95c429fa859b2e12138f81985bfdd82b20621defd667c30fabd9833a50b57"
+        },
+        {
+          "path": "crates/natives/src/mermaid/er/mod.rs",
+          "physicalLines": 463,
+          "nonblankLines": 429,
+          "sha256": "2ae7f3862cc65c994122956da22849d137209b3c6eea94431462834ae89db411"
+        },
+        {
+          "path": "crates/natives/src/mermaid/er/parser.rs",
+          "physicalLines": 316,
+          "nonblankLines": 289,
+          "sha256": "9c4a62c6125f75f00fe5a841031a863e4e5b94c7c373801ec20fceca0d03cae1"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/bundling.rs",
+          "physicalLines": 394,
+          "nonblankLines": 372,
+          "sha256": "7467b375a34eb81c12727a3cde277e9c3d1b398b34cff46e10d3fe7d820ca439"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/converter.rs",
+          "physicalLines": 295,
+          "nonblankLines": 275,
+          "sha256": "073d358d2f7df955b95595c3b8f3fabcff3e1696fbccd4c589c851c77080c582"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/draw.rs",
+          "physicalLines": 1591,
+          "nonblankLines": 1527,
+          "sha256": "8ae8cad4e4b663d7276d9feef3ec7a9c34dc82afc53912a7a7bfd96e803e210e"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/grid.rs",
+          "physicalLines": 539,
+          "nonblankLines": 504,
+          "sha256": "6a38cce37aae03103332b90974cd7a56f5cd247c22979c6db142a876b2578413"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/layering.rs",
+          "physicalLines": 454,
+          "nonblankLines": 427,
+          "sha256": "af353c4064b74f6370c447fa7745b3d30f6927d9106e918148f9ea321312daf1"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/mod.rs",
+          "physicalLines": 390,
+          "nonblankLines": 359,
+          "sha256": "41c002352a6e4c724c875caba454bc55ec32fa6edeb3f212a0a2c01de27f808b"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/parser.rs",
+          "physicalLines": 1209,
+          "nonblankLines": 1125,
+          "sha256": "e3bd3efcd3e8d53a5a8781ffc35e0b54d644ec9facdad14eaccf09f3b481b27e"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/pathfinder.rs",
+          "physicalLines": 430,
+          "nonblankLines": 391,
+          "sha256": "d097ec2b3767b61faa9947b5d53e03f1894ecf9d8b2abe07c423258f11bc11a1"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/routing.rs",
+          "physicalLines": 459,
+          "nonblankLines": 435,
+          "sha256": "75c729cd54bbdf83d735b119b2797c365c1e5a299877263b1f98cdac12c342a5"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/circle.rs",
+          "physicalLines": 31,
+          "nonblankLines": 27,
+          "sha256": "0ea6205a3895685da01896634ced44d76dad9541431f87454c23c04189c04d10"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/corners.rs",
+          "physicalLines": 53,
+          "nonblankLines": 50,
+          "sha256": "d7417fcdcc0cd71a1acae015a1e994229fc3855fb6ed58e4391908e3dff75d4c"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/diamond.rs",
+          "physicalLines": 31,
+          "nonblankLines": 27,
+          "sha256": "f50a64211233490feb16ce76f94b279e763141331880d80bdd2f7f64bcf4565c"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/hexagon.rs",
+          "physicalLines": 31,
+          "nonblankLines": 27,
+          "sha256": "08cd4fde1b94ac4b1d153e62c92e7baa57d7ce01a2adb5c2e658df3d88ab9513"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/mod.rs",
+          "physicalLines": 264,
+          "nonblankLines": 244,
+          "sha256": "f83491e93a146ec16a223df9d00e19cb63a1aa3599e261e41f2cd34d72ddd25d"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/rectangle.rs",
+          "physicalLines": 125,
+          "nonblankLines": 115,
+          "sha256": "31987d17892ed718a48eeb6b96cfe51922b73a6bf20b983f5e3d794c6833be70"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/rounded.rs",
+          "physicalLines": 31,
+          "nonblankLines": 27,
+          "sha256": "c838d05fd2c5cf0fc41c2cf21fded629440e777e87d1a761c1633c295237ff0e"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/special.rs",
+          "physicalLines": 225,
+          "nonblankLines": 208,
+          "sha256": "32c15c7291f89d4c28c9f01f8df38222ebb1d5f88fbd06e1f8b63092aff5eb86"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/stadium.rs",
+          "physicalLines": 99,
+          "nonblankLines": 92,
+          "sha256": "6bc5e53e9aa20c5a5bf3b8bd75e49bf3e89600efd8a669967a83aec95470450d"
+        },
+        {
+          "path": "crates/natives/src/mermaid/flowchart/shapes/state.rs",
+          "physicalLines": 96,
+          "nonblankLines": 85,
+          "sha256": "c0963a8ee89805ee79ea3e2afabb04a14ef02c3601b1c222ffb1eda87b4aa315"
+        },
+        {
+          "path": "crates/natives/src/mermaid/lex.rs",
+          "physicalLines": 228,
+          "nonblankLines": 199,
+          "sha256": "142c22bbd448e2c9b2512cf30aff849574ac3822037cb1a4785171b8d27401da"
+        },
+        {
+          "path": "crates/natives/src/mermaid/mod.rs",
+          "physicalLines": 909,
+          "nonblankLines": 853,
+          "sha256": "23a42f0b42235e56c3920b8be54110bd73c2c4749a502b310191758e8eadd1bc"
+        },
+        {
+          "path": "crates/natives/src/mermaid/sequence/mod.rs",
+          "physicalLines": 741,
+          "nonblankLines": 699,
+          "sha256": "ad12a2bce222c99b6c8316293eb51d5f02859add904ac0531800cb6539bf5f9e"
+        },
+        {
+          "path": "crates/natives/src/mermaid/sequence/parser.rs",
+          "physicalLines": 341,
+          "nonblankLines": 315,
+          "sha256": "4b941de62cd56aeea165180588c62fd28d603f7f3849af403fbefc1b32479238"
+        },
+        {
+          "path": "crates/natives/src/mermaid/text.rs",
+          "physicalLines": 472,
+          "nonblankLines": 447,
+          "sha256": "de06ebca5d06291dc1f4219902a7e3893cb4f10e4c5655372df0ed3c79bda675"
+        },
+        {
+          "path": "crates/natives/src/mermaid/xychart/colors.rs",
+          "physicalLines": 153,
+          "nonblankLines": 142,
+          "sha256": "e8b55099d4db39b4adc69da7b2e123464964a3f8cab72b4807ba57e47e9dd49c"
+        },
+        {
+          "path": "crates/natives/src/mermaid/xychart/mod.rs",
+          "physicalLines": 1280,
+          "nonblankLines": 1235,
+          "sha256": "305fe7b301e9e8ba53b9e4558d5c544a13963ba4ce211f8be23d309913bbbd49"
+        },
+        {
+          "path": "crates/natives/src/mermaid/xychart/parser.rs",
+          "physicalLines": 330,
+          "nonblankLines": 307,
+          "sha256": "e11fbc25cda2e89f6a908fe4ba1c19cda273240a85f38a03c52e4e66e1c9fe13"
+        },
+        {
+          "path": "crates/natives/src/text.rs",
+          "physicalLines": 2466,
+          "nonblankLines": 2208,
+          "sha256": "9a8704b1f7e6a71ff05fdd6949bb5994ddd37aa45323231d49390319496708dd"
+        },
+        {
+          "path": "crates/natives/src/utils.rs",
+          "physicalLines": 69,
+          "nonblankLines": 63,
+          "sha256": "212283ef2b9cf345a218013ac23ffc08f1ad1509a83a4cb1e0b9f4ad074d522d"
+        },
+        {
+          "path": "crates/natives/src/utok/bpe.rs",
+          "physicalLines": 596,
+          "nonblankLines": 555,
+          "sha256": "319e811f085374aee390fd65f39183e27aff311a1f020b9961752930488516b0"
+        },
+        {
+          "path": "crates/natives/src/utok/claude/constants.rs",
+          "physicalLines": 219,
+          "nonblankLines": 206,
+          "sha256": "70adda8597c03bd4877e4e17257f7adb29a76dd85a73b1517094a854781a98f1"
+        },
+        {
+          "path": "crates/natives/src/utok/claude/engine.rs",
+          "physicalLines": 609,
+          "nonblankLines": 569,
+          "sha256": "0b3425df8bf8b2a3a00f1da5086a68b6d9beff4afe2f95d51258cb24b04a8002"
+        },
+        {
+          "path": "crates/natives/src/utok/claude/mod.rs",
+          "physicalLines": 287,
+          "nonblankLines": 267,
+          "sha256": "65cd1ddb8219294228ae4b2c52bfab5d20b8dc17b61ba26116f7fb68a78c911b"
+        },
+        {
+          "path": "crates/natives/src/utok/claude/normalize.rs",
+          "physicalLines": 1038,
+          "nonblankLines": 965,
+          "sha256": "e34e8994359b7ec61bef47d1af15f9dd7640943fc24259ae0e185f2005ee9cbf"
+        },
+        {
+          "path": "crates/natives/src/utok/gemini4.rs",
+          "physicalLines": 147,
+          "nonblankLines": 135,
+          "sha256": "c1fc9d4d1f8bd7044e4e567e1223d865a02fc0a62ea9c76d1c67a525830a6ee0"
+        },
+        {
+          "path": "crates/natives/src/utok/gemma3.rs",
+          "physicalLines": 65,
+          "nonblankLines": 54,
+          "sha256": "b5bd5fa0583e984978b50b3a85f86e2183242a5c57a61de6c0c0d69d2949ea1f"
+        },
+        {
+          "path": "crates/natives/src/utok/gemma4.rs",
+          "physicalLines": 77,
+          "nonblankLines": 68,
+          "sha256": "0718a5f74339c22246207ba0aae3b98c89811e11b19d98f96ab62410fab07894"
+        },
+        {
+          "path": "crates/natives/src/utok/jev.rs",
+          "physicalLines": 834,
+          "nonblankLines": 797,
+          "sha256": "8fef0711b28dbd7987a7c93dce87ba7ffacc29cf3bd14760e6470652a559e6d7"
+        },
+        {
+          "path": "crates/natives/src/utok/mod.rs",
+          "physicalLines": 212,
+          "nonblankLines": 201,
+          "sha256": "0139190831098f663f6c6aa71f7ddf434a0ff6a30745fd4bef982e5f244c7691"
+        },
+        {
+          "path": "crates/natives/src/utok/pretoken.rs",
+          "physicalLines": 169,
+          "nonblankLines": 158,
+          "sha256": "ee8a0bb1495e6a9d542f30f12eba4ca588bae84b5065a5a86501fc024fb98341"
+        },
+        {
+          "path": "crates/natives/src/utok/scan/cl100k.rs",
+          "physicalLines": 67,
+          "nonblankLines": 63,
+          "sha256": "4912b2bd8dbba3aa9dbdd83d92986caa3254051b2e4fd05f442291232bfc5950"
+        },
+        {
+          "path": "crates/natives/src/utok/scan/deepseek.rs",
+          "physicalLines": 329,
+          "nonblankLines": 304,
+          "sha256": "bf5a4001c5413f4afb03a67ce6bb455a5b7d9aa62441e38ef5ed69660f9df2ea"
+        },
+        {
+          "path": "crates/natives/src/utok/scan/kimi.rs",
+          "physicalLines": 261,
+          "nonblankLines": 243,
+          "sha256": "91696f7a1ceac2a8b7b0928d3b9cf04ddde225e14c159905d49ab7d3951b740b"
+        },
+        {
+          "path": "crates/natives/src/utok/scan/mod.rs",
+          "physicalLines": 278,
+          "nonblankLines": 255,
+          "sha256": "fc091da4f4c188577c0cc7237264fa4d8b839d1c340959b9603562ce4e945429"
+        },
+        {
+          "path": "crates/natives/src/utok/scan/o200k.rs",
+          "physicalLines": 114,
+          "nonblankLines": 108,
+          "sha256": "74df29e069a0ca13d048bd44463cd705fbff9d952655727501ab1f1b59533b73"
+        },
+        {
+          "path": "crates/natives/src/utok/scan/qwen.rs",
+          "physicalLines": 204,
+          "nonblankLines": 191,
+          "sha256": "2cf6c86b03cdfb98da1d26c26b38b3b69afc1d622a45591de0efb7d75d38cfed"
+        },
+        {
+          "path": "crates/natives/src/utok/spm.rs",
+          "physicalLines": 190,
+          "nonblankLines": 178,
+          "sha256": "97c5aa7c5646f0b735f19876cce7a083c5d8a190a12d60e0840c86e4d1050e55"
+        },
+        {
+          "path": "crates/natives/src/utok/tables.rs",
+          "physicalLines": 299,
+          "nonblankLines": 266,
+          "sha256": "7498051376f51147facc414d5902320482b6d57179333eaea935f82469fe9fb0"
+        },
+        {
+          "path": "crates/shell/src/approval.rs",
+          "physicalLines": 1569,
+          "nonblankLines": 1471,
+          "sha256": "ced872b81e57ac5e27fce6a9dedad7de7166b608be76b16e4b8e6502f2fc6e27"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/ast.rs",
+          "physicalLines": 201,
+          "nonblankLines": 184,
+          "sha256": "a86f4ed5bc0f8e464affbbdc2aa493289b53276525c24030d3dcf9ec9b385f05"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/features.rs",
+          "physicalLines": 176,
+          "nonblankLines": 158,
+          "sha256": "137183cd47d46468ea83e759b439f20f5308f23a3acd6f8052e6ab2234e2731c"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/json.rs",
+          "physicalLines": 2640,
+          "nonblankLines": 2539,
+          "sha256": "26e40f6056d64c690dfd406fef7b5da43c549d8ae48bb049340c8d963e88b3f2"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/mod.rs",
+          "physicalLines": 153,
+          "nonblankLines": 144,
+          "sha256": "c2100a172c29c8690e5c937b34e00bad122a5ec52fac37b0de513d7fb3a3ccea"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/parser/cursor.rs",
+          "physicalLines": 294,
+          "nonblankLines": 267,
+          "sha256": "3cc9f3cc4dc5f4b6c130c7c3bf256ec92a9b0bbdbc9748ced821b3fad4395db0"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/parser/grammar.rs",
+          "physicalLines": 1172,
+          "nonblankLines": 1122,
+          "sha256": "8396d122a597bf03a63bf6c52f6209443d3bc59daa2a50cdbc5b712cf416a2f0"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/parser/lex.rs",
+          "physicalLines": 1546,
+          "nonblankLines": 1482,
+          "sha256": "cdae85aee4b8e661d98bf4091a853814be4393b84a45bc6992b7ad4dfc7e69cc"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/parser/mod.rs",
+          "physicalLines": 666,
+          "nonblankLines": 627,
+          "sha256": "58bd86a4497fe9a837eb6f0f282e3dc0625d12427633438b04b13e9244583061"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/parser/raw.rs",
+          "physicalLines": 462,
+          "nonblankLines": 443,
+          "sha256": "d930bb3487af6f2438363997437596e5612ef3759be6978c6e0e0e79ba4448d6"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/parser/word.rs",
+          "physicalLines": 1559,
+          "nonblankLines": 1499,
+          "sha256": "3bb055206d6cfc3951c7422dbb87b88919a2e6f1b84db92f10e0061cb0800c86"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/print.rs",
+          "physicalLines": 1659,
+          "nonblankLines": 1582,
+          "sha256": "de2a0d73a5d18bb68795d4cbd37db5de9c7381fb461aa079aa2b0f5a5ad0884c"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/span.rs",
+          "physicalLines": 71,
+          "nonblankLines": 62,
+          "sha256": "3c5e76c89f5af814aa8146e677d13fd6c62daf43589946b2597719939d560599"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/suites/goldens.rs",
+          "physicalLines": 196,
+          "nonblankLines": 180,
+          "sha256": "04308909150410a20d4c18ff9d927f76528d5fe4b502bc9ae43e9f8ec33cdc65"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/suites/json.rs",
+          "physicalLines": 195,
+          "nonblankLines": 184,
+          "sha256": "bc7a5fd366f234217db44884862e273e49d0804c1ad638d59e48de9acf767aae"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/suites/mod.rs",
+          "physicalLines": 6,
+          "nonblankLines": 5,
+          "sha256": "b4eac2d7123a3752a5ff37f42c2309e32c737f455b16dfdf6e4105a511eef9ca"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/suites/parser.rs",
+          "physicalLines": 1377,
+          "nonblankLines": 1292,
+          "sha256": "c3661a653f9bbdc543dcb4f208750363d10878c4cae33473b459bca20a8cf73e"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/suites/zsh_parser.rs",
+          "physicalLines": 967,
+          "nonblankLines": 892,
+          "sha256": "c88fb904d4f79cc95b202b2598eef5ab9870f8a9eaaaa119023a0bb1758dbc05"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/assign.rs",
+          "physicalLines": 126,
+          "nonblankLines": 109,
+          "sha256": "8289f4b6f08d4be6dfb1ad16dd3511244cb39de64cb768fa7b97771b31bf34c1"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/code.rs",
+          "physicalLines": 117,
+          "nonblankLines": 101,
+          "sha256": "1d0ccc4a00c22bb8c1b4c47489ee486d6dad33d16c5f182e9e45421362b341b1"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/command.rs",
+          "physicalLines": 723,
+          "nonblankLines": 637,
+          "sha256": "db870b0328133b9780ea124e6af9ef49d29650a09da9d5bb7b72e8038a5f65e4"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/cond.rs",
+          "physicalLines": 105,
+          "nonblankLines": 98,
+          "sha256": "9937101c7e5dad849175ba26f290e1c077574d49f76a56ebafbb4240e5d9cb44"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/ids.rs",
+          "physicalLines": 129,
+          "nonblankLines": 119,
+          "sha256": "e6d8855a613b811c925ecb080aa97e77e85fd502997f6d5630eeb35e5cf98730"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/list.rs",
+          "physicalLines": 238,
+          "nonblankLines": 202,
+          "sha256": "37916b69555d288e1805876a65c98f49ef6e3e35a3516babdadfdc96c966f38c"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/mod.rs",
+          "physicalLines": 847,
+          "nonblankLines": 725,
+          "sha256": "22771a152d11bb19a972f8e4f5627b3f1f7715d52aad6663e224fc6e361eb694"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/redir.rs",
+          "physicalLines": 156,
+          "nonblankLines": 137,
+          "sha256": "a76a0bbdf9eb653322bd9c9133ea92a34b906d3450218a3f004d3e88e00f9ebd"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/stored.rs",
+          "physicalLines": 276,
+          "nonblankLines": 237,
+          "sha256": "45e4eabc40fbf33b03ec8d5297fa80a973bb1f5bd7d4a51901782d0464f512fb"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/tree/word.rs",
+          "physicalLines": 678,
+          "nonblankLines": 613,
+          "sha256": "1fce5a546aa26e9dc244f233b1533b2f0fd0d5e5c251837a31a733f3b622ce20"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/util.rs",
+          "physicalLines": 234,
+          "nonblankLines": 219,
+          "sha256": "139117ff1942b4c64f11a1aa3014eb14cf8d602aa51d6d4a238436b1cd31d06b"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/zsh/driver.rs",
+          "physicalLines": 187,
+          "nonblankLines": 173,
+          "sha256": "546d3a14a1706d2c9005e26c2bc5a9d0290b63e8f0e160329422268bafd55130"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/zsh/lex.rs",
+          "physicalLines": 3141,
+          "nonblankLines": 3031,
+          "sha256": "4e9de5f6c92d4739039bb20fa467f5eb0c83c51964cacf334c9527d6724f132a"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/zsh/mod.rs",
+          "physicalLines": 28,
+          "nonblankLines": 26,
+          "sha256": "7a367e0228b172965805960cc57e7cfddb1bcfc378b96d902a9bdadcc5843ed7"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/zsh/parse.rs",
+          "physicalLines": 1719,
+          "nonblankLines": 1657,
+          "sha256": "83e26eb0c89bd92335a5405d0a8ff4972aaba29a6be92d1644006ef53dfebdaa"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/zsh/text.rs",
+          "physicalLines": 956,
+          "nonblankLines": 909,
+          "sha256": "1e92ca72471b565fe5c94f37127b3f9a599a137d70b6860e632ff86446c73592"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/zsh/tok.rs",
+          "physicalLines": 261,
+          "nonblankLines": 240,
+          "sha256": "05de2fccee14ec1ee96e379f69da85fe0362fc8ef5af6a0c68e6488496f33890"
+        },
+        {
+          "path": "crates/shell/src/bash/syntax/zsh/wordcode.rs",
+          "physicalLines": 2156,
+          "nonblankLines": 2052,
+          "sha256": "74cc1a19f27e2db7cfed52dad9de77263724431044f09a652fe5352e77c341a4"
+        },
+        {
+          "path": "crates/shell/src/bash/vm/zsh/text.rs",
+          "physicalLines": 1323,
+          "nonblankLines": 1256,
+          "sha256": "f67d6871b36236aab5d4436dd1cddee5077dc876c188859f5a0f8b5acbae5824"
+        },
+        {
+          "path": "crates/shell/src/bash/vm/zsh/wcwidth.rs",
+          "physicalLines": 392,
+          "nonblankLines": 386,
+          "sha256": "190095d79bbd584234d0e340e9984bdbb85962fc81f90d7435a7a3d92b690370"
+        }
+      ]
+    },
+    "reuse": [
+      "Upstream text, keys, mermaid, syntax highlighting and tokenizer implementations are copied or transformed by Rust build scripts.",
+      "Upstream edit, AST and diff code and shell approval/parser inputs are staged for WASM builds."
+    ],
+    "localImplementation": [
+      "WASM ABI wrappers, build-time transformations, edit projection/recovery and browser-side native adapters are maintained locally.",
+      "Search and shell/browser integration contain local compatibility behavior; file-level counts do not isolate algorithms from glue."
+    ]
+  },
+  "verification": {
+    "existingFixtures": [
+      "scripts/omp-native/tokenizer/test.mjs",
+      "scripts/omp-native/edit/edit.test.mjs",
+      "scripts/omp-native/edit/test-runbun.ts",
+      "scripts/omp-native/search/fixture.mjs",
+      "scripts/omp-native/search/probe.mjs",
+      "scripts/runbun/probe.mjs",
+      "scripts/omp-globals/console.test.mjs",
+      "scripts/omp-globals/globals.test.mjs",
+      "test/omp-session.test.mjs",
+      "test/omp-snapshot.test.mjs",
+      "test/runbun-server.test.mjs",
+      "test/omp-shell-offline.test.mjs",
+      "scripts/probe-browser-omp.mjs"
+    ],
+    "limitations": [
+      "Fixture existence is not evidence of an executed pass or complete coverage.",
+      "No evidence here of a comprehensive upstream-native versus browser differential gate for every supported export.",
+      "Independent approval of capability downgrades and mutation tests for the proposed upgrade guardrails are not established by this inventory.",
+      "Real-model and offline acceptance are environment-dependent; this inventory does not execute them."
+    ]
+  },
+  "algorithms": [
+    {
+      "id": "terminal-text",
+      "classification": "upstream-rust-with-wrapper",
+      "upstream": "crates/natives/src/text.rs",
+      "implementation": "scripts/omp-native/build.rs; scripts/omp-native/src/lib.rs",
+      "functions": [
+        "visible_width_u16",
+        "slice_with_width_impl",
+        "truncate_to_width_impl",
+        "wrap_text_with_ansi_impl",
+        "extract_segments_impl"
+      ],
+      "note": "N-API and string representations are transformed; local ABI marshals UTF-16."
+    },
+    {
+      "id": "terminal-keys",
+      "classification": "upstream-rust-with-wrapper",
+      "upstream": "crates/natives/src/keys.rs",
+      "implementation": "scripts/omp-native/build.rs; scripts/omp-native/src/lib.rs",
+      "functions": [
+        "parse_key_inner",
+        "matches_key_inner",
+        "matches_kitty_sequence_inner"
+      ],
+      "note": "N-API wrappers are removed; local ABI marshals input and output."
+    },
+    {
+      "id": "diff",
+      "classification": "upstream-rust-with-wrapper",
+      "upstream": "crates/diff/src/lib.rs",
+      "implementation": "scripts/omp-native/src/lib.rs; scripts/omp-native/edit/build.rs",
+      "functions": [
+        "diff_words_u16",
+        "diff_lines_u16",
+        "myers_diff",
+        "myers_diff_within",
+        "structured_patch_hunks_u16"
+      ],
+      "note": "Local wrapper serializes runs and hunks."
+    },
+    {
+      "id": "mermaid",
+      "classification": "upstream-rust-with-wrapper",
+      "upstream": "crates/natives/src/mermaid",
+      "implementation": "scripts/omp-native/build.rs; scripts/omp-native/src/lib.rs",
+      "functions": [
+        "render_mermaid_ascii"
+      ],
+      "note": "N-API result types and wrappers are transformed."
+    },
+    {
+      "id": "tokenization",
+      "classification": "upstream-rust-with-wrapper",
+      "upstream": "crates/natives/src/utok",
+      "implementation": "scripts/omp-native/tokenizer/build.rs; scripts/omp-native/tokenizer/src/lib.rs",
+      "functions": [
+        "Encoding::count",
+        "jev::truncate_u16"
+      ],
+      "note": "Local bridge supplies input buffers, browser random bytes and ruzstd decoding; upstream tokenizer is staged."
+    },
+    {
+      "id": "highlight",
+      "classification": "upstream-rust-with-wrapper",
+      "upstream": "crates/natives/src/highlight.rs",
+      "implementation": "scripts/omp-native/highlight/build.rs; scripts/omp-native/highlight/src/lib.rs",
+      "functions": [
+        "supports_language_impl",
+        "highlight_chunk",
+        "find_syntax"
+      ],
+      "note": "Local stream state and ABI wrap transformed upstream highlighting."
+    },
+    {
+      "id": "edit",
+      "classification": "upstream-rust-with-wrapper",
+      "upstream": "crates/edit/src; crates/ast/src; crates/diff/src/lib.rs",
+      "implementation": "scripts/omp-native/edit/build.rs; scripts/omp-native/edit/src/lib.rs; scripts/omp-native/edit/src/projection.rs; scripts/omp-native/edit/src/driver.rs",
+      "functions": [
+        "Session::preview",
+        "Session::apply"
+      ],
+      "note": "Upstream edit engine is staged with path-policy modifications; local projection and asynchronous write mailbox drive it."
+    },
+    {
+      "id": "shell-approval",
+      "classification": "upstream-rust-with-wrapper",
+      "upstream": "crates/shell/src/approval.rs; crates/shell/src/bash/syntax",
+      "implementation": "scripts/omp-native/shell/build.rs; scripts/omp-native/shell/src/lib.rs",
+      "functions": [
+        "analyze_approval",
+        "repair_heredoc_continuations"
+      ],
+      "note": "Locally serialized upstream parser results; browser shell execution is separate."
+    },
+    {
+      "id": "edit-recovery",
+      "classification": "locally-reimplemented-rust",
+      "upstream": "crates/edit/src/path_policy.rs",
+      "implementation": "scripts/omp-native/edit/src/recovery.rs; scripts/omp-native/edit/build.rs",
+      "functions": [
+        "RecoveryGlob::new",
+        "RecoveryGlob::matches",
+        "recover",
+        "canonicalize_vfs"
+      ],
+      "note": "Local suffix traversal/recovery and lexical VFS canonicalization replace upstream filesystem-specific behavior."
+    },
+    {
+      "id": "search-glob",
+      "classification": "locally-reimplemented-typescript",
+      "upstream": "OMP native search/glob APIs",
+      "implementation": "public/components/omp-native/search.ts",
+      "functions": [
+        "normalizePattern",
+        "ignoreRules",
+        "ignored",
+        "walk",
+        "glob"
+      ],
+      "note": "Local traversal, ignore rules and glob normalization delegate matching to Bun.Glob; not upstream Rust."
+    },
+    {
+      "id": "search-grep",
+      "classification": "locally-reimplemented-typescript",
+      "upstream": "OMP native search/grep APIs",
+      "implementation": "public/components/omp-native/search.ts",
+      "functions": [
+        "compile",
+        "blocks",
+        "scan",
+        "search",
+        "hasMatch",
+        "grep"
+      ],
+      "note": "Local JavaScript RegExp translation and scanning; not upstream Rust regex implementation."
+    },
+    {
+      "id": "shell-execution",
+      "classification": "browser-adapter",
+      "upstream": "OMP native shell execution APIs",
+      "implementation": "public/components/omp-native/shell.ts; scripts/omp-native/shell/runbun.ts",
+      "functions": [
+        "Shell.run",
+        "executeShell"
+      ],
+      "note": "Orchestrates Run Bun shell; no claim of upstream shell runtime reuse."
+    },
+    {
+      "id": "message-counter",
+      "classification": "local-compatibility-logic",
+      "upstream": "OMP native message token accounting API",
+      "implementation": "public/components/omp-native/tokens.ts",
+      "functions": [
+        "MessageCounter"
+      ],
+      "note": "Local accounting and caching logic delegates token counting to the upstream Rust tokenizer."
+    }
+  ],
+  "scopeWatch": {
+    "files": 181,
+    "physicalLines": 23501,
+    "nonblankLines": 22067,
+    "entries": [
+      {
+        "path": "public/components/asset-source-catalog.ts",
+        "physicalLines": 153,
+        "nonblankLines": 138,
+        "sha256": "d9ddb213dfeec1d1289c6f03a84ecd26f24ce1c0da9dd0d260b081559cd93733"
+      },
+      {
+        "path": "public/components/build-stamp.ts",
+        "physicalLines": 41,
+        "nonblankLines": 38,
+        "sha256": "de1b848a3864f58af1cb87a4c05c9c4e000282833ea2c50f1efb3574054c9260"
+      },
+      {
+        "path": "public/components/build-time.ts",
+        "physicalLines": 14,
+        "nonblankLines": 14,
+        "sha256": "18dd303dcb47dc3d9b30e546a2ed8d655c22c8cacc115545aa0480d5f1f873e5"
+      },
+      {
+        "path": "public/components/download-progress.ts",
+        "physicalLines": 156,
+        "nonblankLines": 142,
+        "sha256": "ade9acfc1e3159387061f1792150eee7dceb8673b3f8829489c38ca93aff479c"
+      },
+      {
+        "path": "public/components/generation.ts",
+        "physicalLines": 402,
+        "nonblankLines": 387,
+        "sha256": "044436e0ac7db53dd41f561909343d541957cceabc791a81c4bc3377a960aaae"
+      },
+      {
+        "path": "public/components/int4-pack-cache.ts",
+        "physicalLines": 27,
+        "nonblankLines": 22,
+        "sha256": "156bd5e2aab483215ddc3d1f98afde415c0c2134116be59c91d072ad662f036e"
+      },
+      {
+        "path": "public/components/int4-pack-preference.ts",
+        "physicalLines": 55,
+        "nonblankLines": 50,
+        "sha256": "52e5a7248720a68168f49ebe92a543c3588e2ed75f3a33f6b7247ce3955469cc"
+      },
+      {
+        "path": "public/components/int4-source-settings.ts",
+        "physicalLines": 77,
+        "nonblankLines": 69,
+        "sha256": "2e3d2417c71b16349082efc611c80956a36f3690be25a436a8d97bbf9dc93276"
+      },
+      {
+        "path": "public/components/int4-verification.ts",
+        "physicalLines": 155,
+        "nonblankLines": 144,
+        "sha256": "826ad550a1865d3567e66733e1ff6e77fca173787e72da84f897df80cf675fe0"
+      },
+      {
+        "path": "public/components/int4-verify-worker.ts",
+        "physicalLines": 18,
+        "nonblankLines": 17,
+        "sha256": "2e21843740906e47443ccd3a90b2824fd2d847d67b120f0584e2b6837d2529c6"
+      },
+      {
+        "path": "public/components/model-preparation.ts",
+        "physicalLines": 147,
+        "nonblankLines": 132,
+        "sha256": "7012de3170ac4332e5e5a2930ceb52403c598b3ec16ed8e8be1b32996908e172"
+      },
+      {
+        "path": "public/components/model-prepare-controls.ts",
+        "physicalLines": 160,
+        "nonblankLines": 150,
+        "sha256": "728d872b0971fe1be32a621576728f8fab1e030c9f5f3f14122906d1e3374fc8"
+      },
+      {
+        "path": "public/components/model-prepare-details.ts",
+        "physicalLines": 80,
+        "nonblankLines": 72,
+        "sha256": "a296e032af2e0ed2c97e40d75438ecbcee1c0cfaeb6da49f8a61cfe41a34a683"
+      },
+      {
+        "path": "public/components/model-receipt.ts",
+        "physicalLines": 19,
+        "nonblankLines": 18,
+        "sha256": "d66ef1566fab9cd5b0b76d3ea2514bb187e6b722a16afe81469106b389bf0499"
+      },
+      {
+        "path": "public/components/mono-font-pref.ts",
+        "physicalLines": 33,
+        "nonblankLines": 28,
+        "sha256": "fec240be25f52ad4e9ad20b9ba7c1c5fea8000df143ba60fa7e226ae1cd33893"
+      },
+      {
+        "path": "public/components/offhand-font-pref.ts",
+        "physicalLines": 20,
+        "nonblankLines": 17,
+        "sha256": "5e347d1bfb09653a000f6e9f428ad0dd8a3d48de60d029cfa1aa3b92260b25e3"
+      },
+      {
+        "path": "public/components/omp-native/clipboard.ts",
+        "physicalLines": 35,
+        "nonblankLines": 29,
+        "sha256": "6d38a7542bd891ecaecc8158724f7ccba67c4fff34c743e843b47c16a6db67da"
+      },
+      {
+        "path": "public/components/omp-native/desktop.ts",
+        "physicalLines": 25,
+        "nonblankLines": 20,
+        "sha256": "6e273db261b4946bc4577e9252b3c0db658f9886171a334cb3136254077b0101"
+      },
+      {
+        "path": "public/components/omp-native/edit-projection.ts",
+        "physicalLines": 208,
+        "nonblankLines": 170,
+        "sha256": "b5c765ed1009bc1a8570abb92c33ec4c8ba4eecbae530b532036360c80b8862b"
+      },
+      {
+        "path": "public/components/omp-native/edit-runtime.ts",
+        "physicalLines": 113,
+        "nonblankLines": 96,
+        "sha256": "7071359f49f91951c9610d4f85aee304ac9179edb88a3334fec2d0f3bd3b0e3a"
+      },
+      {
+        "path": "public/components/omp-native/edit-types.ts",
+        "physicalLines": 135,
+        "nonblankLines": 115,
+        "sha256": "dfaadb9f41f7d2463f20ddca782ca94d6c66b0e5c648967a7edf1a8c37210e72"
+      },
+      {
+        "path": "public/components/omp-native/edit.ts",
+        "physicalLines": 258,
+        "nonblankLines": 227,
+        "sha256": "fd891107de45c7cc60d49450acd9dfa8ac94ec9e50a20ea3f0281129f87c0b87"
+      },
+      {
+        "path": "public/components/omp-native/highlight-wasi.ts",
+        "physicalLines": 56,
+        "nonblankLines": 55,
+        "sha256": "7b6ce25f26b8213ca6678ac4014640910541e4059a8f08f4f90cd0936943e1bb"
+      },
+      {
+        "path": "public/components/omp-native/highlight.ts",
+        "physicalLines": 168,
+        "nonblankLines": 143,
+        "sha256": "fd3ebb8d8151bf87856337cd31b63ddb41a536bafb5b3b024c7d212f00b36f12"
+      },
+      {
+        "path": "public/components/omp-native/index.ts",
+        "physicalLines": 23,
+        "nonblankLines": 20,
+        "sha256": "c86178b4ff16b38d57494c593edd83ba1f88f2c334264f123322ea1700e8c6d5"
+      },
+      {
+        "path": "public/components/omp-native/loader-state.ts",
+        "physicalLines": 19,
+        "nonblankLines": 15,
+        "sha256": "fbe9189cb575ed58e7fd1e7050feda87eae86b0b4e3cb0afc460bda73c280ff7"
+      },
+      {
+        "path": "public/components/omp-native/path.ts",
+        "physicalLines": 9,
+        "nonblankLines": 8,
+        "sha256": "ccf1ea82ffddcd4056e65e2e8d796272a27f7d53c0580637ae130b0c484ae8ba"
+      },
+      {
+        "path": "public/components/omp-native/process.ts",
+        "physicalLines": 87,
+        "nonblankLines": 74,
+        "sha256": "383586e5e8bdc83de2761a0283d78f3473b118b1d58018c0b6afddec26478d74"
+      },
+      {
+        "path": "public/components/omp-native/search.ts",
+        "physicalLines": 1181,
+        "nonblankLines": 1103,
+        "sha256": "5930258aa3ba1374c81ef3696e2d9236c678aff71e6fba358755b9acfb715863"
+      },
+      {
+        "path": "public/components/omp-native/shell.ts",
+        "physicalLines": 289,
+        "nonblankLines": 253,
+        "sha256": "8990fb07215202d63d67e08425e3a349ef42ab53b8e1a844e1263751ecc3d832"
+      },
+      {
+        "path": "public/components/omp-native/sqlite-locks.ts",
+        "physicalLines": 79,
+        "nonblankLines": 66,
+        "sha256": "17eb074b28a759730f4147cd80d8752b2f12e21b31afb00780326771afd71060"
+      },
+      {
+        "path": "public/components/omp-native/terminal.ts",
+        "physicalLines": 380,
+        "nonblankLines": 331,
+        "sha256": "72a3411c672a1cd135696e7a8a3d0da1458664e98f83943caa8d9888e95e347e"
+      },
+      {
+        "path": "public/components/omp-native/tokens.ts",
+        "physicalLines": 366,
+        "nonblankLines": 339,
+        "sha256": "2f626fe9a9799773221f789eae4c7ae6c006c21e21e8fbd53efda0ac1ab46689"
+      },
+      {
+        "path": "public/components/omp-native/vcs.ts",
+        "physicalLines": 70,
+        "nonblankLines": 61,
+        "sha256": "de4a33e229f151a6aac8d1fff1e1da832412c57952a3bea27f6d9dda9acb18d3"
+      },
+      {
+        "path": "public/components/omp-project.ts",
+        "physicalLines": 98,
+        "nonblankLines": 90,
+        "sha256": "93317fba628d3b322e03230ad005ffc7d1938d6abb3f65bad1a8ef418d456d8d"
+      },
+      {
+        "path": "public/components/omp-provider/k2.ts",
+        "physicalLines": 282,
+        "nonblankLines": 268,
+        "sha256": "23a572fe1fa924737b65e8f24566b8116536b0a3a9f3000d857bd46bef653a34"
+      },
+      {
+        "path": "public/components/omp-session/contract.ts",
+        "physicalLines": 63,
+        "nonblankLines": 54,
+        "sha256": "31c3c706fc838939a865a116ad05d483c2540b89748b02452925d9d548715f52"
+      },
+      {
+        "path": "public/components/omp-session/index.ts",
+        "physicalLines": 40,
+        "nonblankLines": 36,
+        "sha256": "878846408c99666587db07d2048c9f29da64d1c7d11b6c282afc73aad98a4586"
+      },
+      {
+        "path": "public/components/omp-session/manifest.ts",
+        "physicalLines": 184,
+        "nonblankLines": 172,
+        "sha256": "0345db03cc3d81a79c6899f3aca8e91cfb5d7a12eed9845f99a98904f2d82301"
+      },
+      {
+        "path": "public/components/omp-session/offline.ts",
+        "physicalLines": 70,
+        "nonblankLines": 68,
+        "sha256": "1a01c228ea7858249aa7bfe4125bad2fe334bb9a8ee0fef33bd3124cd8b020ec"
+      },
+      {
+        "path": "public/components/omp-session/project.ts",
+        "physicalLines": 24,
+        "nonblankLines": 21,
+        "sha256": "171ec266971bd317a36795b2953ed63bb6e5913150c947c7d41df0be2ac862ea"
+      },
+      {
+        "path": "public/components/omp-session/session.ts",
+        "physicalLines": 147,
+        "nonblankLines": 138,
+        "sha256": "4297dfe6149c9e646b70bd735b9d15ea2f3065c4324c2578c1b291595bc98757"
+      },
+      {
+        "path": "public/components/omp-session/terminal.ts",
+        "physicalLines": 44,
+        "nonblankLines": 40,
+        "sha256": "c1950985b78d271b3db2d94d9ea2889eb9db8e0edc5af2e4ba0bb83c804fabbf"
+      },
+      {
+        "path": "public/components/omp-session/trust-notice.ts",
+        "physicalLines": 98,
+        "nonblankLines": 93,
+        "sha256": "ab15954847be598fcba2a92831c636c8668b2a8f8b1b0975b8afe82ab0e4d1c3"
+      },
+      {
+        "path": "public/components/prepare-gguf.ts",
+        "physicalLines": 41,
+        "nonblankLines": 40,
+        "sha256": "1024265e69cfd331651a6bbd5f74313250ba6d79b1c2434792bf7d2bd3d4d59b"
+      },
+      {
+        "path": "public/components/project-entry.ts",
+        "physicalLines": 21,
+        "nonblankLines": 19,
+        "sha256": "46382a3bba42e0e3e382f30b47a38113b5138efd9fcd7909e11a5d002c05bc21"
+      },
+      {
+        "path": "public/components/reading-font-pref.ts",
+        "physicalLines": 35,
+        "nonblankLines": 30,
+        "sha256": "baaabfe3fda47cb596ed39554de602aa09abf0de9d765f6eadbdd06b73fccccf"
+      },
+      {
+        "path": "public/components/reading-font-settings.ts",
+        "physicalLines": 478,
+        "nonblankLines": 445,
+        "sha256": "969c0dab756560891b6cf464657d28b5f3d884517585d9bae37eb1ff32010554"
+      },
+      {
+        "path": "public/components/runbun/model.js",
+        "physicalLines": 94,
+        "nonblankLines": 91,
+        "sha256": "681a8bbbe4a365df30a1bf76d11ec700b829bcef65969a1e5603798f8253ae3f"
+      },
+      {
+        "path": "public/components/runbun/session.js",
+        "physicalLines": 129,
+        "nonblankLines": 126,
+        "sha256": "92654544d23e99e8137e738a77d0d7c53f043b2fc2ba9db3b0ed670545624a42"
+      },
+      {
+        "path": "public/components/runtime-picker-options.ts",
+        "physicalLines": 257,
+        "nonblankLines": 232,
+        "sha256": "e9fde4775eb6699fe1529eebff4e466c969603bb9abc7e192243e0160f509134"
+      },
+      {
+        "path": "public/components/runtime-picker.ts",
+        "physicalLines": 151,
+        "nonblankLines": 142,
+        "sha256": "423d795386b9e264656070884a59bd2cd8f0bbba5cfc398f7007a4403ca5762a"
+      },
+      {
+        "path": "public/components/settings-menu.ts",
+        "physicalLines": 187,
+        "nonblankLines": 177,
+        "sha256": "f338cb769306c4acf22c3af8ee190a3164f0c84a3fb926715d2aa06fb8e72e4f"
+      },
+      {
+        "path": "public/components/terminal-boot-assets.ts",
+        "physicalLines": 60,
+        "nonblankLines": 57,
+        "sha256": "c8a48626219984c59d4365518aa0c2a267e7deb1551f56ce0e6999ecd54b8a91"
+      },
+      {
+        "path": "public/components/terminal-model-runtime.ts",
+        "physicalLines": 27,
+        "nonblankLines": 27,
+        "sha256": "585cee6dba38d3f95bb15ef7cc91c4edc77b281fb303d437b2623280e5e92541"
+      },
+      {
+        "path": "public/components/terminal-output.ts",
+        "physicalLines": 43,
+        "nonblankLines": 39,
+        "sha256": "8fa0ce09d17b5fb8548ec9481c8efa6cd1321b06b23352b3a6031667821b527a"
+      },
+      {
+        "path": "public/components/terminal-package-archive.ts",
+        "physicalLines": 249,
+        "nonblankLines": 228,
+        "sha256": "10cfb5c3a50af0529a9e9cd0f2b9207a1c2323997daed48be14cd794c984ebf7"
+      },
+      {
+        "path": "public/components/terminal-package-settings.ts",
+        "physicalLines": 244,
+        "nonblankLines": 227,
+        "sha256": "8dabb2d205322a703ed9abfef76f221c1e3afa42d7e36964197742b04e93ba35"
+      },
+      {
+        "path": "public/components/terminal-package-store.ts",
+        "physicalLines": 177,
+        "nonblankLines": 169,
+        "sha256": "e94adbd12daf3eb358df0e7cb7e88c6290dd77693b9b0ddaa4fb93cfd717866a"
+      },
+      {
+        "path": "public/components/terminal-packages.ts",
+        "physicalLines": 200,
+        "nonblankLines": 191,
+        "sha256": "36c754a6c8d56060d7f09980ef16cecc29abfa805e42f8c495071e936547a050"
+      },
+      {
+        "path": "public/components/terminal-runtime.ts",
+        "physicalLines": 68,
+        "nonblankLines": 61,
+        "sha256": "2ff906254a1feaa11146c8692e8706cc7f98079bdf19a5e8f3cac742a6899846"
+      },
+      {
+        "path": "public/components/terminal-vm-worker.ts",
+        "physicalLines": 119,
+        "nonblankLines": 112,
+        "sha256": "a65454f35e721096deb33f8bbd2d37ddcb59dc0cdfe17d3c095f4d2c8fe5b1a0"
+      },
+      {
+        "path": "public/components/theme-toggle.ts",
+        "physicalLines": 38,
+        "nonblankLines": 34,
+        "sha256": "a67ef954ae955723e8f9c33a2957f01a0e98b9780306a7ed9d68334295606571"
+      },
+      {
+        "path": "public/components/transcript.ts",
+        "physicalLines": 150,
+        "nonblankLines": 136,
+        "sha256": "b01548b06dff2213472f8b5757888d18bb41bf3b6f6825fda3cc75806c5bd4d7"
+      },
+      {
+        "path": "public/components/typography-catalog.ts",
+        "physicalLines": 69,
+        "nonblankLines": 65,
+        "sha256": "5c6cb4fb65724e17d4af2f0eb3731f3814f05c5b0ce7fb56a9229fdfe62dacaa"
+      },
+      {
+        "path": "public/components/typography-download.ts",
+        "physicalLines": 118,
+        "nonblankLines": 109,
+        "sha256": "d2b46ed14d80160601517b30b8e06572fd32a3dc5203d0cab5b0f1f6749ff6aa"
+      },
+      {
+        "path": "public/components/ui.ts",
+        "physicalLines": 21,
+        "nonblankLines": 18,
+        "sha256": "1501efdba59f474b078b6b4407b0722638a868ae67f1f8641dc8a3a7bbf6ef02"
+      },
+      {
+        "path": "public/components/webnn-kv-probe.ts",
+        "physicalLines": 290,
+        "nonblankLines": 280,
+        "sha256": "d09ba2db98d23a64a471e109c06634e8dea30def98b8d40d16e20ecad71fd6f9"
+      },
+      {
+        "path": "public/components/webnn-pair-progress.ts",
+        "physicalLines": 97,
+        "nonblankLines": 92,
+        "sha256": "828e5fdbbbb0348e7b2fef5f90604ae3937464a61e9aeae35eaf3ad3b43b2279"
+      },
+      {
+        "path": "public/components/workspace.ts",
+        "physicalLines": 31,
+        "nonblankLines": 29,
+        "sha256": "009d9f00393db3727ebe5bbd9775c11400ea92e66680e86dbf5b08235b00c9b9"
+      },
+      {
+        "path": "scripts/analyze-types.mjs",
+        "physicalLines": 66,
+        "nonblankLines": 61,
+        "sha256": "989aacc524b93b2db98efa2f5c151b2812bcc885988d786b71f8a6a42a22decb"
+      },
+      {
+        "path": "scripts/omp-cli/build.mjs",
+        "physicalLines": 179,
+        "nonblankLines": 171,
+        "sha256": "7272b6e106515e34bd8e70dc5087190b92209ac687ab0bc857f08fad8a0c309c"
+      },
+      {
+        "path": "scripts/omp-cli/platform.mjs",
+        "physicalLines": 230,
+        "nonblankLines": 224,
+        "sha256": "2919a692da384c618da6817059be2b0f8ebc1e17259441e030fa9234b752302d"
+      },
+      {
+        "path": "scripts/omp-compat/inventory.mjs",
+        "physicalLines": 135,
+        "nonblankLines": 133,
+        "sha256": "89a2a67c043dd4f359be6cf614f9c7a80f506fa352eabbd9f78d8f2964a37fb6"
+      },
+      {
+        "path": "scripts/omp-compat/parity/core.mjs",
+        "physicalLines": 106,
+        "nonblankLines": 103,
+        "sha256": "e42f03f8066a331d044dc7cc5ad4b23df660066ec4511165d65012f7872e00d4"
+      },
+      {
+        "path": "scripts/omp-compat/platform-surface.mjs",
+        "physicalLines": 224,
+        "nonblankLines": 212,
+        "sha256": "7291fb08f026bf9da311e1f498b3341ec35d4bcafbe0d6d273dca4e35a9bd117"
+      },
+      {
+        "path": "scripts/omp-compat/policy/baseline.mjs",
+        "physicalLines": 37,
+        "nonblankLines": 35,
+        "sha256": "8417b4990ba03c9d9e395103c0c35f9f96230b0ea0f773e855c88651093bb971"
+      },
+      {
+        "path": "scripts/omp-compat/policy/baseline.test.mjs",
+        "physicalLines": 64,
+        "nonblankLines": 57,
+        "sha256": "b9aa66a3aff3ce3f52f6f059dfd4d42c28b9e3b5580b84ada3630f1801c640b6"
+      },
+      {
+        "path": "scripts/omp-compat/surface.mjs",
+        "physicalLines": 360,
+        "nonblankLines": 344,
+        "sha256": "7e9b00f00a3b417ab8f79b51e272248d70bd6a7d5977fa7b6a9241216cedd203"
+      },
+      {
+        "path": "scripts/omp-globals/color.ts",
+        "physicalLines": 107,
+        "nonblankLines": 98,
+        "sha256": "4d6f911cfe0bc77ec06c221ab95a36f82c07c219441cabaaa11b017e207fe130"
+      },
+      {
+        "path": "scripts/omp-globals/console.test.mjs",
+        "physicalLines": 108,
+        "nonblankLines": 101,
+        "sha256": "bee52346a8c6da344e1074f0b5205b0688f3b711eb21aa276634a808dd290889"
+      },
+      {
+        "path": "scripts/omp-globals/console.ts",
+        "physicalLines": 433,
+        "nonblankLines": 382,
+        "sha256": "1912b6a8a8bf0081c24f3145909847de00a498a8bab9d0e708e7049232a05889"
+      },
+      {
+        "path": "scripts/omp-globals/globals.test.mjs",
+        "physicalLines": 71,
+        "nonblankLines": 64,
+        "sha256": "d293376a820e722696dbde45833a29f4b072cfe3961b718d0a2b9dc83d5011e0"
+      },
+      {
+        "path": "scripts/omp-globals/hashing.ts",
+        "physicalLines": 164,
+        "nonblankLines": 149,
+        "sha256": "373410d4142ed3fbb20a4780677ee9bbdbbf4a26fe8263afde0c164553687a60"
+      },
+      {
+        "path": "scripts/omp-globals/install.ts",
+        "physicalLines": 74,
+        "nonblankLines": 71,
+        "sha256": "89af71c1e8e54626ecfdfa45a491b0ab14aeedacf321c8d0aca7f8246c978dea"
+      },
+      {
+        "path": "scripts/omp-native/build.rs",
+        "physicalLines": 110,
+        "nonblankLines": 105,
+        "sha256": "f037e3c1f453719e86143c3317002b2be5d25b800a94c888e4cf3f8a2d1195fc"
+      },
+      {
+        "path": "scripts/omp-native/edit/build.rs",
+        "physicalLines": 123,
+        "nonblankLines": 114,
+        "sha256": "c9100b6a5f3c6929ddb40858ce20af5eba02fe188ceb586b7557229b22dab258"
+      },
+      {
+        "path": "scripts/omp-native/edit/build.sh",
+        "physicalLines": 18,
+        "nonblankLines": 18,
+        "sha256": "7f08f46f5cb5f75bfb87846b4228dccdda35eafee0c6fde338618847dbfe0028"
+      },
+      {
+        "path": "scripts/omp-native/edit/edit.test.mjs",
+        "physicalLines": 202,
+        "nonblankLines": 190,
+        "sha256": "b4531921402e3f36f471ade47fbd20ea67bd07382361e39b32fe9a7507eb1ca7"
+      },
+      {
+        "path": "scripts/omp-native/edit/src/driver.rs",
+        "physicalLines": 120,
+        "nonblankLines": 106,
+        "sha256": "a685d184ca84fd5f6fd518a0ed2a4699c96e1024e2b97ea556d51683574c27e1"
+      },
+      {
+        "path": "scripts/omp-native/edit/src/lib.rs",
+        "physicalLines": 245,
+        "nonblankLines": 223,
+        "sha256": "e5d64ade2cc08337a222e12065e1864e5001455fd7ceed38b54fdd2d92c530b5"
+      },
+      {
+        "path": "scripts/omp-native/edit/src/projection.rs",
+        "physicalLines": 140,
+        "nonblankLines": 133,
+        "sha256": "e0a2f066b5da0f9bc371a02acc75af3a7a91e6e897c10be1baa61464cbe992d8"
+      },
+      {
+        "path": "scripts/omp-native/edit/src/recovery.rs",
+        "physicalLines": 44,
+        "nonblankLines": 39,
+        "sha256": "f2e29e6a014d317f9db7be167b18cfe618eac1ca35531d6186b953d6cbef6ffc"
+      },
+      {
+        "path": "scripts/omp-native/edit/test-runbun.ts",
+        "physicalLines": 49,
+        "nonblankLines": 48,
+        "sha256": "d8773ea962cfab9810979b7aea7ada2671ad2d4e091437fa11915c2bf39354bb"
+      },
+      {
+        "path": "scripts/omp-native/highlight/build.rs",
+        "physicalLines": 61,
+        "nonblankLines": 57,
+        "sha256": "8d19be1468281de0bf4b5769647874ce44e06f1106a8de71b1c8a1a2602b319d"
+      },
+      {
+        "path": "scripts/omp-native/highlight/src/lib.rs",
+        "physicalLines": 108,
+        "nonblankLines": 92,
+        "sha256": "7ddbadb24117cc1efb0af7a796269a118b75903d1114efb9e19b210cb792bf15"
+      },
+      {
+        "path": "scripts/omp-native/search/fixture.mjs",
+        "physicalLines": 109,
+        "nonblankLines": 103,
+        "sha256": "37090e639ef1b10fa68e3cdaf0643fa8bea1c7f20c7ae8fdc8f3f9ba2bddcc0c"
+      },
+      {
+        "path": "scripts/omp-native/search/probe.mjs",
+        "physicalLines": 112,
+        "nonblankLines": 111,
+        "sha256": "dbd3e58f9e85785af2b324f37e6238b6e1f0eac8b2f6a553e727922c77b87cf0"
+      },
+      {
+        "path": "scripts/omp-native/shell/build.rs",
+        "physicalLines": 54,
+        "nonblankLines": 52,
+        "sha256": "41924bbea4451c5d6686ba0b61eae38d3d316eedc583d56172fad1fea4d78af9"
+      },
+      {
+        "path": "scripts/omp-native/shell/protocol.ts",
+        "physicalLines": 33,
+        "nonblankLines": 29,
+        "sha256": "4847324b548039722af6eb269a66907024d43664d658fafc3a9165f9df033475"
+      },
+      {
+        "path": "scripts/omp-native/shell/runbun.ts",
+        "physicalLines": 266,
+        "nonblankLines": 254,
+        "sha256": "780e165caf0e576d4fa066e06fce53711f0be5aa9cd06a37dea33dec3fd4bb55"
+      },
+      {
+        "path": "scripts/omp-native/shell/src/lib.rs",
+        "physicalLines": 49,
+        "nonblankLines": 41,
+        "sha256": "4265b8c20cf78aa549f69271b2d5546debb76a6cd187aa34610ae4566126c309"
+      },
+      {
+        "path": "scripts/omp-native/src/lib.rs",
+        "physicalLines": 285,
+        "nonblankLines": 255,
+        "sha256": "f0721f7922f9fd264338c3b379cb1f388169fa259cf0884968e66a97c4eeafcc"
+      },
+      {
+        "path": "scripts/omp-native/tokenizer/build.rs",
+        "physicalLines": 86,
+        "nonblankLines": 80,
+        "sha256": "fb4f9d3af0d77b4bc07ce61022cded63c71ad5f262a352bdaadf20d22034ab6c"
+      },
+      {
+        "path": "scripts/omp-native/tokenizer/src/lib.rs",
+        "physicalLines": 82,
+        "nonblankLines": 70,
+        "sha256": "9921382fd426bf6518f849fba7e28c4103f0c7cffd5487779b908665f32af407"
+      },
+      {
+        "path": "scripts/omp-native/tokenizer/test.mjs",
+        "physicalLines": 114,
+        "nonblankLines": 110,
+        "sha256": "85ad47727fd2007f3e729a32fef31be5f8e479e098d102e12547298fe282b3b4"
+      },
+      {
+        "path": "scripts/omp-native/upstream.rs",
+        "physicalLines": 43,
+        "nonblankLines": 37,
+        "sha256": "d083e25aec427b36203895f08442143194d39b66beee14cbda338628651aed9e"
+      },
+      {
+        "path": "scripts/prepare-browser-omp.mjs",
+        "physicalLines": 151,
+        "nonblankLines": 142,
+        "sha256": "d5ade0738ff3db292cdd72aa5b1bf8fda159dc5ba3f7b7bd4ef0dd019fe85097"
+      },
+      {
+        "path": "scripts/probe-browser-omp.mjs",
+        "physicalLines": 395,
+        "nonblankLines": 386,
+        "sha256": "ee32a5385ad4ccb1aac851bf3e1c7c38566a92e7d433c04f71958a46c9fce01c"
+      },
+      {
+        "path": "scripts/probe-v86.mjs",
+        "physicalLines": 385,
+        "nonblankLines": 379,
+        "sha256": "586b388143926be4d6ba39794162b790afcc9bfe9e2145594843061e967bcdb1"
+      },
+      {
+        "path": "scripts/probe-webcontainers.mjs",
+        "physicalLines": 212,
+        "nonblankLines": 206,
+        "sha256": "636cc8ce6102aae2fe090e50ef352365cdb3b8207b2d0b51d0dc54d4852ebe7d"
+      },
+      {
+        "path": "scripts/runbun/frame.ts",
+        "physicalLines": 169,
+        "nonblankLines": 164,
+        "sha256": "65a2238028809a07bbcca85bf4d64997bcd01a7a3fc9566a2495782a906a14d0"
+      },
+      {
+        "path": "scripts/runbun/index.html",
+        "physicalLines": 10,
+        "nonblankLines": 10,
+        "sha256": "c67a8af8c69e836323b0ed8716154f35be6bfee58dcf2ae9d7fc8c2d87d67623"
+      },
+      {
+        "path": "scripts/runbun/prepare.mjs",
+        "physicalLines": 365,
+        "nonblankLines": 356,
+        "sha256": "873899616cd0e71ae65accbdbb2af61d996a764da2cfcaabcd3e3ea45f98a4ba"
+      },
+      {
+        "path": "scripts/runbun/probe.mjs",
+        "physicalLines": 247,
+        "nonblankLines": 244,
+        "sha256": "7eeb9b10b83e73185d76222d2c9ad51a488bfe029e3f743881dea2d268636882"
+      },
+      {
+        "path": "scripts/stage-github-int4.mjs",
+        "physicalLines": 114,
+        "nonblankLines": 110,
+        "sha256": "754604517c787d0779a1fe2b19d952109cbea6f49d64000abebf0b5f4499f98c"
+      },
+      {
+        "path": "scripts/summarize-v86-guest-profile.mjs",
+        "physicalLines": 81,
+        "nonblankLines": 78,
+        "sha256": "0f0f6400564ff6133409a8cdc85985d041a119b8e38c13768f40a5b8c07db390"
+      },
+      {
+        "path": "scripts/terminal-loader.mjs",
+        "physicalLines": 31,
+        "nonblankLines": 29,
+        "sha256": "5b8f2ad1a3f41301004877993464f6f43d3dbed5ed70b68b8c9fd7ba5fc6ee62"
+      },
+      {
+        "path": "test/analyze-types.test.mjs",
+        "physicalLines": 48,
+        "nonblankLines": 45,
+        "sha256": "946a19325ab52660b030a8f5e33b17bccd1dfd0671df9bdae6b500b4fbd785de"
+      },
+      {
+        "path": "test/asset-source-catalog.test.mjs",
+        "physicalLines": 166,
+        "nonblankLines": 157,
+        "sha256": "efab4be51109fc1e5039e469a5012685cf35b7ab5b365d429abde89000ee93e9"
+      },
+      {
+        "path": "test/build-stamp-offline.test.mjs",
+        "physicalLines": 37,
+        "nonblankLines": 36,
+        "sha256": "8ee7e30daa5b277112d2528b32383a3b8c97a4c98aa794d5e8f89d8b460d80b5"
+      },
+      {
+        "path": "test/build-stamp.test.mjs",
+        "physicalLines": 66,
+        "nonblankLines": 65,
+        "sha256": "0c5e3c761f322b11f0e6459ad40eb18202867d1d443b5a824145beee8240872b"
+      },
+      {
+        "path": "test/chat-surface.test.mjs",
+        "physicalLines": 69,
+        "nonblankLines": 68,
+        "sha256": "8168f7783574ce90100664c41d941b05e715a7244798af55b6a81ec29ff88b5a"
+      },
+      {
+        "path": "test/fp16-kv-handoff.test.mjs",
+        "physicalLines": 100,
+        "nonblankLines": 98,
+        "sha256": "de900209635f07eb0533de4c755a1a7ab650d99079fba13aa21a1c3bdcb6871e"
+      },
+      {
+        "path": "test/generation-intervals.test.mjs",
+        "physicalLines": 60,
+        "nonblankLines": 56,
+        "sha256": "7c648250cf71d99439cc1cb7d35ec3443e895c8a756bdc52505bfa0f8f0e88b9"
+      },
+      {
+        "path": "test/generation-ui.test.mjs",
+        "physicalLines": 118,
+        "nonblankLines": 117,
+        "sha256": "014c3594b1672dcf932a9d01db75210ee44917067c3e57d2908d6e19b24be1a1"
+      },
+      {
+        "path": "test/generation.test.mjs",
+        "physicalLines": 126,
+        "nonblankLines": 120,
+        "sha256": "627e8d612ae7a6ec1c5b33824171a798aac63de45c5430810366c63a6cd0f31e"
+      },
+      {
+        "path": "test/github-int4-directory.test.mjs",
+        "physicalLines": 39,
+        "nonblankLines": 38,
+        "sha256": "a823a097266dbdcc55d0320292f0aa9b595aa3d86b033c4ea5e4fd26864c46c4"
+      },
+      {
+        "path": "test/helpers/browser-entry.mjs",
+        "physicalLines": 114,
+        "nonblankLines": 110,
+        "sha256": "1983d7672d8ffa4311e270213273facc26df894749d3ff7af0b4cd154e012817"
+      },
+      {
+        "path": "test/ink-pulse.test.mjs",
+        "physicalLines": 106,
+        "nonblankLines": 105,
+        "sha256": "bdf97e9ed722e0a6f543ba26b916473675740ffb1ae57a60b62aea0d92735f73"
+      },
+      {
+        "path": "test/int4-prepare-source.test.mjs",
+        "physicalLines": 302,
+        "nonblankLines": 292,
+        "sha256": "5672db21ea6eb24001139bcb30776f7d398d2a8c80fadc75aa98cc516b2e90d9"
+      },
+      {
+        "path": "test/int4-source-settings.test.mjs",
+        "physicalLines": 127,
+        "nonblankLines": 117,
+        "sha256": "dbf3c1b1810c0f1cc7f05cd7b9f26f438db1e6856ebcf1bcf9bba622cad6249b"
+      },
+      {
+        "path": "test/int4-verify-worker.test.mjs",
+        "physicalLines": 261,
+        "nonblankLines": 249,
+        "sha256": "01ce5205a5da09b198b8a91fc4f3390a18473a610a541cd2417415fe28959c33"
+      },
+      {
+        "path": "test/k2-checkpoint.test.mjs",
+        "physicalLines": 56,
+        "nonblankLines": 53,
+        "sha256": "ec1f13bd57d620cb90b55ea037c4f66dd4dedf3106cc9e07bf8bdeeea4364f1f"
+      },
+      {
+        "path": "test/model-catalog.test.mjs",
+        "physicalLines": 33,
+        "nonblankLines": 29,
+        "sha256": "0e3434836260727fca774cf2792f4692a4f023156b9a052d3faffd6174db7a20"
+      },
+      {
+        "path": "test/model-feedback.test.mjs",
+        "physicalLines": 74,
+        "nonblankLines": 73,
+        "sha256": "00bdde13d9b845a0cea7e7897a67af5056ae62ad876ce86cd12903dc468ed8de"
+      },
+      {
+        "path": "test/model-preparation.test.mjs",
+        "physicalLines": 113,
+        "nonblankLines": 104,
+        "sha256": "b7dd5df0fcd9148c5272677b8c2e3da8f7b3d124b2b110d54d0f73bafc13cfda"
+      },
+      {
+        "path": "test/models-navigation.test.mjs",
+        "physicalLines": 33,
+        "nonblankLines": 32,
+        "sha256": "eb40c06cf013525872d8e1b808eacfa9e357804335ef0e7528b51c6b12f8b235"
+      },
+      {
+        "path": "test/offhand-font.test.mjs",
+        "physicalLines": 132,
+        "nonblankLines": 125,
+        "sha256": "8a2348572dcacefb168245d1b5b24990144e54be95339731f7768558b8ca92e0"
+      },
+      {
+        "path": "test/offline.test.mjs",
+        "physicalLines": 201,
+        "nonblankLines": 197,
+        "sha256": "f2abf20f3d1dd1159410840f23ec58069f0b3456eba4c8239703686230c762e2"
+      },
+      {
+        "path": "test/omp-session.test.mjs",
+        "physicalLines": 179,
+        "nonblankLines": 168,
+        "sha256": "59cd71c413aa992cbf618e56ae70235f17a3db1b5194b0c013ec3ca16e1e015e"
+      },
+      {
+        "path": "test/omp-shell-offline.test.mjs",
+        "physicalLines": 205,
+        "nonblankLines": 200,
+        "sha256": "2a6639222d40aa5884ac28ea1347d095b3e0f583c3928cd627d2c29b44e348d6"
+      },
+      {
+        "path": "test/omp-snapshot.test.mjs",
+        "physicalLines": 54,
+        "nonblankLines": 53,
+        "sha256": "fcb69628721ceb2aa168f023eb89f3d0162d5c36bdefaa5de8039e6e69eaafee"
+      },
+      {
+        "path": "test/onnx-int4.test.mjs",
+        "physicalLines": 24,
+        "nonblankLines": 22,
+        "sha256": "c80080e98a55958b31bbc2c1dd6917a438c71ea187b516221fad467d4fd0c38a"
+      },
+      {
+        "path": "test/onnx-load-ui.test.mjs",
+        "physicalLines": 116,
+        "nonblankLines": 114,
+        "sha256": "63e4b631da5763f9176f92596e5bd977cc0507b2d795fb46032dd60bc13e3750"
+      },
+      {
+        "path": "test/onnx-packed-browser.test.mjs",
+        "physicalLines": 229,
+        "nonblankLines": 226,
+        "sha256": "bc87da83740635e46ff0bf46aaf47b2ef4eaa17b70380b1b03869fc67b3c5a81"
+      },
+      {
+        "path": "test/onnx-packed-routes.test.mjs",
+        "physicalLines": 37,
+        "nonblankLines": 37,
+        "sha256": "89e85ca329fc2edca2fcbf3f59d7641346e720d14d139e10c136f94694c1aa73"
+      },
+      {
+        "path": "test/onnx-source.test.mjs",
+        "physicalLines": 105,
+        "nonblankLines": 100,
+        "sha256": "24e1c09a5e2ae20fce7a22cca0262c7b42afabd5b93235f600fdff8aff30bf50"
+      },
+      {
+        "path": "test/panel-type.test.mjs",
+        "physicalLines": 200,
+        "nonblankLines": 196,
+        "sha256": "6efa8c0f2f0da53a9e7bac7fca5f265c2a858aae5e8d94bbf0685e772cd7a713"
+      },
+      {
+        "path": "test/project-guest.test.mjs",
+        "physicalLines": 137,
+        "nonblankLines": 131,
+        "sha256": "e40d6e10c164783c352576d83860c3e3f3bcf513cb92861805480f92ce9cb37c"
+      },
+      {
+        "path": "test/project-mount.test.mjs",
+        "physicalLines": 102,
+        "nonblankLines": 97,
+        "sha256": "3d42acbd781c75605bd901dd4bd7a9b77418f0d8b2f003a2acbe0790254af472"
+      },
+      {
+        "path": "test/project-snapshot.test.mjs",
+        "physicalLines": 59,
+        "nonblankLines": 55,
+        "sha256": "425ae3834323bf9b22d6d8642b32c2d8bed585b958d9613612f808db587daa4b"
+      },
+      {
+        "path": "test/pwa-update.test.mjs",
+        "physicalLines": 128,
+        "nonblankLines": 124,
+        "sha256": "2ccac4ba15d4e816f2ca22075677e11980a65056787e1fa3f59b6278a2305335"
+      },
+      {
+        "path": "test/reading-font.test.mjs",
+        "physicalLines": 141,
+        "nonblankLines": 137,
+        "sha256": "b9c8c4e9a1feffb235dc360f86b305596e5efa7fd6d865b4d078afff1cd904d7"
+      },
+      {
+        "path": "test/real-int4.test.mjs",
+        "physicalLines": 50,
+        "nonblankLines": 49,
+        "sha256": "ed8287c0c9b860f6d5ce91c27ec03cb2080e81fa89515498e6fef811222e5fec"
+      },
+      {
+        "path": "test/runbun-server.test.mjs",
+        "physicalLines": 68,
+        "nonblankLines": 65,
+        "sha256": "9c6afe9dbd11ccda9b1c20314fb9ba2b22e43e35d41cb3eba4b89b11a2df2e6f"
+      },
+      {
+        "path": "test/search.test.mjs",
+        "physicalLines": 111,
+        "nonblankLines": 100,
+        "sha256": "d2c0644b9cc5c5e03dccfbba47524ac8888e638137315dd10b28503000addcbf"
+      },
+      {
+        "path": "test/selection-spectrum.test.mjs",
+        "physicalLines": 301,
+        "nonblankLines": 283,
+        "sha256": "300de31260fa198c5390aa7f5116787f3f185f17da359753dd314e7221e95686"
+      },
+      {
+        "path": "test/settings-task-ui.test.mjs",
+        "physicalLines": 81,
+        "nonblankLines": 79,
+        "sha256": "9cd3384007426a00a076eefdfa9f48b50c320d603c6e0121d129671fbf0457ca"
+      },
+      {
+        "path": "test/terminal-output.test.mjs",
+        "physicalLines": 50,
+        "nonblankLines": 45,
+        "sha256": "fc3fb5a027146d16f36f55f2423579f5e37be0e8f2d69e4babd8c0c9355b0269"
+      },
+      {
+        "path": "test/terminal-package-download.test.mjs",
+        "physicalLines": 85,
+        "nonblankLines": 80,
+        "sha256": "765a45f0ed513f1b0ad7ea8914a210aa462e77a9c3b2713d82b356ff4fb3ad92"
+      },
+      {
+        "path": "test/terminal-package-settings.test.mjs",
+        "physicalLines": 129,
+        "nonblankLines": 126,
+        "sha256": "f5e8bfcb387b575e867b1667a832766112dcd0e0c51dd2bb5f5e70aaced7547a"
+      },
+      {
+        "path": "test/terminal-package-spacing.test.mjs",
+        "physicalLines": 81,
+        "nonblankLines": 79,
+        "sha256": "e44da20e2c7580984b6f5ec1ef7d537654c463a220e0b7f2ac80e026e5a6e04f"
+      },
+      {
+        "path": "test/terminal-packages.browser.mjs",
+        "physicalLines": 294,
+        "nonblankLines": 281,
+        "sha256": "05143e049964decb0062ab6de4cf32b1f0f468eb7b98aead4846b89e3acc9621"
+      },
+      {
+        "path": "test/terminal-packages.test.mjs",
+        "physicalLines": 118,
+        "nonblankLines": 116,
+        "sha256": "275d377505cb7b428632f7367931a3723b5b3544f2870bddf40cee48623475f5"
+      },
+      {
+        "path": "test/terminal-pty.test.mjs",
+        "physicalLines": 92,
+        "nonblankLines": 92,
+        "sha256": "9a2c2181c15206321be9a7d4123dcdd07765b0d7af07163342d06146ff4ef85a"
+      },
+      {
+        "path": "test/terminal-responder.test.mjs",
+        "physicalLines": 53,
+        "nonblankLines": 52,
+        "sha256": "235d7735c700a2d917eee3fa79cf326f32e66f94317aba9156fce27d76efa51c"
+      },
+      {
+        "path": "test/terminal-shell-model-separation.test.mjs",
+        "physicalLines": 173,
+        "nonblankLines": 168,
+        "sha256": "381fe0b97d9b976adc2e3505e078aef7eb4cd84d0ed2ea290c7da73c048ad01e"
+      },
+      {
+        "path": "test/terminal-ui.test.mjs",
+        "physicalLines": 203,
+        "nonblankLines": 202,
+        "sha256": "f7c9df060697bdb0c378449ed3e29ccd295bcb734ecdc5a03663123ae188410f"
+      },
+      {
+        "path": "test/transcript.browser.mjs",
+        "physicalLines": 133,
+        "nonblankLines": 124,
+        "sha256": "bc74845d4d171b811fff53a285c1ba005cf67be2b498cec0b007f7f3d9462252"
+      },
+      {
+        "path": "test/transcript.test.mjs",
+        "physicalLines": 27,
+        "nonblankLines": 25,
+        "sha256": "219c23daa24feb596ed4a4c9bc8504753d03387b9c48b59feb272dbe16e94ff9"
+      },
+      {
+        "path": "test/typography-terminal.test.mjs",
+        "physicalLines": 110,
+        "nonblankLines": 110,
+        "sha256": "9ee8a9d9cca952c54572b3d89446d502f2a2a7dafbf588c832f088515d23f745"
+      },
+      {
+        "path": "test/ui-type-analyzer.test.mjs",
+        "physicalLines": 37,
+        "nonblankLines": 36,
+        "sha256": "d617396a6418d551d04e81deb5c83446b1340a3519032231d91f37ab79b3629d"
+      },
+      {
+        "path": "test/webnn-benchmark-ui.test.mjs",
+        "physicalLines": 262,
+        "nonblankLines": 259,
+        "sha256": "5b263fbcf2ea8f13e19c85ff7680f20896075f250b36d57197a4bece826980f1"
+      },
+      {
+        "path": "test/webnn-diagnostics.test.mjs",
+        "physicalLines": 23,
+        "nonblankLines": 21,
+        "sha256": "ae3ec4520097fa86c6e2c3e888ccc178ad654b69a51c3988d82501bf38da5434"
+      },
+      {
+        "path": "test/webnn-dispatch.test.mjs",
+        "physicalLines": 46,
+        "nonblankLines": 43,
+        "sha256": "cee006cc6a165ba758e03b3904169eccbc83a35751494cbe83566848b94edaf6"
+      },
+      {
+        "path": "test/webnn-kv-probe.test.mjs",
+        "physicalLines": 93,
+        "nonblankLines": 90,
+        "sha256": "32273aa2287c870ced98960c66bd93fd22826387b053d3fcecffb10903ef0a1d"
+      },
+      {
+        "path": "test/webnn-timing.test.mjs",
+        "physicalLines": 11,
+        "nonblankLines": 11,
+        "sha256": "b0f5b18893dbceabbd89c8fb95da4d6809f0b010713495c78c8d95732e7d7c5d"
+      },
+      {
+        "path": "test/workspace-shell.browser.mjs",
+        "physicalLines": 47,
+        "nonblankLines": 46,
+        "sha256": "055af2eb23eb8bb7afeb577575d7a1b6f35f7925e909530f460574733e7cd2bc"
+      },
+      {
+        "path": "test/workspace-shell.test.mjs",
+        "physicalLines": 117,
+        "nonblankLines": 110,
+        "sha256": "8fde3f9d606a52c19a1a5ccba0fb64973ab1dc42ebc74245c1af1fac3d7f09d4"
+      },
+      {
+        "path": "test/workspace.test.mjs",
+        "physicalLines": 136,
+        "nonblankLines": 134,
+        "sha256": "3a67e4a8e3b4681c9c5b500e1b34ec4f540a8b51a5feda141d584c4e899ffa46"
+      }
+    ]
+  }
+}

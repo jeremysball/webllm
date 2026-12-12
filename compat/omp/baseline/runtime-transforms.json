@@ -1,0 +1,4087 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Historical inventory of the released browser Run Bun preparation and OMP Rust source reuse, before modernization. Do not edit to approve changes to a candidate recipe.",
+  "scope": {
+    "included": [
+      "Every literal replacement in scripts/runbun/prepare.mjs in execution order (one row per replacement tuple).",
+      "Run Bun overlays and build configuration/asset staging, including locally added entry modules.",
+      "All Rust source adaptations for terminal, keys, diff, Mermaid, highlight, edit, shell and tokenizer; fan-out over enumerated Rust wrapper/import/function names is expanded. Assembly rows capture unmodified copies, selected module trees and generated module root glue separately."
+    ],
+    "excluded": [
+      "The CLI bundler module substitutions in scripts/omp-cli/platform.mjs are a separate inventory.",
+      "Rust ABI and capability coverage belong to the native export/usage inventory; handwritten runtime adapters are referenced as dependencies, not counted as upstream rewrites.",
+      "Global setup, license copies and locked dependency invocations are grouped in the relevant assembly row rather than counted as additional source edits."
+    ],
+    "interpretation": "Literal rows carry exact decoded source/replacement strings; target is checkout-relative. Rust find/change fields identify the operation (escaped whitespace, source ranges or descriptive selectors); Rust rows are not an executable patch. Coverage references are existing build or verification paths, not new verification, and incidental smoke is not semantic parity."
+  },
+  "upstream": {
+    "runBun": {
+      "git": "https://github.com/oddcelot/bun-webcontainer.git",
+      "commit": "711d3286e2e04b5309be6c3dfd6aa9d232d4a9c8",
+      "release": "v0.10.0",
+      "wasmArchive": "runbun-playground-0.10.0.tar.gz",
+      "wasmArchiveSha256": "1f9244bcdaf8d0b34c414a67f5cdf9384465cd255af3a1bb929353eb979e1c48",
+      "base": "/wllama/runbun/"
+    },
+    "omp": {
+      "git": "https://github.com/can1357/oh-my-pi.git",
+      "version": "19.4.11",
+      "commit": "466650e50829dfbc461ec28540dc2394d9cabe0f",
+      "archiveSha256": "d0841cb554dc64330b754c70528c48ea629a5d3bf884ecf599a31398bd12c546"
+    }
+  },
+  "sourceDigests": {
+    "scripts/runbun/prepare.mjs": "873899616cd0e71ae65accbdbb2af61d996a764da2cfcaabcd3e3ea45f98a4ba",
+    "scripts/runbun/index.html": "c67a8af8c69e836323b0ed8716154f35be6bfee58dcf2ae9d7fc8c2d87d67623",
+    "scripts/runbun/frame.ts": "65a2238028809a07bbcca85bf4d64997bcd01a7a3fc9566a2495782a906a14d0",
+    "public/components/runbun/model.js": "681a8bbbe4a365df30a1bf76d11ec700b829bcef65969a1e5603798f8253ae3f",
+    "scripts/omp-cli/build.mjs": "7272b6e106515e34bd8e70dc5087190b92209ac687ab0bc857f08fad8a0c309c",
+    "scripts/omp-native/build.rs": "f037e3c1f453719e86143c3317002b2be5d25b800a94c888e4cf3f8a2d1195fc",
+    "scripts/omp-native/upstream.rs": "d083e25aec427b36203895f08442143194d39b66beee14cbda338628651aed9e",
+    "scripts/omp-native/edit/build.rs": "c9100b6a5f3c6929ddb40858ce20af5eba02fe188ceb586b7557229b22dab258",
+    "scripts/omp-native/highlight/build.rs": "8d19be1468281de0bf4b5769647874ce44e06f1106a8de71b1c8a1a2602b319d",
+    "scripts/omp-native/shell/build.rs": "41924bbea4451c5d6686ba0b61eae38d3d316eedc583d56172fad1fea4d78af9",
+    "scripts/omp-native/tokenizer/build.rs": "fb4f9d3af0d77b4bc07ce61022cded63c71ad5f262a352bdaadf20d22034ab6c",
+    "scripts/omp-native/edit/build.sh": "7f08f46f5cb5f75bfb87846b4228dccdda35eafee0c6fde338618847dbfe0028",
+    "scripts/omp-native/shell/runbun.ts": "780e165caf0e576d4fa066e06fce53711f0be5aa9cd06a37dea33dec3fd4bb55",
+    "scripts/omp-native/shell/protocol.ts": "4847324b548039722af6eb269a66907024d43664d658fafc3a9165f9df033475"
+  },
+  "counts": {
+    "total": 207,
+    "assembly": 2,
+    "overlay": 5,
+    "literal-replace": 71,
+    "rust-transform": 103,
+    "rust-assembly": 26
+  },
+  "validations": {
+    "runbun-pin": {
+      "source": "scripts/runbun/prepare.mjs:55-81",
+      "contract": "Exact Git checkout; release-versus-commit diff on named Wasm inputs; SHA-256 on release tar; extraction must find every selected asset. Not a rebuild of those Wasm files."
+    },
+    "runbun-unique": {
+      "source": "scripts/runbun/prepare.mjs:42-53",
+      "contract": "Sequential exact match on the current text: each preimage is required exactly once. This is a structural check, not proof of the changed behavior."
+    },
+    "runbun-build": {
+      "source": "scripts/runbun/prepare.mjs:352-364",
+      "contract": "Frozen Bun dependency install without lifecycle scripts, Vite bundling, presence of frame/SW, then upstream hosting configuration. Does not typecheck all staged upstream sources or run browser probes."
+    },
+    "omp-publish": {
+      "source": "scripts/prepare-browser-omp.mjs:91-149",
+      "contract": "Require both entrypoints, native Wasm and notices, validate list membership and entry path, record hashes, then publish. No compatibility tests run as part of publish."
+    },
+    "runbun-help": {
+      "source": "scripts/runbun/probe.mjs (default mode)",
+      "contract": "Chromium loads the original CLI and checks exit status for --help."
+    },
+    "runbun-input": {
+      "source": "scripts/runbun/probe.mjs --interactive-proof",
+      "contract": "Chromium sends a real Down key; stock OMP provider-selection output moves to OpenAI. Does not assert resize."
+    },
+    "runbun-fs": {
+      "source": "scripts/runbun/probe.mjs --fs",
+      "contract": "Real worker checks Bun.file().stat() (file, directory, slice, URL, missing), private/public creation modes, rewrite, rename, chmod and UID. Does not expressly verify fchmod or propagation across workers."
+    },
+    "runbun-sqlite": {
+      "source": "scripts/runbun/probe.mjs --sqlite",
+      "contract": "Real bun:sqlite engine writes and reopens a row on Run Bun VFS. Does not assert held-path behavior with concurrently open database, WAL or SHM handles."
+    },
+    "runbun-offline": {
+      "source": "scripts/runbun/probe.mjs --offline-frame",
+      "contract": "Install the nested worker while online; switch Chromium context offline and require the frame handshake. Does not explicitly mutate its asset manifest to verify installation rejects bad artifacts."
+    },
+    "omp-real-browser": {
+      "source": "scripts/probe-browser-omp.mjs (stock and cpu-read profiles)",
+      "contract": "Shipped app in Chromium: K2 selected without setup, consent, offline stock /hotkeys, K2 tool call and exact project marker, no Linux fetch/cache/VM. The read-only profile narrows tools for model-driven read; no fixture for deterministic shell approval, edit/write/search, resize, or cancellation here."
+    },
+    "server-scope": {
+      "source": "test/runbun-server.test.mjs",
+      "contract": "Nested runtime assets served with isolation and MIME headers, no broad Service-Worker-Allowed header, no-cache for SW. This is server coverage, not SW fetch routing coverage."
+    },
+    "omp-session": {
+      "source": "test/omp-session.test.mjs",
+      "contract": "Session contract verifies K2 arguments, staged project exclusions, browser model dispatch and no project script opt-in; not a test of the runtime worker guards."
+    },
+    "omp-pin": {
+      "source": "scripts/omp-cli/build.mjs:40-53",
+      "contract": "Hash-check upstream archive before extraction in production path; some standalone Rust scripts only check the manifest version."
+    },
+    "rust-cargo": {
+      "source": "scripts/omp-cli/build.mjs:56-94",
+      "contract": "Build five locked Rust/Wasm targets and require emitted libraries. Checks compilation, not parity."
+    },
+    "rust-first-test": {
+      "source": "scripts/omp-native/upstream.rs:28-30",
+      "contract": "Currently no expected occurrence, uniqueness or suffix check for cfg(test) split and doc normalization."
+    },
+    "rust-literal": {
+      "source": "scripts/omp-native/upstream.rs:32-35; scripts/omp-native/edit/build.rs:37-40",
+      "contract": "Require at least one literal match; replace all occurrences without count or uniqueness check."
+    },
+    "rust-wrapper": {
+      "source": "scripts/omp-native/upstream.rs:37-43",
+      "contract": "Require named signature and delimiter markers. First match and textual boundaries, not syntax, shape or uniqueness."
+    },
+    "rust-edit": {
+      "source": "scripts/omp-native/edit/edit.test.mjs; scripts/omp-native/edit/test-runbun.ts",
+      "contract": "Edit Wasm fixtures exercise functional edits, snapshot and permission paths. Not a native-vs-browser comparison or a completeness assertion for src/grammars/prompts."
+    },
+    "rust-edit-sdk": {
+      "source": "scripts/omp-native/edit/build.sh:3-18",
+      "contract": "Require WASI SDK VERSION 27.0, Clang/AR and sysroot; export WASI C tools and RUSTC_BOOTSTRAP=xutf for the locked edit build."
+    },
+    "rust-highlight-count": {
+      "source": "scripts/omp-native/highlight/build.rs:42-58",
+      "contract": "Require readable/parsable captured grammar files and exactly 22 entries; no identity/uniqueness check for the grammar set."
+    },
+    "rust-tokenizer": {
+      "source": "scripts/omp-native/tokenizer/test.mjs",
+      "contract": "Counts checked against shared upstream fixture input and pinned expected results, not a comparison against a native executable."
+    },
+    "rust-shell": {
+      "source": "scripts/omp-native/shell/build.rs:10-36",
+      "contract": "Compile-time use of Serialize indirectly checks derives; per-field source replacements can silently miss. No separate locked shell approval native-parity runner identified in the preparation path."
+    },
+    "console-local": {
+      "source": "scripts/omp-globals/console.test.mjs",
+      "contract": "Behavioral tests for the Console adapter implementation. Wiring into Run Bun depends on bundling and real CLI startup."
+    },
+    "globals-local": {
+      "source": "scripts/omp-globals/globals.test.mjs",
+      "contract": "Behavioral tests for the global adapters. Wiring into Run Bun depends on bundling and startup."
+    }
+  },
+  "risks": [
+    {
+      "id": "literal-coupling",
+      "severity": "high",
+      "summary": "Formatting, comments and positional replacement ordering can break all 71 Run Bun matches; exact uniqueness fails closed but does not establish unchanged semantics. Runner/runtime message shape changes and SW route ordering are multi-site invariants."
+    },
+    {
+      "id": "untrusted-project",
+      "severity": "high",
+      "summary": "Startup safety depends on three independent runtime gates (configuration env, shell entry, and bunfig preloads including descendant starts), scoped VFS path resolution, and executable URI rejection. Host-facing fixture consent is not direct coverage of these worker source guards. Shell-specific and plugin/preload negative fixtures are still needed."
+    },
+    {
+      "id": "offline-boundary",
+      "severity": "high",
+      "summary": "Worker install and cached shell navigation depend on internal manifest, cache key, hash, route and preview semantics. The offline frame and full app probes check happy paths; no direct corrupted-manifest or negative preview-route fixture found in these checks."
+    },
+    {
+      "id": "partial-rust-guards",
+      "severity": "high",
+      "summary": "Native shared/edit string replacement checks only at least one match and replaces all. Shell approval serialization uses unchecked replace (missing optional-field rewrite can silently change JSON). First-match ranges, cfg(test) truncation, line filters, asset scans and generated paths are not structurally validated."
+    },
+    {
+      "id": "rust-asset-census",
+      "severity": "medium",
+      "summary": "Highlight requires 22 grammars but not identities. Tokenizer uses a manual Rust module allowlist and literal asset discovery; standalone source input checks version instead of digest unless built through the verified CLI assembly."
+    },
+    {
+      "id": "vfs-modes-and-locks",
+      "severity": "high",
+      "summary": "Filesystem mode propagation spans VFS clear/load/remove/rename, two mirror directions and all worker starts; direct tests present for local modes, not the entire cross-worker matrix. SQLite persistence probe does not cover native ownership/sidecar lifetime or concurrent lock handling."
+    },
+    {
+      "id": "startup-diagnostics",
+      "severity": "medium",
+      "summary": "The 240s Runner timeout and 180s module serving timeout can obscure timing regressions; frame/build existence and real CLI exit checks do not assert error propagation or a warm/cold startup bound."
+    },
+    {
+      "id": "validation-separation",
+      "severity": "high",
+      "summary": "Preparation validates pins, structural matching, builds and files but does not invoke behavioral fixtures or real Chromium. Most Rust paths have no independent native-vs-Wasm parity assertion. Keep deterministic CLI/worker probes separate from K2 inference smoke."
+    }
+  ],
+  "transforms": [
+    {
+      "id": "release.wasm",
+      "kind": "assembly",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 70,
+      "target": "apps/playground/omp-runtime-public/",
+      "change": "Stage only the compatible pinned prebuilt Wasm and verbatim licenses, rename third-party notices to runbun-wasm-licenses.txt.",
+      "reason": "Avoid rebuilding the complete upstream Bun Wasm project or copying unrelated playground assets.",
+      "dependencies": [
+        "Release archive dist/{bun_semver_wasm,bun_compress_wasm,bun_transpile_wasm,bun_bundle_wasm,bun_resolve_wasm,bun_fmt_wasm,bun_check_wasm,tsrs_ls_wasm,git,bun_shell_wasm,bun_htmlrewriter_wasm,bun_crypto_wasm}.wasm; release third-party-licenses.txt; checkout LICENSE.md"
+      ],
+      "validation": [
+        "runbun-pin",
+        "runbun-build",
+        "omp-publish"
+      ]
+    },
+    {
+      "id": "overlay.frame-html",
+      "kind": "overlay",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 84,
+      "target": "apps/playground/index.html",
+      "change": "Replace the entire upstream HTML via read/write (dereference a staged symlink).",
+      "reason": "Ship only the embedding frame, not an editor or playground launcher.",
+      "dependencies": [
+        "scripts/runbun/index.html"
+      ],
+      "validation": [
+        "runbun-build",
+        "runbun-offline",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "overlay.frame",
+      "kind": "overlay",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 85,
+      "target": "apps/playground/src/omp-frame.ts",
+      "change": "Add entrypoint; own narrow SW handshake, raw stdin/stdout, resize, VFS snapshot, model RPC and explicit registry/scripting consent.",
+      "reason": "Embed the real Run Bun Runner without giving its service worker root PWA scope.",
+      "dependencies": [
+        "scripts/runbun/frame.ts"
+      ],
+      "validation": [
+        "runbun-build",
+        "runbun-offline",
+        "runbun-input",
+        "omp-real-browser",
+        "server-scope"
+      ]
+    },
+    {
+      "id": "overlay.model",
+      "kind": "overlay",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 87,
+      "target": "apps/playground/src/omp-model.js",
+      "change": "Add existing model transport module unchanged.",
+      "reason": "Bridge CLI inference to the browser-hosted K2 provider on the synthetic model origin.",
+      "dependencies": [
+        "public/components/runbun/model.js"
+      ],
+      "validation": [
+        "runbun-build",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "overlay.globals",
+      "kind": "overlay",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 88,
+      "target": "apps/playground/src/worker/omp-globals/",
+      "change": "Copy module inputs; install via npm ci --ignore-scripts; stage THIRD-PARTY-LICENSE.txt as omp-globals-licenses.txt.",
+      "reason": "Provide browser-compatible Bun extensions and Node Console unavailable from pinned Run Bun.",
+      "dependencies": [
+        "scripts/omp-globals/*.ts and package{,-lock}.json"
+      ],
+      "validation": [
+        "runbun-build",
+        "omp-publish",
+        "globals-local",
+        "console-local"
+      ]
+    },
+    {
+      "id": "overlay.shell",
+      "kind": "overlay",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 100,
+      "target": "apps/playground/src/worker/{omp-shell.ts,omp-shell-protocol.ts}",
+      "change": "Copy Run Bun interpreter policy adapter and wire type definitions.",
+      "reason": "Keep native OMP shell approval but run permitted commands on the real Run Bun shell, with VFS scoping and explicit unavailable operations.",
+      "dependencies": [
+        "scripts/omp-native/shell/{runbun.ts,protocol.ts}"
+      ],
+      "validation": [
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "vite.public-dir",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 104,
+      "target": "apps/playground/vite.config.ts",
+      "find": "  define: {\n    // @babel/types",
+      "replace": "  publicDir: \"omp-runtime-public\",\n  define: {\n    // @babel/types",
+      "reason": "Stage only the selected release binaries and notices with the embedding frame.",
+      "dependencies": [
+        "release.wasm"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "vite.no-examples-submodule",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 105,
+      "target": "apps/playground/vite.config.ts",
+      "find": "examplesSubmodule(), configSchema()",
+      "replace": "configSchema()",
+      "reason": "Drop the editor examples preflight; OMP never needs the public playground examples/submodule.",
+      "dependencies": [
+        "upstream examplesSubmodule plugin"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "vite.embedding-plugins",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 106,
+      "target": "apps/playground/vite.config.ts",
+      "find": "serviceWorker(), configureDist(), workerRoutesDev(), unkernelImages(), pageReportDev()",
+      "replace": "serviceWorker(), workerRoutesDev(), pageReportDev()",
+      "reason": "Omit ordinary playground dist configuration and unkernel image staging; keep the nested worker and later configure the output explicitly.",
+      "dependencies": [
+        "upstream serviceWorker plugin",
+        "assembly.hosting"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "vite.frame-entry-only",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 107,
+      "target": "apps/playground/vite.config.ts",
+      "find": "input: { index: \"index.html\", embed: \"embed.html\", configure: \"configure.html\", host: \"host.html\", element: \"embed-element/index.ts\" }",
+      "replace": "input: { index: \"index.html\" }",
+      "reason": "Build the embedded OMP frame instead of playground editor, configure, host or custom element entrypoints.",
+      "dependencies": [
+        "overlay.frame-html"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "vite.no-generated-rust-notices",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 109,
+      "target": "apps/playground/vite.config.ts",
+      "find": ", ...rustNotices(BUN_VERSION)",
+      "replace": "",
+      "reason": "Use the release archive's shipped Wasm notices rather than generating notices during this trimmed build.",
+      "dependencies": [
+        "release.wasm"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.start-timeout",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 112,
+      "target": "apps/playground/src/runner.ts",
+      "find": "const START_TIMEOUT = 15000;",
+      "replace": "const START_TIMEOUT = 240000;",
+      "reason": "Allow stock CLI module processing and startup up to four minutes instead of 15 seconds.",
+      "dependencies": [
+        "runner.surface",
+        "sw.deadline"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.surface",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 113,
+      "target": "apps/playground/src/runner.ts",
+      "find": "export class Runner {",
+      "replace": "export interface OmpBoot {\n  cwd: string;\n  env: Record<string, string>;\n  projectScripts: boolean;\n}\n\nexport class Runner {\n  ompBoot?: OmpBoot;\n  onOmpOutput?: (fd: 1 | 2, bytes: Uint8Array) => void;\n  onOmpFetch?: (request: unknown, reply: MessagePort) => void;",
+      "reason": "Carry exact cwd, host-provided environment and project-script grant plus hooks for raw stdio and model RPC.",
+      "dependencies": [
+        "overlay.frame",
+        "worker.host-boot"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.stdio",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 123,
+      "target": "apps/playground/src/runner.ts",
+      "find": "      else if (m.type === \"stdin-wait\") {",
+      "replace": "      else if (m.type === \"stdio\") this.onOmpOutput?.(m.fd, m.data);\n      else if (m.type === \"stdin-wait\") {",
+      "reason": "Deliver byte-preserving stdout/stderr to the host rather than reconstructing terminal output from log lines.",
+      "dependencies": [
+        "runner.surface",
+        "worker.host-boot"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-input",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "runner.forward-boot",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 125,
+      "target": "apps/playground/src/runner.ts",
+      "find": "debug, tty: this.ttySize });",
+      "replace": "debug, tty: this.ttySize, ompBoot: this.ompBoot });",
+      "reason": "Pass OMP-specific boot settings on the top-level Worker start message.",
+      "dependencies": [
+        "runner.surface",
+        "worker.host-boot"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-input",
+        "omp-real-browser",
+        "omp-session"
+      ]
+    },
+    {
+      "id": "runner.forward-model-rpc",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 126,
+      "target": "apps/playground/src/runner.ts",
+      "find": "    if (m.type === \"lazy-read\")",
+      "replace": "    if (m.type === \"omp-fetch\") this.onOmpFetch?.(m.request, m.reply);\n    else if (m.type === \"lazy-read\")",
+      "reason": "Forward a worker model fetch and transferable reply port to the embedding frame before other control messages.",
+      "dependencies": [
+        "runner.surface",
+        "worker.model-origin"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "runner.child-boot",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 128,
+      "target": "apps/playground/src/runner.ts",
+      "find": "cwd: m.cwd, env: m.env }, ...thread",
+      "replace": "cwd: m.cwd, env: m.env }, ompBoot: this.ompBoot, ...thread",
+      "reason": "Preserve the OMP boot policy in Runner-dispatched child starts.",
+      "dependencies": [
+        "runner.surface",
+        "worker.project-preload-global"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.propagate-error",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 129,
+      "target": "apps/playground/src/runner.ts",
+      "find": "this.log(\"error\", \"worker start timed out\");\n      }",
+      "replace": "this.log(\"error\", \"worker start timed out\");\n      } else if (o.kind === \"error\") {\n        throw new Error(o.message);\n      }",
+      "reason": "Surface an explicit worker startup error rather than reporting a generic timeout or successful start.",
+      "dependencies": [
+        "upstream Runner start outcome protocol"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "worker.import-adapters",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 133,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "import { BASE } from \"../base\";",
+      "replace": "import { BASE } from \"../base\";\nimport { installOmpBunGlobals } from \"./omp-globals/install\";\nimport { pathToFileURL, fileURLToPath } from \"./node/url\";\nimport { statBunFile } from \"./node/fs\";\nimport { holdsPath } from \"./node/sqliteEngine\";\nimport { installOmpShell } from \"./omp-shell\";\nimport { modelOrigin, fetchLocalModel } from \"../omp-model.js\";",
+      "reason": "Bring in Bun globals, URL helpers, VFS stats and SQLite handle queries, shell restrictions and model transport.",
+      "dependencies": [
+        "overlay.globals",
+        "overlay.shell",
+        "overlay.model",
+        "sqlite.expose-engine-query",
+        "node-fs.bun-file-stat-helper"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-help",
+        "globals-local"
+      ]
+    },
+    {
+      "id": "worker.model-origin",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 140,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "  if (url.startsWith(\"s3:\")) return s3.fetchUrl(url, init);",
+      "replace": "  if (new URL(url).hostname === new URL(modelOrigin).hostname) {\n    return fetchLocalModel(new Request(input, init), post);\n  }\n  if (url.startsWith(\"s3:\")) return s3.fetchUrl(url, init);",
+      "reason": "Intercept only the synthetic model hostname and forward through the host transport before Run Bun's regular fetch branches.",
+      "dependencies": [
+        "overlay.model",
+        "runner.forward-model-rpc"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "worker.bun-file-stat",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 142,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "  #read() {\n    const d = vfs.readBytes(this.name);",
+      "replace": "  stat() {\n    return statBunFile(this.name, this.#given);\n  }\n  #read() {\n    const d = vfs.readBytes(this.name);",
+      "reason": "Expose async Bun.file stat from Run Bun VFS, preserving original error path even for sliced files and URL input.",
+      "dependencies": [
+        "node-fs.bun-file-stat-helper"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "worker.install-runtime",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 147,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "  if (proc) {\n    // A child process:",
+      "replace": "  const omp = e.data.ompBoot;\n  ompProjectScripts = !omp || omp.projectScripts;\n  Object.assign(globalThis, {\n    ompNativeProcessStartTime: e.data.thread?.ompProcessStartTime ?? performance.timeOrigin,\n  });\n    try {\n      installOmpBunGlobals(g.Bun, !e.data.thread, { CryptoHasher, pathToFileURL, fileURLToPath });\n      for (const [file, key] of [\n        [\"terminal\", \"ompNativeTerminalWasm\"],\n        [\"tokenizer\", \"ompNativeTokenizerWasm\"],\n        [\"edit\", \"ompNativeEditWasm\"],\n        [\"highlight\", \"ompNativeHighlightWasm\"],\n        [\"shell-approval\", \"ompNativeShellApprovalWasm\"],\n      ] as const) {\n        const bytes = vfs.readBytes(`omp/native/${file}.wasm`);\n        if (bytes) Object.assign(globalThis, { [key]: await WebAssembly.compile(bytes) });\n      }\n      if (!proc) Object.assign(globalThis, {\n        ompNativeOwnsSqliteVfs: true,\n        ompNativeSqliteHoldsPath: (path: string) => holdsPath(nodePath.resolve(path)),\n      });\n      if (vfs.readBytes(\"omp/native/shell-approval.wasm\")) {\n        installOmpShell(shellHost(await loadShellWasm()), process,\n          ({ argv, shell, env }) => \"script\" in launchOf(argv, shell.cwd, has, read, env.PATH, listDirs));\n      }\n    } catch (err) {\n      uncaught(err, \"uncaughtException\");\n      return;\n    }\n  if (proc) {\n    // A child process:",
+      "reason": "Install globals before CLI import, compile five staged native Wasm modules, expose process time/SQLite ownership, and install guarded shell on the real Run Bun host.",
+      "dependencies": [
+        "worker.import-adapters",
+        "process.thread-start-time",
+        "process.reject-uri-file",
+        "upstream launchOf and loadShellWasm",
+        "OMP CLI native assets"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-help",
+        "runbun-input",
+        "omp-real-browser",
+        "globals-local"
+      ]
+    },
+    {
+      "id": "worker.host-boot",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 178,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "    Object.assign(env, readConfig((path) => vfs.readText(path)).env);",
+      "replace": "    if (!omp || omp.projectScripts) {\n      Object.assign(env, readConfig((path) => vfs.readText(path)).env);\n    }\n    if (omp) {\n      Object.assign(env, omp.env);\n      process.chdir(omp.cwd);\n      setRawStdio((fd, data) => post({ type: \"stdio\", fd, data }, [data.buffer]));\n    }",
+      "reason": "Respect script config consent; apply the explicit host environment and cwd and attach raw stdio for OMP launches.",
+      "dependencies": [
+        "runner.forward-boot",
+        "runner.stdio"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-input",
+        "omp-real-browser",
+        "omp-session"
+      ]
+    },
+    {
+      "id": "worker.project-shell-entry",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 186,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "  if (!proc && isShellCommand(e.data.entry,",
+      "replace": "  if (!proc && (!omp || omp.projectScripts) && isShellCommand(e.data.entry,",
+      "reason": "Do not automatically interpret an entry as a shell command unless the embedding OMP grant allows project scripts.",
+      "dependencies": [
+        "runner.forward-boot",
+        "upstream isShellCommand"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "omp-session"
+      ]
+    },
+    {
+      "id": "worker.project-preload-start",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 188,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "        const bunfig = bunfigPreloadSpecs(false);",
+      "replace": "        const bunfig = !omp || omp.projectScripts ? bunfigPreloadSpecs(false) : [];",
+      "reason": "Do not resolve bunfig preload hooks for an untrusted OMP launch.",
+      "dependencies": [
+        "runner.forward-boot",
+        "upstream bunfigPreloadSpecs"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "omp-session"
+      ]
+    },
+    {
+      "id": "worker.project-preload-global",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 190,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "function bunfigPreloadSpecs(test: boolean): string[] {",
+      "replace": "let ompProjectScripts = true;\nfunction bunfigPreloadSpecs(test: boolean): string[] {\n  if (!ompProjectScripts) return [];",
+      "reason": "Guard all preload call sites, including nested/test paths using the shared helper.",
+      "dependencies": [
+        "worker.install-runtime",
+        "runner.child-boot",
+        "upstream bunfigPreloadSpecs"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "omp-session"
+      ]
+    },
+    {
+      "id": "worker.avoid-implicit-bin-discovery",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 191,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "  if (e.data.entry.startsWith(\"node_modules/\") &&",
+      "replace": "  if (!omp && e.data.entry.startsWith(\"node_modules/\") &&",
+      "reason": "Do not take the playground package-bin discovery branch on a pinned OMP launch.",
+      "dependencies": [
+        "runner.forward-boot",
+        "upstream runtime entry dispatch"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-help",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "process.reject-uri-file",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 195,
+      "target": "apps/playground/src/worker/processes.ts",
+      "find": "  const file = (p: string) => {\n    const path = projectPath(cwd, p);",
+      "replace": "  const file = (p: string) => {\n    if (/(?:^|\\/)[a-z][a-z\\d+.-]*:(?:\\/|$)/i.test(p)) return undefined;\n    const path = projectPath(cwd, p);",
+      "reason": "Do not reinterpret URI-like commands as local VFS executable names in launchOf; shell policy depends on launch classification.",
+      "dependencies": [
+        "upstream launchOf projectPath and candidate callbacks",
+        "overlay.shell"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "process.thread-start-time",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 197,
+      "target": "apps/playground/src/worker/processes.ts",
+      "find": "cwd: opts.cwd, env: opts.env, thread, port }, [port, ...transfer]);",
+      "replace": "cwd: opts.cwd, env: opts.env, thread: { ...thread, ompProcessStartTime: (globalThis as typeof globalThis & { ompNativeProcessStartTime?: number }).ompNativeProcessStartTime }, port }, [port, ...transfer]);",
+      "reason": "Give nested threads the same process identity time as their parent for OMP process/lease behavior.",
+      "dependencies": [
+        "worker.install-runtime",
+        "OMP process compatibility adapter"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "shell.options-resolver",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 201,
+      "target": "apps/playground/src/shell/interp.ts",
+      "find": "  home?: string;",
+      "replace": "  resolvePath?: (cwd: string, path: string) => string;\n  home?: string;",
+      "reason": "Allow a caller to enforce path access centrally instead of using the interpreter's default resolver at every call site.",
+      "dependencies": [
+        "overlay.shell"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "shell.glob-resolver-signature",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 202,
+      "target": "apps/playground/src/shell/interp.ts",
+      "find": "function globMatch(fs: ShellFs, cwd: string, { pattern, meta }: Glob): string[] {",
+      "replace": "function globMatch(fs: ShellFs, cwd: string, { pattern, meta }: Glob, resolve: typeof resolvePath = resolvePath): string[] {",
+      "reason": "Allow glob traversal to use the embedding shell's guarded path resolver.",
+      "dependencies": [
+        "shell.options-resolver"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "shell.glob-prefix",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 204,
+      "target": "apps/playground/src/shell/interp.ts",
+      "find": "  const root = resolvePath(cwd, prefix || \".\");",
+      "replace": "  const root = resolve(cwd, prefix || \".\");",
+      "reason": "Resolve the glob traversal prefix through the supplied resolver before accessing VFS.",
+      "dependencies": [
+        "shell.glob-resolver-signature"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "shell.test-resolver",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 205,
+      "target": "apps/playground/src/shell/interp.ts",
+      "find": "this.opts.fs.stat(resolvePath(env.cwd, a))",
+      "replace": "this.opts.fs.stat((this.opts.resolvePath ?? resolvePath)(env.cwd, a))",
+      "reason": "Apply the guarded resolver to the interpreter's conditional filesystem stat.",
+      "dependencies": [
+        "shell.options-resolver"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "shell.script-resolver",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 206,
+      "target": "apps/playground/src/shell/interp.ts",
+      "find": "const file = resolvePath(env.cwd, words[0]!);",
+      "replace": "const file = (this.opts.resolvePath ?? resolvePath)(env.cwd, words[0]!);",
+      "reason": "Use the guarded resolver to resolve interpreter script file operands.",
+      "dependencies": [
+        "shell.options-resolver",
+        "overlay.shell"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "shell.command-path-resolver",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 207,
+      "target": "apps/playground/src/shell/interp.ts",
+      "find": "path: (p) => resolvePath(env.cwd, p),",
+      "replace": "path: (p) => (this.opts.resolvePath ?? resolvePath)(env.cwd, p),",
+      "reason": "Use the guarded resolver for CommandCtx path queries such as redirects and builtins.",
+      "dependencies": [
+        "shell.options-resolver",
+        "overlay.shell"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "shell.forward-glob-resolver",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 208,
+      "target": "apps/playground/src/shell/interp.ts",
+      "find": "globMatch(this.opts.fs, env.cwd, g)",
+      "replace": "globMatch(this.opts.fs, env.cwd, g, this.opts.resolvePath)",
+      "reason": "Pass the custom resolver into glob expansion rather than silently using the default.",
+      "dependencies": [
+        "shell.glob-resolver-signature",
+        "shell.glob-prefix"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "vfs.mode-state",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 213,
+      "target": "packages/vfs/vfs.ts",
+      "find": "  readonly dirs = new Set<string>();",
+      "replace": "  readonly dirs = new Set<string>();\n  readonly modes = new Map<string, number>();\n  private modeListeners = new Set<(path: string, mode: number) => void>();\n  onMode(fn: (path: string, mode: number) => void) {\n    this.modeListeners.add(fn);\n    return () => void this.modeListeners.delete(fn);\n  }\n  setMode(path: string, mode: number) {\n    const key = norm(path);\n    this.modes.set(key, mode);\n    for (const fn of this.modeListeners) fn(key, mode);\n  }",
+      "reason": "Store normalized-path virtual permissions and emit mode changes so OMP ownership leases see secure modes.",
+      "dependencies": [
+        "upstream VFS normalize",
+        "node-fs.stats-mode"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ]
+    },
+    {
+      "id": "vfs.clear-modes",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 225,
+      "target": "packages/vfs/vfs.ts",
+      "find": "    this.mtimes.clear();",
+      "replace": "    this.mtimes.clear();\n    this.modes.clear();",
+      "reason": "Clear mode metadata with VFS file and directory state to avoid bleeding old permissions into a new session.",
+      "dependencies": [
+        "vfs.mode-state"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ],
+      "coverageNote": "runbun-fs (partial)"
+    },
+    {
+      "id": "vfs.load-modes-interface",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 226,
+      "target": "packages/vfs/vfs.ts",
+      "find": "  load(files: Map<string, FileData>, dirs: Set<string>) {",
+      "replace": "  load(files: Map<string, FileData>, dirs: Set<string>, modes: Map<string, number> = new Map()) {",
+      "reason": "Receive a mode map on initial VFS load while preserving non-OMP callers.",
+      "dependencies": [
+        "vfs.mode-state",
+        "worker.load-modes"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "vfs.load-modes-state",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 228,
+      "target": "packages/vfs/vfs.ts",
+      "find": "    for (const d of dirs) this.dirs.add(d);",
+      "replace": "    for (const d of dirs) this.dirs.add(d);\n    for (const [k, mode] of modes) this.modes.set(k, mode);",
+      "reason": "Restore mode metadata along with file/directory snapshots.",
+      "dependencies": [
+        "vfs.load-modes-interface",
+        "worker.load-modes"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "vfs.remove-modes",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 230,
+      "target": "packages/vfs/vfs.ts",
+      "find": "    const pre = p + \"/\";\n    for (const k of [...this.files.keys()]) {",
+      "replace": "    const pre = p + \"/\";\n    for (const key of this.modes.keys()) if (key === p || key.startsWith(pre)) this.modes.delete(key);\n    for (const k of [...this.files.keys()]) {",
+      "reason": "Delete stale permissions for a removed path and descendants.",
+      "dependencies": [
+        "vfs.mode-state",
+        "upstream VFS removal traversal"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "vfs.rename-mode-capture",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 232,
+      "target": "packages/vfs/vfs.ts",
+      "find": "    const pre = a + \"/\";\n    // The directories to move",
+      "replace": "    const pre = a + \"/\";\n    const modes = [...this.modes].filter(([key]) => key === a || key.startsWith(pre));\n    for (const [key] of modes) this.modes.delete(key);\n    // The directories to move",
+      "reason": "Capture/remove mode metadata from the old subtree before its files are moved.",
+      "dependencies": [
+        "vfs.mode-state",
+        "vfs.rename-mode-restore"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ],
+      "coverageNote": "runbun-fs (partial)"
+    },
+    {
+      "id": "vfs.rename-mode-restore",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 234,
+      "target": "packages/vfs/vfs.ts",
+      "find": "    }\n  }\n\n  mkdir(path: string) {",
+      "replace": "    }\n    for (const [key, mode] of modes) this.setMode(b + key.slice(a.length), mode);\n  }\n\n  mkdir(path: string) {",
+      "reason": "Remap saved permissions onto destination paths and notify listeners after rename.",
+      "dependencies": [
+        "vfs.rename-mode-capture",
+        "runner.observe-modes"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ],
+      "coverageNote": "runbun-fs (partial)"
+    },
+    {
+      "id": "node-fs.mirror-mode-op",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 238,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "type Mirror = (op: \"write\" | \"mkdir\" | \"remove\" | \"rename\",",
+      "replace": "type Mirror = (op: \"write\" | \"mkdir\" | \"remove\" | \"rename\" | \"mode\",",
+      "reason": "Extend worker filesystem mirror protocol to carry a numeric mode update.",
+      "dependencies": [
+        "vfs.mode-state",
+        "runner.receive-mode"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "node-fs.stats-mode",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 240,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "    this.mode = dir ? 0o40755 : 0o100644;",
+      "replace": "    this.mode = (dir ? 0o40000 : 0o100000) | (vfs.modes.get(key) ?? (dir ? 0o755 : 0o644));",
+      "reason": "Report file/directory type unioned with explicit VFS permission bits and conventional defaults.",
+      "dependencies": [
+        "vfs.mode-state"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ]
+    },
+    {
+      "id": "node-fs.bun-file-stat-helper",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 242,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "class Dirent {",
+      "replace": "export function statBunFile(key: string, path: string): Promise<Stats> {\n  return tracked((async () => {\n    const stats = statOf(key);\n    if (!stats) throw asyncError(fsError(\"ENOENT\", \"stat\", path));\n    return stats;\n  })());\n}\n\nclass Dirent {",
+      "reason": "Return the tracked VFS Stats used by node:fs or proper async ENOENT on missing paths.",
+      "dependencies": [
+        "node-fs.stats-mode",
+        "upstream statOf tracked and fsError"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ]
+    },
+    {
+      "id": "node-fs.open-mode-signature",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 251,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "function openSync(p: unknown, flags?: string | number, _mode?: number): number {",
+      "replace": "function openSync(p: unknown, flags?: string | number, mode = 0o666): number {",
+      "reason": "Use Bun-compatible default mode for new files rather than ignoring the supplied argument.",
+      "dependencies": [
+        "node-fs.open-created-mode"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ]
+    },
+    {
+      "id": "node-fs.open-created-mode",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 253,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "    put(k, \"\");\n  }\n  const fd = nextFd++;",
+      "replace": "    put(k, \"\");\n    vfs.setMode(k, mode & 0o7777 & ~0o22);\n    mirror(\"mode\", k, vfs.modes.get(k));\n  }\n  const fd = nextFd++;",
+      "reason": "Apply umask 022 and publish permission metadata only when open creates a file.",
+      "dependencies": [
+        "node-fs.open-mode-signature",
+        "node-fs.mirror-mode-op"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ],
+      "coverageNote": "runbun-fs (partial)"
+    },
+    {
+      "id": "node-fs.write-created-mode",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 255,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "  put(k, out);\n}\n\nconst appendFileSync",
+      "replace": "  put(k, out);\n  if (cur === undefined) {\n    vfs.setMode(k, (o.mode ?? 0o666) & 0o7777 & ~0o22);\n    mirror(\"mode\", k, vfs.modes.get(k));\n  }\n}\n\nconst appendFileSync",
+      "reason": "Apply requested mode/umask on writeFile creation and preserve existing permissions on rewrite.",
+      "dependencies": [
+        "node-fs.mirror-mode-op"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ]
+    },
+    {
+      "id": "node-fs.mkdir-mode",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 257,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "  const recursive = typeof opts === \"object\" && !!opts?.recursive;",
+      "replace": "  const recursive = typeof opts === \"object\" && !!opts?.recursive;\n  const mode = (typeof opts === \"number\" ? opts : opts?.mode ?? 0o777) & 0o7777 & ~0o22;",
+      "reason": "Honor numeric or option mode for mkdir with the virtual umask.",
+      "dependencies": [
+        "node-fs.mkdir-recursive-mode",
+        "node-fs.mkdir-single-mode"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ]
+    },
+    {
+      "id": "node-fs.mkdir-track-new",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 259,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "    let first: string | undefined;\n    for (let i = 1;",
+      "replace": "    let first: string | undefined;\n    const created: string[] = [];\n    for (let i = 1;",
+      "reason": "Track newly created recursive directory components separately from existing directories.",
+      "dependencies": [
+        "node-fs.mkdir-mark-new",
+        "node-fs.mkdir-recursive-mode"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ],
+      "coverageNote": "runbun-fs (partial)"
+    },
+    {
+      "id": "node-fs.mkdir-mark-new",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 261,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "      if (!isDir(sub)) first ??= sub;",
+      "replace": "      if (!isDir(sub)) { first ??= sub; created.push(sub); }",
+      "reason": "Add each missing component to the list that receives requested mode; retain return value of first created path.",
+      "dependencies": [
+        "node-fs.mkdir-track-new",
+        "node-fs.mkdir-recursive-mode"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ],
+      "coverageNote": "runbun-fs (partial)"
+    },
+    {
+      "id": "node-fs.mkdir-recursive-mode",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 263,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "    makeDir(k);\n    return \"/\" + first;",
+      "replace": "    makeDir(k);\n    for (const sub of created) { vfs.setMode(sub, mode); mirror(\"mode\", sub, mode); }\n    return \"/\" + first;",
+      "reason": "Assign mode to each created component and mirror it without altering existing ancestors.",
+      "dependencies": [
+        "node-fs.mkdir-mode",
+        "node-fs.mkdir-mark-new",
+        "node-fs.mirror-mode-op"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ]
+    },
+    {
+      "id": "node-fs.mkdir-single-mode",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 265,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "  makeDir(k);\n}\n\nfunction rmSync",
+      "replace": "  makeDir(k);\n  vfs.setMode(k, mode);\n  mirror(\"mode\", k, mode);\n}\n\nfunction rmSync",
+      "reason": "Store and mirror nonrecursive mkdir's requested mode.",
+      "dependencies": [
+        "node-fs.mkdir-mode",
+        "node-fs.mirror-mode-op"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ],
+      "coverageNote": "runbun-fs (partial)"
+    },
+    {
+      "id": "node-fs.chmod",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 267,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "  chmodSync: touchSync(\"chmod\"),",
+      "replace": "  chmodSync: (p: unknown, mode: number) => {\n    const pth = toPath(p);\n    const k = keyOf(pth);\n    if (!exists(k)) throw fsError(\"ENOENT\", \"chmod\", pth);\n    vfs.setMode(k, mode & 0o7777);\n    mirror(\"mode\", k, mode & 0o7777);\n  },",
+      "reason": "Implement path chmod, including ENOENT and mirrored metadata instead of a touch-only stand-in.",
+      "dependencies": [
+        "vfs.mode-state",
+        "node-fs.mirror-mode-op"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-fs"
+      ]
+    },
+    {
+      "id": "node-fs.fchmod",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 274,
+      "target": "apps/playground/src/worker/node/fs.ts",
+      "find": "  fchmodSync: (fd: number) => void getFd(fd, \"fchmod\"),",
+      "replace": "  fchmodSync: (fd: number, mode: number) => { const f = getFd(fd, \"fchmod\"); vfs.setMode(f.key, mode & 0o7777); mirror(\"mode\", f.key, mode & 0o7777); },",
+      "reason": "Implement descriptor chmod instead of validating the descriptor and doing nothing.",
+      "dependencies": [
+        "upstream getFd",
+        "vfs.mode-state",
+        "node-fs.mirror-mode-op"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.observe-modes",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 278,
+      "target": "apps/playground/src/runner.ts",
+      "find": "    vfs.onDir((path, removed) => this.mirror(removed ? \"remove\" : \"mkdir\", path));",
+      "replace": "    vfs.onDir((path, removed) => this.mirror(removed ? \"remove\" : \"mkdir\", path));\n    vfs.onMode((path, mode) => this.mirror(\"mode\", path, mode));",
+      "reason": "Broadcast VFS mode updates from the host runner to its workers.",
+      "dependencies": [
+        "vfs.mode-state",
+        "runner.mirror-mode-op"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.mirror-mode-op",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 280,
+      "target": "apps/playground/src/runner.ts",
+      "find": "  private mirror(op: \"write\" | \"mkdir\" | \"remove\",",
+      "replace": "  private mirror(op: \"write\" | \"mkdir\" | \"remove\" | \"mode\",",
+      "reason": "Widen Runner's outbound mirror protocol to include numeric mode updates.",
+      "dependencies": [
+        "worker.receive-mode",
+        "runner.observe-modes"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.receive-mode",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 282,
+      "target": "apps/playground/src/runner.ts",
+      "find": "        else if (m.op === \"mkdir\") this.vfs.mkdir(a);",
+      "replace": "        else if (m.op === \"mkdir\") this.vfs.mkdir(a);\n        else if (m.op === \"mode\") this.vfs.setMode(a, b);",
+      "reason": "Apply a received worker mode update to the Runner VFS.",
+      "dependencies": [
+        "node-fs.mirror-mode-op",
+        "vfs.mode-state"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.main-modes",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 284,
+      "target": "apps/playground/src/runner.ts",
+      "find": "worker.postMessage({ type: \"start\", entry, args, tests, files: this.vfs.files, dirs: this.vfs.dirs, vfsRoot:",
+      "replace": "worker.postMessage({ type: \"start\", entry, args, tests, files: this.vfs.files, dirs: this.vfs.dirs, modes: this.vfs.modes, vfsRoot:",
+      "reason": "Include permission metadata on initial root-worker start.",
+      "dependencies": [
+        "worker.load-modes",
+        "vfs.mode-state"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.child-modes",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 286,
+      "target": "apps/playground/src/runner.ts",
+      "find": "worker.postMessage({ type: \"start\", entry, script, childTest: test, args, execArgv, run, files: this.vfs.files, dirs: this.vfs.dirs, vfsRoot:",
+      "replace": "worker.postMessage({ type: \"start\", entry, script, childTest: test, args, execArgv, run, files: this.vfs.files, dirs: this.vfs.dirs, modes: this.vfs.modes, vfsRoot:",
+      "reason": "Include permission metadata on Runner child startup.",
+      "dependencies": [
+        "worker.load-modes",
+        "vfs.mode-state"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "runner.script-modes",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 288,
+      "target": "apps/playground/src/runner.ts",
+      "find": "worker.postMessage({ type: \"start\", script, args: [], files: this.vfs.files, dirs: this.vfs.dirs, vfsRoot:",
+      "replace": "worker.postMessage({ type: \"start\", script, args: [], files: this.vfs.files, dirs: this.vfs.dirs, modes: this.vfs.modes, vfsRoot:",
+      "reason": "Include permission metadata on startup of Runner's separate script worker path.",
+      "dependencies": [
+        "worker.load-modes",
+        "vfs.mode-state"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "worker.load-modes",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 292,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "  vfs.load(e.data.files, e.data.dirs);",
+      "replace": "  vfs.load(e.data.files, e.data.dirs, e.data.modes);",
+      "reason": "Hydrate initial worker VFS with the snapshot modes rather than defaulting all permissions.",
+      "dependencies": [
+        "vfs.load-modes-state",
+        "runner.main-modes",
+        "runner.child-modes",
+        "runner.script-modes"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "worker.receive-mode",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 293,
+      "target": "apps/playground/src/worker/runtime.ts",
+      "find": "  else if (m.op === \"mkdir\") vfs.mkdir(m.path);",
+      "replace": "  else if (m.op === \"mkdir\") vfs.mkdir(m.path);\n  else if (m.op === \"mode\") vfs.setMode(m.path, m.data as number);",
+      "reason": "Apply live mode messages in worker VFS.",
+      "dependencies": [
+        "vfs.mode-state",
+        "runner.mirror-mode-op"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "sw.install-verified-shell",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 297,
+      "target": "apps/playground/src/sw.ts",
+      "find": "self.addEventListener(\"install\", () => self.skipWaiting());",
+      "replace": "self.addEventListener(\"install\", (event) => event.waitUntil((async () => {\n  if (!SHELL) throw new Error(\"Run Bun offline asset manifest is missing\");\n  const cache = await caches.open(SHELL_CACHE);\n  for (const [path, hash] of Object.entries(SHELL)) {\n    const key = shellKey(path, hash);\n    if (await cache.match(key)) continue;\n    const response = await fetch(new URL(`${BASE}${path}`, self.location.href), { cache: \"no-cache\" });\n    if (!response.ok || response.status !== 200 || response.type !== \"basic\" ||\n        await sha256(await response.clone().arrayBuffer()) !== hash) {\n      throw new Error(`Run Bun offline asset unavailable or changed: ${path}`);\n    }\n    await cache.put(key, response);\n  }\n  await self.skipWaiting();\n})()));",
+      "reason": "Precache each manifest asset before install completes; verify HTTP 200 same-origin and SHA-256 and reject a missing manifest.",
+      "dependencies": [
+        "upstream SHELL SHELL_CACHE shellKey sha256",
+        "assembly.hosting"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-offline",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "sw.shell-cache-first-option",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 312,
+      "target": "apps/playground/src/sw.ts",
+      "find": "async function fromShell(e: FetchEvent, path: string): Promise<Response> {",
+      "replace": "async function fromShell(e: FetchEvent, path: string, cacheFirst = false): Promise<Response> {",
+      "reason": "Provide a cache-first path for the host frame without changing the default for other shell assets.",
+      "dependencies": [
+        "sw.host-frame-route",
+        "upstream fromShell"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-offline",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "sw.keep-other-navigation-network-first",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 314,
+      "target": "apps/playground/src/sw.ts",
+      "find": "  if (e.request.mode === \"navigate\") {\n    try {\n      const res = await fetch(e.request);",
+      "replace": "  if (!cacheFirst && e.request.mode === \"navigate\") {\n    try {\n      const res = await fetch(e.request);",
+      "reason": "Skip network-first navigation only for the explicitly cached host frame; preserve preview and normal shell behavior.",
+      "dependencies": [
+        "sw.shell-cache-first-option"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-offline",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "sw.host-frame-route",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 316,
+      "target": "apps/playground/src/sw.ts",
+      "find": "  // A link, form or redirect in the preview frame that leaves",
+      "replace": "  // The OMP host iframe is the runtime shell, never a project preview.\n  else if (SHELL?.[\"index.html\"] && e.request.mode === \"navigate\" && e.request.method === \"GET\" &&\n           (url.pathname === BASE || url.pathname === `${BASE}index.html`) &&\n           (!e.request.referrer || !new URL(e.request.referrer).pathname.startsWith(PREVIEW)))\n    e.respondWith(fromShell(e, \"index.html\", true));\n  // A link, form or redirect in the preview frame that leaves",
+      "reason": "Route exact GET navigation to the OMP frame/index above preview fallback without intercepting navigation referred from project preview.",
+      "dependencies": [
+        "sw.shell-cache-first-option",
+        "upstream BASE PREVIEW routing"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-offline",
+        "omp-real-browser"
+      ]
+    },
+    {
+      "id": "sw.scope-cache-name",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 322,
+      "target": "apps/playground/src/sw.ts",
+      "find": "const SHELL_CACHE = \"app-shell\";",
+      "replace": "const SHELL_CACHE = \"web-llm-runbun-shell-v1\";",
+      "reason": "Namespace Run Bun's CacheStorage so it does not share the generic upstream name with the outer PWA or external instances.",
+      "dependencies": [
+        "sw.install-verified-shell"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-offline",
+        "server-scope"
+      ]
+    },
+    {
+      "id": "sw.deadline",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 323,
+      "target": "apps/playground/src/sw.ts",
+      "find": "const ASK_TIMEOUT = 30_000;",
+      "replace": "const ASK_TIMEOUT = 180_000;",
+      "reason": "Give module-serving RPC a bounded 180-second deadline during initial stock CLI transpilation.",
+      "dependencies": [
+        "upstream service worker ASK_TIMEOUT",
+        "runner.start-timeout"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "sqlite.expose-engine-query",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 326,
+      "target": "apps/playground/src/worker/node/sqliteEngine.ts",
+      "find": "export const loaded = () => !!w;",
+      "replace": "export const loaded = () => !!w;\nexport const holdsPath = (path: string) => files?.holdsPath(path) ?? false;",
+      "reason": "Expose the live SQLite VFS ownership test without loading a replacement database engine.",
+      "dependencies": [
+        "sqlite.held-paths",
+        "worker.install-runtime"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-sqlite"
+      ],
+      "coverageNote": "runbun-sqlite (indirect)"
+    },
+    {
+      "id": "sqlite.vfs-query-contract",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 329,
+      "target": "apps/playground/src/worker/node/sqliteVfs.ts",
+      "find": "  name: string;\n  /** Publishes",
+      "replace": "  name: string;\n  holdsPath(path: string): boolean;\n  /** Publishes",
+      "reason": "Add the held-path operation to Run Bun's internal SQLite VFS interface.",
+      "dependencies": [
+        "sqlite.held-paths",
+        "sqlite.expose-engine-query"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-sqlite"
+      ],
+      "coverageNote": "runbun-sqlite (indirect)"
+    },
+    {
+      "id": "sqlite.held-paths",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 330,
+      "target": "apps/playground/src/worker/node/sqliteVfs.ts",
+      "find": "  return { name, flush };",
+      "replace": "  const holdsPath = (path: string) => {\n    const p = \"/\" + norm(path);\n    if (nodes.get(p)?.handles.size) return true;\n    const shm = p.endsWith(\"-shm\") && nodes.get(p.slice(0, -4))?.shm;\n    return !!(shm && shm.handles.size);\n  };\n  return { name, flush, holdsPath };",
+      "reason": "Report active file handles and SQLite shared-memory handles to OMP lock/cleanup rules.",
+      "dependencies": [
+        "upstream sqliteVfs nodes handle and SHM records",
+        "sqlite.vfs-query-contract"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "runbun-sqlite"
+      ],
+      "coverageNote": "runbun-sqlite (indirect)"
+    },
+    {
+      "id": "crypto.hkdf-import",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 339,
+      "target": "apps/playground/src/worker/node/crypto.ts",
+      "find": "import { hmac } from \"@noble/hashes/hmac.js\";",
+      "replace": "import { hmac } from \"@noble/hashes/hmac.js\";\nimport { hkdf } from \"@noble/hashes/hkdf.js\";",
+      "reason": "Use the noble HKDF implementation already in Run Bun's dependency set.",
+      "dependencies": [
+        "crypto.hkdf-sync"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "crypto.hkdf-sync",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 340,
+      "target": "apps/playground/src/worker/node/crypto.ts",
+      "find": "  createHmac,\n  hash:",
+      "replace": "  createHmac,\n  hkdfSync: (digest: string, ikm: Data | KeyObject, salt: Data, info: Data, keylen: number) => {\n    const input = ikm instanceof KeyObject ? secretBytes(ikm) : bytes(ikm);\n    return Uint8Array.from(hkdf(algo(digest), input, bytes(salt), bytes(info), keylen)).buffer;\n  },\n  hash:",
+      "reason": "Provide node:crypto hkdfSync, normalizing data and secret KeyObject inputs, and return an ArrayBuffer.",
+      "dependencies": [
+        "crypto.hkdf-import",
+        "upstream secretBytes bytes algo"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build"
+      ]
+    },
+    {
+      "id": "console.browser-console-import",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 348,
+      "target": "apps/playground/src/worker/node/index.ts",
+      "find": "import util from \"./util\";",
+      "replace": "import util from \"./util\";\nimport { Console, configureConsole } from \"../omp-globals/console\";",
+      "reason": "Use the local browser-compatible Node Console adapter with Run Bun's existing util formatting.",
+      "dependencies": [
+        "overlay.globals",
+        "console.install-console"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "console-local"
+      ]
+    },
+    {
+      "id": "console.install-console",
+      "kind": "literal-replace",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 349,
+      "target": "apps/playground/src/worker/node/index.ts",
+      "find": "/** What `Bun` has; runtime.ts types",
+      "replace": "configureConsole(util.formatWithOptions, util.inspect);\nObject.assign(globalThis.console, { Console });\n\n/** What `Bun` has; runtime.ts types",
+      "reason": "Expose Console through the same global object as Run Bun's node:console builtin and configure formatWithOptions/inspect.",
+      "dependencies": [
+        "console.browser-console-import",
+        "upstream global console registration"
+      ],
+      "validation": [
+        "runbun-unique",
+        "runbun-build",
+        "console-local",
+        "runbun-help"
+      ]
+    },
+    {
+      "id": "assembly.hosting",
+      "kind": "assembly",
+      "recipe": "scripts/runbun/prepare.mjs",
+      "line": 352,
+      "target": "apps/playground/ (build output)",
+      "change": "Use empty HOSTING env override, frozen install with no scripts, trimmed Vite build and localRunner:false/landing:false host config, then copy dist while preserving independent omp-cli directory.",
+      "reason": "Bundle locally, configure per-base hosting/SW and keep the stock CLI artifact independently managed.",
+      "dependencies": [
+        "upstream lockfile, Vite build API, hosting/configure.ts, nested /wllama/runbun/ base"
+      ],
+      "validation": [
+        "runbun-build",
+        "omp-publish",
+        "runbun-offline"
+      ]
+    },
+    {
+      "id": "rust.shared.text.test-tail",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/text.rs",
+      "find": "\\n#[cfg(test)]\\n",
+      "change": "Keep only text before the first exact marker.",
+      "reason": "Exclude upstream native-only tests from inclusion in the browser Wasm module.",
+      "dependencies": [
+        "upstream include source",
+        "first #[cfg(test)] marks a trailing test section"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.text.inner-doc",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/text.rs",
+      "find": "//!",
+      "change": "Replace all with //.",
+      "reason": "Permit upstream module source to compile when consumed via include! inside a browser adapter module.",
+      "dependencies": [
+        "generated OUT_DIR includes",
+        "inner module docs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.diff.test-tail",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/diff/src/lib.rs",
+      "find": "\\n#[cfg(test)]\\n",
+      "change": "Keep only text before the first exact marker.",
+      "reason": "Exclude upstream native-only tests from inclusion in the browser Wasm module.",
+      "dependencies": [
+        "upstream include source",
+        "first #[cfg(test)] marks a trailing test section"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.diff.inner-doc",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/diff/src/lib.rs",
+      "find": "//!",
+      "change": "Replace all with //.",
+      "reason": "Permit upstream module source to compile when consumed via include! inside a browser adapter module.",
+      "dependencies": [
+        "generated OUT_DIR includes",
+        "inner module docs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.keys.test-tail",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/keys.rs",
+      "find": "\\n#[cfg(test)]\\n",
+      "change": "Keep only text before the first exact marker.",
+      "reason": "Exclude upstream native-only tests from inclusion in the browser Wasm module.",
+      "dependencies": [
+        "upstream include source",
+        "first #[cfg(test)] marks a trailing test section"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.keys.inner-doc",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/keys.rs",
+      "find": "//!",
+      "change": "Replace all with //.",
+      "reason": "Permit upstream module source to compile when consumed via include! inside a browser adapter module.",
+      "dependencies": [
+        "generated OUT_DIR includes",
+        "inner module docs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.mermaid.test-tail",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "\\n#[cfg(test)]\\n",
+      "change": "Keep only text before the first exact marker.",
+      "reason": "Exclude upstream native-only tests from inclusion in the browser Wasm module.",
+      "dependencies": [
+        "upstream include source",
+        "first #[cfg(test)] marks a trailing test section"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.mermaid.inner-doc",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "//!",
+      "change": "Replace all with //.",
+      "reason": "Permit upstream module source to compile when consumed via include! inside a browser adapter module.",
+      "dependencies": [
+        "generated OUT_DIR includes",
+        "inner module docs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.utils.test-tail",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/utils.rs",
+      "find": "\\n#[cfg(test)]\\n",
+      "change": "Keep only text before the first exact marker.",
+      "reason": "Exclude upstream native-only tests from inclusion in the browser Wasm module.",
+      "dependencies": [
+        "upstream include source",
+        "first #[cfg(test)] marks a trailing test section"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.utils.inner-doc",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/utils.rs",
+      "find": "//!",
+      "change": "Replace all with //.",
+      "reason": "Permit upstream module source to compile when consumed via include! inside a browser adapter module.",
+      "dependencies": [
+        "generated OUT_DIR includes",
+        "inner module docs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.entities.test-tail",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/web/src/entities.rs",
+      "find": "\\n#[cfg(test)]\\n",
+      "change": "Keep only text before the first exact marker.",
+      "reason": "Exclude upstream native-only tests from inclusion in the browser Wasm module.",
+      "dependencies": [
+        "upstream include source",
+        "first #[cfg(test)] marks a trailing test section"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.entities.inner-doc",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/web/src/entities.rs",
+      "find": "//!",
+      "change": "Replace all with //.",
+      "reason": "Permit upstream module source to compile when consumed via include! inside a browser adapter module.",
+      "dependencies": [
+        "generated OUT_DIR includes",
+        "inner module docs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.highlight.test-tail",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "\\n#[cfg(test)]\\n",
+      "change": "Keep only text before the first exact marker.",
+      "reason": "Exclude upstream native-only tests from inclusion in the browser Wasm module.",
+      "dependencies": [
+        "upstream include source",
+        "first #[cfg(test)] marks a trailing test section"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.shared.highlight.inner-doc",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/upstream.rs",
+      "line": 28,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "//!",
+      "change": "Replace all with //.",
+      "reason": "Permit upstream module source to compile when consumed via include! inside a browser adapter module.",
+      "dependencies": [
+        "generated OUT_DIR includes",
+        "inner module docs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-first-test"
+      ]
+    },
+    {
+      "id": "rust.text.drop-wrapper.wrap_text_with_ansi",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 8,
+      "target": "crates/natives/src/text.rs",
+      "find": "pub fn wrap_text_with_ansi(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing function wrapper while retaining the terminal algorithm for the browser binding.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.text.drop-wrapper.truncate_to_width",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 8,
+      "target": "crates/natives/src/text.rs",
+      "find": "pub fn truncate_to_width(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing function wrapper while retaining the terminal algorithm for the browser binding.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.text.drop-wrapper.slice_with_width",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 8,
+      "target": "crates/natives/src/text.rs",
+      "find": "pub fn slice_with_width(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing function wrapper while retaining the terminal algorithm for the browser binding.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.text.drop-wrapper.extract_segments",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 8,
+      "target": "crates/natives/src/text.rs",
+      "find": "pub fn extract_segments(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing function wrapper while retaining the terminal algorithm for the browser binding.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.text.drop-wrapper.visible_width",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 8,
+      "target": "crates/natives/src/text.rs",
+      "find": "pub fn visible_width(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing function wrapper while retaining the terminal algorithm for the browser binding.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-wrapper.matches_kitty_sequence",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 36,
+      "target": "crates/natives/src/keys.rs",
+      "find": "pub fn matches_kitty_sequence(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing wrappers; use upstream keyboard parsing and matcher internals directly.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs key bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-wrapper.parse_key",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 36,
+      "target": "crates/natives/src/keys.rs",
+      "find": "pub fn parse_key(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing wrappers; use upstream keyboard parsing and matcher internals directly.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs key bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-wrapper.matches_legacy_sequence",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 36,
+      "target": "crates/natives/src/keys.rs",
+      "find": "pub fn matches_legacy_sequence(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing wrappers; use upstream keyboard parsing and matcher internals directly.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs key bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-wrapper.matches_key",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 36,
+      "target": "crates/natives/src/keys.rs",
+      "find": "pub fn matches_key(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing wrappers; use upstream keyboard parsing and matcher internals directly.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs key bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-wrapper.parse_kitty_sequence",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 36,
+      "target": "crates/natives/src/keys.rs",
+      "find": "pub fn parse_kitty_sequence(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove the Node-API-facing wrappers; use upstream keyboard parsing and matcher internals directly.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs key bindings",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.text.drop-napi-import",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 11,
+      "target": "crates/natives/src/text.rs",
+      "find": "use napi::{JsString, bindgen_prelude::*};\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.drop-derive-import",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 11,
+      "target": "crates/natives/src/text.rs",
+      "find": "use napi_derive::napi;\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.drop-js-import",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 11,
+      "target": "crates/natives/src/text.rs",
+      "find": "use crate::js;\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.drop-napi-attribute",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 11,
+      "target": "crates/natives/src/text.rs",
+      "find": "#[napi]\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.drop-napi-object",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 11,
+      "target": "crates/natives/src/text.rs",
+      "find": "#[napi(object)]\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-napi-import",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 39,
+      "target": "crates/natives/src/keys.rs",
+      "find": "use napi::{JsString, Result};\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-derive-import",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 39,
+      "target": "crates/natives/src/keys.rs",
+      "find": "use napi_derive::napi;\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-js-import",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 39,
+      "target": "crates/natives/src/keys.rs",
+      "find": "use crate::js;\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-napi-attribute",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 39,
+      "target": "crates/natives/src/keys.rs",
+      "find": "#[napi]\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.keys.drop-napi-object",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 39,
+      "target": "crates/natives/src/keys.rs",
+      "find": "#[napi(object)]\\n",
+      "change": "Delete each occurrence.",
+      "reason": "Remove native JS binding dependencies from the Rust-only algorithm build.",
+      "dependencies": [
+        "upstream N-API wrapper syntax",
+        "browser cdylib has no napi dependency"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.utf16-input",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 19,
+      "target": "crates/natives/src/text.rs",
+      "find": "Utf16String",
+      "change": "Vec<u16>",
+      "reason": "Use an owned UTF-16 buffer from the Wasm ABI instead of an N-API string.",
+      "dependencies": [
+        "Rust terminal adapter"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.remove-utf16-conversion",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 20,
+      "target": "crates/natives/src/text.rs",
+      "find": "Vec<u16>::from(data)",
+      "change": "data",
+      "reason": "The input is already an owned buffer after the prior transform.",
+      "dependencies": [
+        "rust.text.utf16-input"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.truncate-signature",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 21,
+      "target": "crates/natives/src/text.rs",
+      "find": "fn truncate_to_width_impl<'env>(\\n\\toriginal: JsString<'env>,",
+      "change": "pub fn truncate_to_width_impl(",
+      "reason": "Drop the N-API original-string parameter and expose the function to the Rust adapter.",
+      "dependencies": [
+        "Rust terminal adapter",
+        "rust.text.truncate-option"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.truncate-option",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 22,
+      "target": "crates/natives/src/text.rs",
+      "find": "Either<JsString<'env>, Vec<u16>>",
+      "change": "Option<Vec<u16>>",
+      "reason": "Preserve unchanged-vs-rewritten output without a retained JS reference.",
+      "dependencies": [
+        "rust.text.truncate-signature"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.truncate-unchanged",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 23,
+      "target": "crates/natives/src/text.rs",
+      "find": "Either::A(original)",
+      "change": "None",
+      "reason": "Let the adapter return the original input unchanged.",
+      "dependencies": [
+        "rust.text.truncate-option"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.truncate-rewritten",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 24,
+      "target": "crates/natives/src/text.rs",
+      "find": "Either::B(",
+      "change": "Some(",
+      "reason": "Return newly generated UTF-16 when truncation changed the input.",
+      "dependencies": [
+        "rust.text.truncate-option"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.expose.clamp_tab_width_for_ops",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 25,
+      "target": "crates/natives/src/text.rs",
+      "find": "fn clamp_tab_width_for_ops(",
+      "change": "pub fn clamp_tab_width_for_ops(",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal wrappers"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.expose.visible_width_u16",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 25,
+      "target": "crates/natives/src/text.rs",
+      "find": "fn visible_width_u16(",
+      "change": "pub fn visible_width_u16(",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal wrappers"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.expose.slice_with_width_impl",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 25,
+      "target": "crates/natives/src/text.rs",
+      "find": "fn slice_with_width_impl(",
+      "change": "pub fn slice_with_width_impl(",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal wrappers"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.expose.wrap_text_with_ansi_impl",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 25,
+      "target": "crates/natives/src/text.rs",
+      "find": "fn wrap_text_with_ansi_impl(",
+      "change": "pub fn wrap_text_with_ansi_impl(",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal wrappers"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.expose.extract_segments_impl",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 25,
+      "target": "crates/natives/src/text.rs",
+      "find": "fn extract_segments_impl(",
+      "change": "pub fn extract_segments_impl(",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal wrappers"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.text.expose.build_utf16_string",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 25,
+      "target": "crates/natives/src/text.rs",
+      "find": "fn build_utf16_string(",
+      "change": "pub fn build_utf16_string(",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs terminal wrappers"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.keys.expose.matches_kitty_sequence_inner",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 59,
+      "target": "crates/natives/src/keys.rs",
+      "find": "fn matches_kitty_sequence_inner(",
+      "change": "pub fn matches_kitty_sequence_inner(",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs key wrappers"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.keys.expose.matches_key_inner",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 59,
+      "target": "crates/natives/src/keys.rs",
+      "find": "fn matches_key_inner(",
+      "change": "pub fn matches_key_inner(",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs key wrappers"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.keys.expose.parse_key_inner",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 59,
+      "target": "crates/natives/src/keys.rs",
+      "find": "fn parse_key_inner(",
+      "change": "pub fn parse_key_inner(",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs key wrappers"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.keys.legacy-helper",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 47,
+      "target": "crates/natives/src/keys.rs",
+      "find": "EOF",
+      "change": "Append matches_legacy(data, key), querying LEGACY_SEQUENCES directly.",
+      "reason": "Keep legacy key matching on the upstream table while exposing a Rust-only adapter.",
+      "dependencies": [
+        "LEGACY_SEQUENCES",
+        "Rust key adapter"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.keys.kitty-helper",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 51,
+      "target": "crates/natives/src/keys.rs",
+      "find": "EOF",
+      "change": "Append parsed_kitty returning Option<[i32;5]>; use i32::MIN for absent alternatives and 0 for absent event kind.",
+      "reason": "Adapt the upstream Kitty parser result to the Wasm side’s numeric representation.",
+      "dependencies": [
+        "parse_kitty_sequence_bytes",
+        "optional_kitty_event_type",
+        "Rust key adapter"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.mermaid.drop-napi-error",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 68,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "use napi::bindgen_prelude::Error as NapiError;\\n",
+      "change": "Delete.",
+      "reason": "Remove the native JS error dependency.",
+      "dependencies": [
+        "rust.mermaid.render-result"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.drop-derive-import",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 69,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "use napi_derive::napi;\\n",
+      "change": "Delete.",
+      "reason": "Remove Node-API derives from the Wasm renderer.",
+      "dependencies": [
+        "rust.mermaid.drop-napi-object"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.drop-napi-object",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 70,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "#[napi(object)]\\n",
+      "change": "Delete all exact matches.",
+      "reason": "Use ordinary Rust renderer options instead of Node-API types.",
+      "dependencies": [
+        "upstream RenderOptions"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.drop-napi-attribute",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 71,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "#[napi]\\n",
+      "change": "Delete all exact matches.",
+      "reason": "Use the browser ABI for the ordinary Rust renderer.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs Mermaid wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.strip-other-napi-attributes",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 72,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "trim_start().starts_with(\"#[napi\")",
+      "change": "Drop any remaining Node-API attribute lines.",
+      "reason": "Remove decorated binding variants not covered by the two fixed literals.",
+      "dependencies": [
+        "one-line upstream attribute syntax"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.mermaid.options-result",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 74,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "napi::Result<RenderOptions>",
+      "change": "Result<RenderOptions, String>",
+      "reason": "Retain renderer option validation without a native error type.",
+      "dependencies": [
+        "rust.mermaid.direction-error",
+        "rust.mermaid.color-error"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.render-result",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 75,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "napi::Result<String>",
+      "change": "Result<String, String>",
+      "reason": "Surface renderer errors through the browser binding.",
+      "dependencies": [
+        "rust.mermaid.render-error"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.direction-error",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 76,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "NapiError::from_reason(format!(\"unknown direction: {token}\"))",
+      "change": "format!(\"unknown direction: {token}\")",
+      "reason": "Retain the original invalid-direction error message as Rust text.",
+      "dependencies": [
+        "rust.mermaid.options-result"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.color-error",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 78,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "NapiError::from_reason(format!(\"unknown color mode: {other}\"))",
+      "change": "format!(\"unknown color mode: {other}\")",
+      "reason": "Retain the original invalid-color-mode error message as Rust text.",
+      "dependencies": [
+        "rust.mermaid.options-result"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.render-error",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 80,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "NapiError::from_reason(err.0)",
+      "change": "err.0",
+      "reason": "Keep the upstream renderer message when translating the error type.",
+      "dependencies": [
+        "rust.mermaid.render-result"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.path.ansi",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 81,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "pub mod ansi;",
+      "change": "Add #[path = canonical upstream crates/natives/src/mermaid/ansi.rs or ansi/mod.rs].",
+      "reason": "Compile unmodified upstream Mermaid implementation submodules from the staged renderer root.",
+      "dependencies": [
+        "verified OMP checkout",
+        "canonical upstream path",
+        "upstream pub mod declarations"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.path.canvas",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 81,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "pub mod canvas;",
+      "change": "Add #[path = canonical upstream crates/natives/src/mermaid/canvas.rs or canvas/mod.rs].",
+      "reason": "Compile unmodified upstream Mermaid implementation submodules from the staged renderer root.",
+      "dependencies": [
+        "verified OMP checkout",
+        "canonical upstream path",
+        "upstream pub mod declarations"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.path.class",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 81,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "pub mod class;",
+      "change": "Add #[path = canonical upstream crates/natives/src/mermaid/class.rs or class/mod.rs].",
+      "reason": "Compile unmodified upstream Mermaid implementation submodules from the staged renderer root.",
+      "dependencies": [
+        "verified OMP checkout",
+        "canonical upstream path",
+        "upstream pub mod declarations"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.path.er",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 81,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "pub mod er;",
+      "change": "Add #[path = canonical upstream crates/natives/src/mermaid/er.rs or er/mod.rs].",
+      "reason": "Compile unmodified upstream Mermaid implementation submodules from the staged renderer root.",
+      "dependencies": [
+        "verified OMP checkout",
+        "canonical upstream path",
+        "upstream pub mod declarations"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.path.flowchart",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 81,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "pub mod flowchart;",
+      "change": "Add #[path = canonical upstream crates/natives/src/mermaid/flowchart.rs or flowchart/mod.rs].",
+      "reason": "Compile unmodified upstream Mermaid implementation submodules from the staged renderer root.",
+      "dependencies": [
+        "verified OMP checkout",
+        "canonical upstream path",
+        "upstream pub mod declarations"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.path.lex",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 81,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "pub mod lex;",
+      "change": "Add #[path = canonical upstream crates/natives/src/mermaid/lex.rs or lex/mod.rs].",
+      "reason": "Compile unmodified upstream Mermaid implementation submodules from the staged renderer root.",
+      "dependencies": [
+        "verified OMP checkout",
+        "canonical upstream path",
+        "upstream pub mod declarations"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.path.sequence",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 81,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "pub mod sequence;",
+      "change": "Add #[path = canonical upstream crates/natives/src/mermaid/sequence.rs or sequence/mod.rs].",
+      "reason": "Compile unmodified upstream Mermaid implementation submodules from the staged renderer root.",
+      "dependencies": [
+        "verified OMP checkout",
+        "canonical upstream path",
+        "upstream pub mod declarations"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.path.text",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 81,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "pub mod text;",
+      "change": "Add #[path = canonical upstream crates/natives/src/mermaid/text.rs or text/mod.rs].",
+      "reason": "Compile unmodified upstream Mermaid implementation submodules from the staged renderer root.",
+      "dependencies": [
+        "verified OMP checkout",
+        "canonical upstream path",
+        "upstream pub mod declarations"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.mermaid.path.xychart",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 81,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "pub mod xychart;",
+      "change": "Add #[path = canonical upstream crates/natives/src/mermaid/xychart.rs or xychart/mod.rs].",
+      "reason": "Compile unmodified upstream Mermaid implementation submodules from the staged renderer root.",
+      "dependencies": [
+        "verified OMP checkout",
+        "canonical upstream path",
+        "upstream pub mod declarations"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.terminal.stage.text",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 101,
+      "target": "crates/natives/src/text.rs",
+      "find": "crates/natives/src/text.rs",
+      "change": "Emit OUT_DIR/text.rs for the terminal cdylib via include!.",
+      "reason": "Retain upstream terminal width, keyboard, diff and Mermaid code in the browser instead of rewriting it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs",
+        "terminal.wasm"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.terminal.stage.diff",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 102,
+      "target": "crates/diff/src/lib.rs",
+      "find": "crates/diff/src/lib.rs",
+      "change": "Emit OUT_DIR/diff.rs for the terminal cdylib via include!.",
+      "reason": "Retain upstream terminal width, keyboard, diff and Mermaid code in the browser instead of rewriting it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs",
+        "terminal.wasm"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.terminal.stage.keys",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 104,
+      "target": "crates/natives/src/keys.rs",
+      "find": "crates/natives/src/keys.rs",
+      "change": "Emit OUT_DIR/keys.rs for the terminal cdylib via include!.",
+      "reason": "Retain upstream terminal width, keyboard, diff and Mermaid code in the browser instead of rewriting it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs",
+        "terminal.wasm"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.terminal.stage.mermaid",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 105,
+      "target": "crates/natives/src/mermaid/mod.rs",
+      "find": "crates/natives/src/mermaid/mod.rs",
+      "change": "Emit OUT_DIR/mermaid.rs for the terminal cdylib via include!.",
+      "reason": "Retain upstream terminal width, keyboard, diff and Mermaid code in the browser instead of rewriting it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs",
+        "terminal.wasm"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.terminal.stage.utils",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 106,
+      "target": "crates/natives/src/utils.rs",
+      "find": "crates/natives/src/utils.rs",
+      "change": "Emit OUT_DIR/utils.rs for the terminal cdylib via include!.",
+      "reason": "Retain upstream terminal width, keyboard, diff and Mermaid code in the browser instead of rewriting it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs",
+        "terminal.wasm"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.terminal.stage.entities",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/build.rs",
+      "line": 108,
+      "target": "crates/web/src/entities.rs",
+      "find": "crates/web/src/entities.rs",
+      "change": "Emit OUT_DIR/entities.rs for the terminal cdylib via include!.",
+      "reason": "Retain upstream terminal width, keyboard, diff and Mermaid code in the browser instead of rewriting it.",
+      "dependencies": [
+        "scripts/omp-native/src/lib.rs",
+        "terminal.wasm"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.highlight.drop-wrapper.highlight_code",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 11,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "pub fn highlight_code(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove native JS exports, keeping upstream syntax engine functions for the Wasm ABI.",
+      "dependencies": [
+        "scripts/omp-native/highlight/src/lib.rs browser rendering WASI wrapper",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.highlight.drop-wrapper.warm_highlighter",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 11,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "pub fn warm_highlighter(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove native JS exports, keeping upstream syntax engine functions for the Wasm ABI.",
+      "dependencies": [
+        "scripts/omp-native/highlight/src/lib.rs browser rendering WASI wrapper",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.highlight.drop-wrapper.supports_language",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 11,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "pub fn supports_language(",
+      "change": "Delete wrapper from preceding blank line through first top-level-looking newline and closing brace.",
+      "reason": "Remove native JS exports, keeping upstream syntax engine functions for the Wasm ABI.",
+      "dependencies": [
+        "scripts/omp-native/highlight/src/lib.rs browser rendering WASI wrapper",
+        "scripts/omp-native/upstream.rs remove_napi_fn"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-wrapper"
+      ]
+    },
+    {
+      "id": "rust.highlight.drop-napi-js",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 14,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "use napi::{JsString, Result};\\n",
+      "change": "Delete each match.",
+      "reason": "Detach the highlighter from native JS bindings and native task/thread-pool helpers.",
+      "dependencies": [
+        "Rust browser highlighter",
+        "upstream N-API task and stream coupling"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.drop-napi-derive",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 14,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "use napi_derive::napi;\\n",
+      "change": "Delete each match.",
+      "reason": "Detach the highlighter from native JS bindings and native task/thread-pool helpers.",
+      "dependencies": [
+        "Rust browser highlighter",
+        "upstream N-API task and stream coupling"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.drop-shell-pool",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 14,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "use omp_shell::rayon_global_pool_available;\\n",
+      "change": "Delete each match.",
+      "reason": "Detach the highlighter from native JS bindings and native task/thread-pool helpers.",
+      "dependencies": [
+        "Rust browser highlighter",
+        "upstream N-API task and stream coupling"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.drop-rayon",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 14,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "use rayon::prelude::*;\\n",
+      "change": "Delete each match.",
+      "reason": "Detach the highlighter from native JS bindings and native task/thread-pool helpers.",
+      "dependencies": [
+        "Rust browser highlighter",
+        "upstream N-API task and stream coupling"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.drop-native-js-task",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 14,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "use crate::{\\n\\tjs::{self, InlineStr},\\n\\ttask,\\n};\\n",
+      "change": "Delete each match.",
+      "reason": "Detach the highlighter from native JS bindings and native task/thread-pool helpers.",
+      "dependencies": [
+        "Rust browser highlighter",
+        "upstream N-API task and stream coupling"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.drop-stream-wrapper",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 21,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "#[napi]\\nimpl HighlightStream ... first \\n}\\n",
+      "change": "Remove binding impl with a textual range.",
+      "reason": "Use the WASI-facing wrapper while reusing highlight state and chunk logic.",
+      "dependencies": [
+        "upstream HighlightStream N-API wrapper delimiters"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.highlight.strip-napi-attributes",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 24,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "trim_start().starts_with(\"#[napi\")",
+      "change": "Drop remaining Node-API attribute lines.",
+      "reason": "Retain usable normal Rust types without JS annotations.",
+      "dependencies": [
+        "one-line upstream attribute syntax"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.highlight.owned-color",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 26,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "pub type Color = InlineStr<48>;",
+      "change": "pub type Color = String;",
+      "reason": "Remove dependence on the native JS-side inline string type, retaining color content.",
+      "dependencies": [
+        "Rust browser highlighter"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.serde-input",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 27,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "#[derive(Debug)]",
+      "change": "#[derive(Debug, serde::Deserialize)]",
+      "reason": "Decode options from the browser WASI binding input.",
+      "dependencies": [
+        "Rust browser highlighter JSON ABI"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.expose-syntax-set",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 31,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "static SYNTAX_SET",
+      "change": "pub static SYNTAX_SET",
+      "reason": "Give the adapter access to the bundled syntax set.",
+      "dependencies": [
+        "rust.highlight.syntax-pack"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.expose-warm-snippets",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 32,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "const WARM_SNIPPETS",
+      "change": "pub const WARM_SNIPPETS",
+      "reason": "Warm the packaged highlighter with upstream input cases.",
+      "dependencies": [
+        "Rust browser highlighter"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.expose.highlight_chunk",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 28,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "fn highlight_chunk",
+      "change": "pub fn highlight_chunk",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/highlight/src/lib.rs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.expose.find_syntax",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 28,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "fn find_syntax",
+      "change": "pub fn find_syntax",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/highlight/src/lib.rs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.expose.supports_language_impl",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 28,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "fn supports_language_impl",
+      "change": "pub fn supports_language_impl",
+      "reason": "Make an upstream algorithm callable by the Rust adapter without reimplementing it.",
+      "dependencies": [
+        "scripts/omp-native/highlight/src/lib.rs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.highlight.syntax-pack",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 41,
+      "target": "crates/natives/src/syntaxes/builder.rs and referenced syntax definitions",
+      "find": "Trim lines; split on literal `\", include_str!(\"`; strip expected tuple prefix/suffix",
+      "change": "Reuse two-face extra-newlines defaults plus each matched grammar, require 22 and emit syntaxes.packdump via OMP_SYNTAX_SET.",
+      "reason": "Repackage upstream syntax definitions without linking native initialization.",
+      "dependencies": [
+        "syntect",
+        "two-face",
+        "OMP_SYNTAX_SET"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-highlight-count"
+      ]
+    },
+    {
+      "id": "rust.highlight.stage",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/highlight/build.rs",
+      "line": 60,
+      "target": "crates/natives/src/highlight.rs",
+      "find": "Transformed highlight.rs",
+      "change": "Emit OUT_DIR/highlight.rs consumed via include!.",
+      "reason": "Compile the upstream highlighter in the browser WASI native module.",
+      "dependencies": [
+        "scripts/omp-native/highlight/src/lib.rs",
+        "highlight.wasm"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo"
+      ]
+    },
+    {
+      "id": "rust.edit.stage-tree",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 52,
+      "target": "crates/edit/{src,grammars,prompts}/**",
+      "find": "Enumerate actual checkout or archive tree; git show <REVISION>:path if .git exists",
+      "change": "Copy UTF-8 source/grammars/prompts into OUT_DIR/edit preserving tree.",
+      "reason": "Include the pinned upstream edit implementation at build time without a permanent fork.",
+      "dependencies": [
+        "OMP_V19_SOURCE",
+        "Rust edit adapter",
+        "pinned revision or verified archive"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.strip-inner-docs",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 56,
+      "target": "crates/edit/src/lib.rs",
+      "find": "lines().filter(!line.starts_with(\"//!\"))",
+      "change": "Remove matching inner-doc lines.",
+      "reason": "Permit the editor crate root to be included in the browser cdylib.",
+      "dependencies": [
+        "include! of OUT_DIR/pinned_edit.rs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.rewrite-module-paths",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 58,
+      "target": "crates/edit/src/lib.rs",
+      "find": "Each exact single-line `mod NAME;` or `pub mod NAME;`",
+      "change": "Prefix #[path = \"edit/src/NAME.rs\"] or #[path = \"edit/src/NAME/mod.rs\"], determined by .rs existence. Write pinned_edit.rs.",
+      "reason": "Resolve upstream child modules relative to OUT_DIR instead of original crate layout.",
+      "dependencies": [
+        "rust.edit.stage-tree",
+        "single-line Rust module declaration grammar"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.rewrite-prompt-paths",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 74,
+      "target": "crates/edit/src/lib.rs",
+      "find": "../prompts/",
+      "change": "edit/prompts/",
+      "reason": "Resolve embedded edit prompts relative to OUT_DIR.",
+      "dependencies": [
+        "rust.edit.stage-tree"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.rewrite-grammar-paths",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 74,
+      "target": "crates/edit/src/lib.rs",
+      "find": "../grammars/",
+      "change": "edit/grammars/",
+      "reason": "Resolve embedded grammar assets relative to OUT_DIR.",
+      "dependencies": [
+        "rust.edit.stage-tree"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.policy.drop-xfs",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 79,
+      "target": "crates/edit/src/path_policy.rs",
+      "find": "use omp_xfs::{FileType, pattern::Glob};\\n",
+      "change": "Delete import.",
+      "reason": "Avoid linking upstream xfs glob/recovery layer that is not built for WASI.",
+      "dependencies": [
+        "rust.edit.policy.drop-native-recovery",
+        "browser recovery.rs"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.edit.policy.drop-native-recovery",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 80,
+      "target": "crates/edit/src/path_policy.rs",
+      "find": "/// Trailing-suffix matcher through first closing `\\n}\\n` after fn escape_glob_metachars",
+      "change": "Delete the textual range.",
+      "reason": "Replace native glob recovery with local VFS-aware suffix resolution.",
+      "dependencies": [
+        "scripts/omp-native/edit/src/recovery.rs",
+        "upstream path_policy.rs range delimiters"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.policy.canonicalize-calls",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 87,
+      "target": "crates/edit/src/path_policy.rs",
+      "find": "std::fs::canonicalize(",
+      "change": "canonicalize_vfs(",
+      "reason": "Use the environment’s symlink-free filesystem assumption rather than needing WASI readlink/realpath.",
+      "dependencies": [
+        "rust.edit.policy.canonicalize-helper",
+        "Run Bun VFS POSIX path semantics"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal"
+      ]
+    },
+    {
+      "id": "rust.edit.policy.canonicalize-helper",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 88,
+      "target": "crates/edit/src/path_policy.rs",
+      "find": "EOF",
+      "change": "Append canonicalize_vfs using std::fs::metadata(path)? then lexical_normalize(path).",
+      "reason": "Require the VFS path to exist and normalize it without following symlinks.",
+      "dependencies": [
+        "upstream lexical_normalize",
+        "Run Bun VFS is symlink-free"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.files.recovery-import",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 94,
+      "target": "crates/edit/src/files.rs",
+      "find": "path_policy::{PathPolicy, RecoveryGlob, UrlAnswer},",
+      "change": "path_policy::{PathPolicy, UrlAnswer}, plus recovery::RecoveryGlob",
+      "reason": "Use the browser recovery helper for the rest of the unchanged editor implementation.",
+      "dependencies": [
+        "scripts/omp-native/edit/src/recovery.rs",
+        "rust.edit.policy.drop-native-recovery"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.ast-copy.block.rs",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 98,
+      "target": "crates/ast/src/block.rs",
+      "find": "Unmodified upstream source",
+      "change": "Stage into OUT_DIR/ast, referenced by generated module declarations.",
+      "reason": "Reuse upstream AST parsing without packaging the Node-API crate.",
+      "dependencies": [
+        "rust.edit.ast-wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.ast-copy.parse_cache.rs",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 98,
+      "target": "crates/ast/src/parse_cache.rs",
+      "find": "Unmodified upstream source",
+      "change": "Stage into OUT_DIR/ast, referenced by generated module declarations.",
+      "reason": "Reuse upstream AST parsing without packaging the Node-API crate.",
+      "dependencies": [
+        "rust.edit.ast-wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.ast-copy.summary.rs",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 98,
+      "target": "crates/ast/src/summary.rs",
+      "find": "Unmodified upstream source",
+      "change": "Stage into OUT_DIR/ast, referenced by generated module declarations.",
+      "reason": "Reuse upstream AST parsing without packaging the Node-API crate.",
+      "dependencies": [
+        "rust.edit.ast-wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.ast-copy.language",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 98,
+      "target": "crates/ast/src/language/**",
+      "find": "Unmodified upstream source",
+      "change": "Stage into OUT_DIR/ast, referenced by generated module declarations.",
+      "reason": "Reuse upstream AST parsing without packaging the Node-API crate.",
+      "dependencies": [
+        "rust.edit.ast-wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.ast-wrapper",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 105,
+      "target": "crates/ast/src/{block.rs,language/mod.rs,parse_cache.rs,summary.rs}",
+      "find": "Selected unchanged AST modules",
+      "change": "Emit ast.rs with four #[path] declarations.",
+      "reason": "Link the subset used by the upstream editing engine.",
+      "dependencies": [
+        "scripts/omp-native/edit/src/lib.rs",
+        "rust.edit.ast-copy.language"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.diff-wrapper",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 104,
+      "target": "crates/diff/src/lib.rs",
+      "find": "Unmodified upstream source",
+      "change": "Copy to diff.rs and generate pinned_diff.rs declaring diff_core with #[path].",
+      "reason": "Reuse upstream diff functionality.",
+      "dependencies": [
+        "scripts/omp-native/edit/src/lib.rs",
+        "OUT_DIR includes"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.go-grammar",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 112,
+      "target": "crates/vendor/tree-sitter-go/src/**",
+      "find": "Unmodified grammar source tree and headers",
+      "change": "Copy to OUT_DIR/go/src; compile parser.c as omp_pinned_go_grammar via cc + WASI SDK.",
+      "reason": "Link the pinned grammar for WASI instead of an upstream crate variant not used by this adapter.",
+      "dependencies": [
+        "scripts/omp-native/edit/build.sh",
+        "rust.edit.go-parser.language-entry"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-edit",
+        "rust-edit-sdk"
+      ]
+    },
+    {
+      "id": "rust.edit.go-parser.raw-function",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 117,
+      "target": "crates/ast/src/language/parsers.rs",
+      "find": "tree_sitter_go::LANGUAGE.into()",
+      "change": "unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_go) }.into()",
+      "reason": "Use the linked upstream Go parser data via tree-sitter-language.",
+      "dependencies": [
+        "rust.edit.go-grammar",
+        "rust.edit.go-parser.language-entry"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.edit.go-parser.language-entry",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/edit/build.rs",
+      "line": 119,
+      "target": "crates/ast/src/language/parsers.rs",
+      "find": "pub fn language_go() -> TSLanguage {",
+      "change": "Prefix unsafe extern \"C\" { fn tree_sitter_go() -> *const (); } before the existing function.",
+      "reason": "Declare the C entrypoint for the linked pinned grammar.",
+      "dependencies": [
+        "rust.edit.go-grammar",
+        "rust.edit.go-parser.raw-function"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-literal",
+        "rust-edit"
+      ]
+    },
+    {
+      "id": "rust.shell.stage-syntax",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 14,
+      "target": "crates/shell/src/bash/syntax/*.rs",
+      "find": "Selected unchanged Rust files",
+      "change": "Copy to OUT_DIR, preserving syntax submodule paths.",
+      "reason": "Reuse upstream shell parser and zsh dollar-quote decoder dependencies without linking the shell VM.",
+      "dependencies": [
+        "rust.shell.wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.stage-parser",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 14,
+      "target": "crates/shell/src/bash/syntax/parser/*.rs",
+      "find": "Selected unchanged Rust files",
+      "change": "Copy to OUT_DIR, preserving syntax submodule paths.",
+      "reason": "Reuse upstream shell parser and zsh dollar-quote decoder dependencies without linking the shell VM.",
+      "dependencies": [
+        "rust.shell.wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.stage-tree",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 14,
+      "target": "crates/shell/src/bash/syntax/tree/*.rs",
+      "find": "Selected unchanged Rust files",
+      "change": "Copy to OUT_DIR, preserving syntax submodule paths.",
+      "reason": "Reuse upstream shell parser and zsh dollar-quote decoder dependencies without linking the shell VM.",
+      "dependencies": [
+        "rust.shell.wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.stage-zsh",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 14,
+      "target": "crates/shell/src/bash/syntax/zsh/*.rs",
+      "find": "Selected unchanged Rust files",
+      "change": "Copy to OUT_DIR, preserving syntax submodule paths.",
+      "reason": "Reuse upstream shell parser and zsh dollar-quote decoder dependencies without linking the shell VM.",
+      "dependencies": [
+        "rust.shell.wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.stage-text",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 35,
+      "target": "crates/shell/src/bash/vm/zsh/text.rs",
+      "find": "Selected unchanged Rust files",
+      "change": "Copy to OUT_DIR, preserving syntax submodule paths.",
+      "reason": "Reuse upstream shell parser and zsh dollar-quote decoder dependencies without linking the shell VM.",
+      "dependencies": [
+        "rust.shell.wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.stage-wcwidth",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 36,
+      "target": "crates/shell/src/bash/vm/zsh/wcwidth.rs",
+      "find": "Selected unchanged Rust files",
+      "change": "Copy to OUT_DIR, preserving syntax submodule paths.",
+      "reason": "Reuse upstream shell parser and zsh dollar-quote decoder dependencies without linking the shell VM.",
+      "dependencies": [
+        "rust.shell.wrapper"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.approval.serialize",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 24,
+      "target": "crates/shell/src/approval.rs",
+      "find": "#[derive(Debug, Clone, PartialEq, Eq)]",
+      "change": "Add serde::Serialize and #[serde(rename_all = \"camelCase\")] to each match.",
+      "reason": "Expose upstream approval analysis as the browser JSON contract.",
+      "dependencies": [
+        "scripts/omp-native/shell/src/lib.rs",
+        "protocol.ts"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.approval.omit-simple",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 28,
+      "target": "crates/shell/src/approval.rs",
+      "find": "\\tpub simple:",
+      "change": "Prepend #[serde(skip_serializing_if = \"Option::is_none\")].",
+      "reason": "Represent absent approval fields as omitted, not null.",
+      "dependencies": [
+        "scripts/omp-native/shell/protocol.ts",
+        "rust.shell.approval.serialize"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.approval.omit-single",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 28,
+      "target": "crates/shell/src/approval.rs",
+      "find": "\\tpub single:",
+      "change": "Prepend #[serde(skip_serializing_if = \"Option::is_none\")].",
+      "reason": "Represent absent approval fields as omitted, not null.",
+      "dependencies": [
+        "scripts/omp-native/shell/protocol.ts",
+        "rust.shell.approval.serialize"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.approval.omit-and_chain",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 28,
+      "target": "crates/shell/src/approval.rs",
+      "find": "\\tpub and_chain:",
+      "change": "Prepend #[serde(skip_serializing_if = \"Option::is_none\")].",
+      "reason": "Represent absent approval fields as omitted, not null.",
+      "dependencies": [
+        "scripts/omp-native/shell/protocol.ts",
+        "rust.shell.approval.serialize"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.shell.wrapper",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/shell/build.rs",
+      "line": 37,
+      "target": "crates/shell/src/{approval.rs,bash/syntax/mod.rs,bash/vm/zsh/{text.rs,wcwidth.rs}}",
+      "find": "Upstream module hierarchy expected by syntax parser",
+      "change": "Generate pinned.rs with path declarations plus browser-side decode_zsh_dollar_quote delegating to getkeystring(DOLLARS_QUOTE), then create OUT_DIR/bash.",
+      "reason": "Preserve the upstream parser’s expected crate module hierarchy without adding the Linux/native VM.",
+      "dependencies": [
+        "scripts/omp-native/shell/src/lib.rs",
+        "upstream text::getkeystring ABI"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-shell"
+      ]
+    },
+    {
+      "id": "rust.tokenizer.stage-modules",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/tokenizer/build.rs",
+      "line": 53,
+      "target": [
+        "crates/natives/src/utok/mod.rs",
+        "crates/natives/src/utok/bpe.rs",
+        "crates/natives/src/utok/gemini4.rs",
+        "crates/natives/src/utok/gemma3.rs",
+        "crates/natives/src/utok/gemma4.rs",
+        "crates/natives/src/utok/jev.rs",
+        "crates/natives/src/utok/pretoken.rs",
+        "crates/natives/src/utok/spm.rs",
+        "crates/natives/src/utok/tables.rs",
+        "crates/natives/src/utok/claude/mod.rs",
+        "crates/natives/src/utok/claude/constants.rs",
+        "crates/natives/src/utok/claude/engine.rs",
+        "crates/natives/src/utok/claude/normalize.rs",
+        "crates/natives/src/utok/scan/mod.rs",
+        "crates/natives/src/utok/scan/cl100k.rs",
+        "crates/natives/src/utok/scan/deepseek.rs",
+        "crates/natives/src/utok/scan/kimi.rs",
+        "crates/natives/src/utok/scan/o200k.rs",
+        "crates/natives/src/utok/scan/qwen.rs"
+      ],
+      "find": "Explicit 19-module allowlist; copy module contents unchanged.",
+      "change": "Stage under OUT_DIR/src/utok, preserving module-relative data paths.",
+      "reason": "Reuse upstream tokenization algorithms unchanged and exclude native binding wrappers.",
+      "dependencies": [
+        "OMP_V19_SOURCE",
+        "upstream tokenizer source module graph"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-tokenizer"
+      ]
+    },
+    {
+      "id": "rust.tokenizer.stage-assets",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/tokenizer/build.rs",
+      "line": 56,
+      "target": "crates/natives/data/**",
+      "find": "Scan selected Rust source for include_bytes!(\" and take quoted name containing data/.",
+      "change": "Deduplicate asset paths in a BTreeSet and copy each referenced data file unchanged.",
+      "reason": "Package the original vocabularies and binary rules without hard-coding each asset path.",
+      "dependencies": [
+        "rust.tokenizer.stage-modules",
+        "literal include_bytes! call syntax and relative layout"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-tokenizer"
+      ]
+    },
+    {
+      "id": "rust.tokenizer.extract-fx",
+      "kind": "rust-transform",
+      "recipe": "scripts/omp-native/tokenizer/build.rs",
+      "line": 69,
+      "target": "crates/natives/src/utils.rs",
+      "find": "First line plus range from `/// Firefox/rustc Fx hash:` through `pub(crate) type Fx = BuildHasherDefault<FxHasher>;`",
+      "change": "Write only import and bounded upstream Fx implementation to OUT_DIR/src/utils.rs.",
+      "reason": "Reuse tokenizer’s native hashing helper without compiling unrelated native utilities.",
+      "dependencies": [
+        "upstream Fx helper start/end literal markers and required first-line import"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-tokenizer"
+      ]
+    },
+    {
+      "id": "rust.tokenizer.wrapper",
+      "kind": "rust-assembly",
+      "recipe": "scripts/omp-native/tokenizer/build.rs",
+      "line": 79,
+      "target": [
+        "crates/natives/src/utok/mod.rs",
+        "crates/natives/src/utils.rs"
+      ],
+      "find": "Generated module root",
+      "change": "Emit upstream.rs declaring #[path] modules for selected utils and utok with scoped lint allowance.",
+      "reason": "Preserve module-relative tokenizer data inclusion without editing upstream modules.",
+      "dependencies": [
+        "scripts/omp-native/tokenizer/src/lib.rs",
+        "rust.tokenizer.stage-modules",
+        "rust.tokenizer.extract-fx"
+      ],
+      "validation": [
+        "omp-pin",
+        "rust-cargo",
+        "rust-tokenizer"
+      ]
+    }
+  ]
+}
