@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { adaptBrowserSource, browserTransformFiles } from '../../omp-cli/transforms.mjs';
-import { browserCapabilityModule as guard } from '../../omp-cli/module-map.mjs';
+import { adaptBrowserSource, browserTransformFiles } from '../../../omp-cli/transforms.mjs';
+import { browserCapabilityModule as guard } from '../../../omp-cli/module-map.mjs';
 
 const native = '@oh-my-pi/pi-natives';
 const capability = { [guard]: ['requireNativeCapability'] };

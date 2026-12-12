@@ -1,6 +1,6 @@
 import '@oh-my-pi/pi-natives';
 import { fileURLToPath } from 'node:url';
-import { nativeAddonStatus } from '../node_modules/@oh-my-pi/pi-natives/native/loader-state.js';
+import { nativeAddonStatus } from '../../node_modules/@oh-my-pi/pi-natives/native/loader-state.js';
 
 const version = process.argv[2];
 const status = nativeAddonStatus();

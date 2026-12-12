@@ -1,4 +1,4 @@
-import { glob, grep, search, hasMatch, FileType, GrepOutputMode } from '../../../public/components/omp-native/search.ts';
+import { glob, grep, search, hasMatch, FileType, GrepOutputMode } from '../../../../public/components/omp-native/search.ts';
 import { utimesSync } from 'node:fs';
 
 function equal(actual, expected) {

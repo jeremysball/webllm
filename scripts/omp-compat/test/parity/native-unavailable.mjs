@@ -97,7 +97,7 @@ async function clipboardCaller() {
 export async function nativeUnavailable() {
   const text = 'omp-parity-no-desktop';
   const key = 'omp-parity-desktop-escape';
-  const { createNativeSchemeCallbackReceiver } = await import('../packages/ai/src/registry/oauth/native-scheme-callback.ts');
+  const { createNativeSchemeCallbackReceiver } = await import('../../packages/ai/src/registry/oauth/native-scheme-callback.ts');
   const cancellation = new AbortController();
   cancellation.abort(new Error('cancelled before callback registration'));
   const oauthCancelled = await unavailable(

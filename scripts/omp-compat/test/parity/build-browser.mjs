@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { browserPlatformPlugin } from '../../omp-cli/platform.mjs';
+import { browserPlatformPlugin } from '../../../omp-cli/platform.mjs';
 import { nativeIsolationCallers } from './native-isolation-callers.mjs';
 import { networkCallers } from './network-callers.mjs';
 import { nativeDesktopCallers } from './native-desktop-callers.mjs';

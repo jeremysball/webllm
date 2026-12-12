@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runtimeEdits } from './edits.mjs';
-import { transformRuntimeSource } from './transforms.mjs';
+import { runtimeEdits } from '../edits.mjs';
+import { transformRuntimeSource } from '../transforms.mjs';
 
 const timeout = runtimeEdits.find(edit => edit.id === 'runner.start-timeout');
 const transform = source => transformRuntimeSource(timeout.file, source, [timeout]);

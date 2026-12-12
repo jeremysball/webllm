@@ -1,4 +1,4 @@
-import { browserCapabilityModule } from '../../omp-cli/module-map.mjs';
+import { browserCapabilityModule } from '../../../omp-cli/module-map.mjs';
 import { nativePinnedCallers } from './native-isolation-callers.mjs';
 
 const native = '@oh-my-pi/pi-natives';

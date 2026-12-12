@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
-import { adaptBrowserSource } from '../../omp-cli/transforms.mjs';
+import { adaptBrowserSource } from '../../../omp-cli/transforms.mjs';
 
 const moduleId = 'parity:network-callers';
 const namespace = 'omp-parity-network';

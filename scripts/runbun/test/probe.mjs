@@ -12,7 +12,7 @@ if (!runtimeArg || !cliArg || (mode && !['--interactive', '--interactive-proof',
 const runtime = resolve(runtimeArg);
 const cli = resolve(cliArg);
 const terminal = terminalArg && resolve(terminalArg);
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../../../', import.meta.url));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css' };
 
 async function probeOfflineFrame(page) {
