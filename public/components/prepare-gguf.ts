@@ -1,5 +1,11 @@
-import type { ModelManager } from '@wllama/wllama';
+import type { Model, ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
+
+export interface GGUFSource {
+  readonly url: string;
+  readonly bytes: number;
+  readonly name: string;
+}
 
 export async function prepareGGUF(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
@@ -43,4 +49,38 @@ export async function prepareGGUF(
   }
   run.measure('Files size-checked', model.files.length, 'files');
   run.measure('Bytes size-checked', model.size, 'bytes');
+}
+
+// Chat's cache-or-download step. A cached entry counts only when its
+// URL, catalog size and wllama validity all match. Wllama returns a
+// valid same-URL entry from downloadModel without fetching, whatever
+// its size, so a catalog-wrong entry would survive re-download alone
+// and fail later inside loadModel. Remove only this model's files
+// first; other cached models, chats and projects are not touched.
+export async function acquireGGUF(
+  manager: Pick<ModelManager, 'getModelOrDownload' | 'downloadModel'>,
+  source: GGUFSource, signal: AbortSignal,
+  onProgress: (loaded: number) => void,
+): Promise<Model> {
+  const compatible = (model: Model): boolean => {
+    const validity: string = model.validate();
+    return model.url === source.url && model.size === source.bytes &&
+      validity === 'valid';
+  };
+  const cached = await manager.getModelOrDownload({ url: source.url }, {
+    signal, retries: 2,
+    progressCallback: ({ loaded }) => { onProgress(loaded); },
+  });
+  if (compatible(cached)) return cached;
+  await cached.remove();
+  signal.throwIfAborted();
+  const fresh = await manager.downloadModel({ url: source.url }, {
+    signal, retries: 2,
+    progressCallback: ({ loaded }) => { onProgress(loaded); },
+  });
+  if (!compatible(fresh)) {
+    throw new Error(`${source.name} files are incomplete after ` +
+      'download. Clear site data for this origin, then retry.');
+  }
+  return fresh;
 }
