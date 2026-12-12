@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
-      - run: npm test
+      - run: npm run test:unit
       - run: npm run build
         env:
           WEBLLM_PAGES_BASE: /webllm/

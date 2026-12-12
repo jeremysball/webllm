@@ -22,7 +22,11 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p public/components/omp-native/tsconfig.json",
     "lint": "eslint public/components",
     "analyze": "node scripts/analyze-types.mjs",
-    "check:ui": "npm run typecheck && npm run lint && npm run analyze"
+    "check:ui": "npm run typecheck && npm run lint && npm run analyze",
+    "test:unit": "node --test test/analyze-types.test.mjs test/ui-type-analyzer.test.mjs test/generation.test.mjs test/generation-intervals.test.mjs test/gguf-cache-recovery.test.mjs test/cache-gguf.test.mjs test/prepare-gguf-disk-full.test.mjs test/runtime-diagnostics.test.mjs test/model-preparation.test.mjs test/model-catalog.test.mjs test/throttle.test.mjs test/transcript.test.mjs test/terminal-output.test.mjs test/terminal-packages.test.mjs test/onnx-source.test.mjs test/webnn-dispatch.test.mjs test/webnn-kv-probe.test.mjs test/webnn-timing.test.mjs test/webnn-diagnostics.test.mjs test/asset-source-catalog.test.mjs test/pages-isolation.test.mjs test/omp-snapshot.test.mjs test/project-snapshot.test.mjs scripts/omp-compat/structural.test.mjs scripts/omp-compat/policy/baseline.test.mjs scripts/omp-compat/policy/authorization.test.mjs scripts/omp-compat/policy/candidate.test.mjs scripts/omp-compat/policy/model-smoke.test.mjs scripts/runbun/test/transforms.test.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "npm run check:ui && npm run test:unit",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

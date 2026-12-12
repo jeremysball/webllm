@@ -1,0 +1,28 @@
+name: check
+
+# One collapsed job (lint, typecheck, analyzer, unit) on one runner:
+# the per-leg matrix shape saturated this account's runner cap with
+# queued jobs. No Docker leg: this repo ships a static PWA plus a
+# local dev server, not a deployed service image.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v2
+      - run: npm ci
+      - run: npm run check:ui
+      - run: npm run test:unit
