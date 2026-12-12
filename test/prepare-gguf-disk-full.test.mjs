@@ -42,13 +42,24 @@ function world(failure = () => new DOMException(noSpace,
   const before = structuredClone({
     files: [...disk.files], chats: [...chats], projects: [...projects],
   });
+  // The model is whatever the byte store holds, so wiping the store makes it
+  // vanish and remove() really deletes. remove() is wllama's Model.remove.
+  const present = () => (disk.files.get('existing-Q8.gguf') ?? []).length === 4;
   const existing = {
     url: validUrl, mmprojUrl: undefined, draftUrl: undefined, loraUrls: [],
-    size: 4, files: [{}], validate: () => 'valid',
+    get size() { return present() ? 4 : -1; }, files: [{}],
+    validate: () => present() ? 'valid' : 'invalid',
+    async remove() {
+      log.push(['remove', 'existing-Q8.gguf']);
+      disk.files.delete('existing-Q8.gguf');
+    },
   };
   const touched = new Set();
   const manager = {
-    async getModels() { return [existing]; },
+    async getModels() {
+      // Like wllama, an invalid model is not listed.
+      return present() ? [existing] : [];
+    },
     // Destructive entry points that real cleanup code could reach for.
     async clear() { log.push(['remove', 'all']); disk.files.clear(); },
     async deleteModel() {
@@ -127,8 +138,36 @@ test('after the failure the existing valid model is still a cache hit',
     await prepareGGUF(counting, validUrl, new AbortController().signal, run);
     assert.equal(downloads, 0);
     assert.equal(w.existing.validate(), 'valid');
+    assert.equal(w.disk.files.get('existing-Q8.gguf').length, 4);
     assert.equal(run.read(true).outcome, 'running');
+    assert.ok(!w.log.some(([op]) => op === 'remove'));
   });
+
+test('the mock reflects storage: a wiped disk is not a cache hit',
+  async () => {
+    const w = world();
+    w.disk.files.clear();
+    let downloads = 0;
+    const counting = new Proxy(w.watched, { get(target, key) {
+      if (key === 'downloadModel') downloads += 1;
+      return Reflect.get(target, key);
+    } });
+    await assert.rejects(prepareGGUF(counting, validUrl,
+      new AbortController().signal, newRun()), /No space available/);
+    assert.equal(downloads, 1);
+  });
+
+test('no model remove() is ever called on the failure path', async () => {
+  const w = world();
+  let removes = 0;
+  const remove = w.existing.remove;
+  w.existing.remove = async () => { removes += 1; return remove(); };
+  await failToSave(w);
+  const run = newRun();
+  await prepareGGUF(w.watched, validUrl, new AbortController().signal, run);
+  assert.equal(removes, 0);
+  assert.equal(w.disk.files.get('existing-Q8.gguf').length, 4);
+});
 
 test('the plain-Error disk-full variant is handled the same way',
   async () => {
