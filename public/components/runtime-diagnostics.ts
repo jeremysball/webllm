@@ -81,6 +81,7 @@ export function classifyError(error: unknown): ErrorClass {
   const message = text(error, 'message');
   if (name === 'AbortError') return 'AbortError';
   if (name === 'QuotaExceededError') return 'QuotaExceeded';
+  if (name === 'GGUFCatalogSizeMismatch') return 'IntegrityError';
   if (name === 'NoModificationAllowedError') return 'StorageLocked';
   if (/no space available|enospc|storage is full|disk (is )?full/iu
     .test(message)) return 'NoSpace';
@@ -187,6 +188,11 @@ export class OwnerRecorder {
   private readonly changed: () => void;
   // True while a preparation runs with a model still loaded in the engine.
   private engineKept = false;
+  private preparing = false;
+
+  get preparationActive(): boolean { return this.preparing; }
+
+  finishPreparation(): void { this.preparing = false; }
 
   constructor(now: () => number, changed: () => void = () => {}) {
     this.now = now;
@@ -215,6 +221,7 @@ export class OwnerRecorder {
   void {
     const { state } = this;
     if (!engineLoaded) this.forgetLoaded();
+    this.preparing = true;
     this.engineKept = engineLoaded;
     delete state.errorClass;
     delete state.expectedBytes;

@@ -2,6 +2,20 @@ import type { Model, ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
 import type { OwnerRecorder } from './runtime-diagnostics.js';
 
+export class GGUFCatalogSizeMismatch extends Error {
+  constructor(expected: number, actual: number, files: readonly string[]) {
+    const entries = files.flatMap(name => [name, `__metadata__${name}`]);
+    super('Saved GGUF size does not match the model catalog: ' +
+      `expected ${String(expected)} bytes, found ${String(actual)}. ` +
+      'Choose another model or update the app. To re-download this model, ' +
+      'use browser developer tools to open this site’s Origin Private File ' +
+      `System and remove only these entries in the cache folder: ` +
+      `${entries.join(', ')}. Prepare again; if the mismatch remains, ` +
+      'report the catalog size. Do not clear all site data.');
+    this.name = 'GGUFCatalogSizeMismatch';
+  }
+}
+
 // A failure is recorded and rethrown. Nothing here removes or clears another
 // model, chats or project files: the manager is limited to the two calls
 // below. Wllama's own download may still drop, overwrite or truncate the
@@ -12,11 +26,13 @@ export async function prepareGGUF(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   url: string, signal: AbortSignal, run: PreparationRun,
   recorder?: OwnerRecorder,
-  { engineLoaded = false }: { engineLoaded?: boolean } = {},
+  { engineLoaded = false, expectedBytes }: {
+    engineLoaded?: boolean; expectedBytes?: number;
+  } = {},
 ): Promise<void> {
   recorder?.startPreparation({ engineLoaded });
   try {
-    await acquire(manager, url, signal, run, recorder);
+    await acquire(manager, url, signal, run, recorder, expectedBytes);
   } catch (error) {
     recorder?.fail(error);
     throw error;
@@ -26,9 +42,9 @@ export async function prepareGGUF(
 async function acquire(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   url: string, signal: AbortSignal, run: PreparationRun,
-  recorder: OwnerRecorder | undefined,
+  recorder: OwnerRecorder | undefined, expectedBytes: number | undefined,
 ): Promise<void> {
-  const cached = await findSaved(manager, url, signal);
+  const cached = await findPreparedGGUF(manager, url, signal);
   if (cached) {
     recorder?.event('cache-hit');
     run.from('Browser cache · Wllama checked file sizes');
@@ -53,11 +69,20 @@ async function acquire(
   if (!cached) {
     recorder?.enter('verifying');
     run.phase('Checking saved GGUF file sizes');
-    const validity: string = model.validate();
-    if (validity !== 'valid') {
-      throw new Error('The saved GGUF files are incomplete. ' +
-        'Retry preparation.');
-    }
+  }
+  const validity: string = cached ? 'valid' : model.validate();
+  // Completed files are reusable even when Wllama rejects a total under 16
+  // bytes. A larger invalid model may be missing shards and can be retried.
+  if (expectedBytes !== undefined && model.size !== expectedBytes &&
+    model.files.length > 0 && model.files.every(file =>
+      file.metadata.originalURL && file.size === file.metadata.originalSize) &&
+    (model.size < 16 || validity === 'valid')) {
+    throw new GGUFCatalogSizeMismatch(expectedBytes, model.size,
+      model.files.map(file => file.name));
+  }
+  if (validity !== 'valid') {
+    throw new Error('The saved GGUF files are incomplete. ' +
+      'Retry preparation.');
   }
   run.measure('Files size-checked', model.files.length, 'files');
   run.measure('Bytes size-checked', model.size, 'bytes');
@@ -68,8 +93,10 @@ type Saved = Pick<ModelManager, 'getModels'>;
 // The same cache lookup as getModelOrDownload, made explicit because that
 // call reports a hit through its progress callback as a finished download
 // (loaded === total), which a progress listener cannot tell from a real one.
-async function findSaved(manager: Saved, url: string,
-  signal: AbortSignal): Promise<Model | undefined> {
+export async function findPreparedGGUF(
+  manager: Saved, url: string, signal: AbortSignal,
+): Promise<Model | undefined> {
+  signal.throwIfAborted();
   const models = await manager.getModels();
   signal.throwIfAborted();
   return models.find(model => model.url === url &&
@@ -89,7 +116,7 @@ export async function cacheGGUF(
   source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder,
   onProgress: (update: { loaded: number; total: number }) => void,
 ): Promise<Model> {
-  const saved = await findSaved(manager, source.url, signal);
+  const saved = await findPreparedGGUF(manager, source.url, signal);
   if (saved) {
     recorder.event('cache-hit');
     return saved;

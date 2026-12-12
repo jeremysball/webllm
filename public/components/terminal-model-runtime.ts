@@ -1,5 +1,54 @@
+import { Wllama } from '@wllama/wllama';
+import { findPreparedGGUF } from './prepare-gguf.js';
+
+interface TerminalModel {
+  readonly url: string;
+  readonly bytes: number;
+  readonly contextTokens: number;
+}
+
+type GPUNavigator = {
+  readonly gpu?: { requestAdapter(): Promise<unknown> };
+};
+
+export async function loadTerminalModel(
+  entry: TerminalModel, device: 'cpu' | 'gpu', signal: AbortSignal,
+): Promise<Wllama> {
+  const wasm = await prepareTerminalWasm(signal);
+  signal.throwIfAborted();
+  const { gpu } = navigator as GPUNavigator;
+  if (device === 'gpu' && !await gpu?.requestAdapter()) {
+    throw new Error('No WebGPU adapter available.');
+  }
+  signal.throwIfAborted();
+  const url = URL.createObjectURL(wasm);
+  let instance: Wllama | undefined;
+  try {
+    instance = new Wllama({ default: url });
+    const saved = await findPreparedGGUF(instance.modelManager,
+      entry.url, signal);
+    const validity: string | undefined = saved?.validate();
+    if (saved?.size !== entry.bytes || validity !== 'valid') {
+      throw new Error('Invalid local K2 Q4 package.');
+    }
+    await instance.loadModel(saved, {
+      n_ctx: entry.contextTokens, jinja: true,
+      default_template_kwargs: { reasoning_effort: 'low' },
+      ...(device === 'cpu' ? { n_gpu_layers: 0 } : {}),
+    });
+    signal.throwIfAborted();
+    if (!instance.getChatTemplate()) throw new Error('Missing K2 template.');
+    return instance;
+  } catch (error) {
+    await instance?.exit().catch(() => {});
+    throw error;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 // Only explicit model preparation may fetch a missing WASM runtime.
-export async function prepareTerminalWasm(
+async function prepareTerminalWasm(
   signal: AbortSignal,
 ): Promise<Blob> {
   const version = document.querySelector<HTMLMetaElement>(

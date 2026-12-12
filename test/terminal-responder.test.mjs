@@ -201,6 +201,54 @@ test('Chat cached as Q8 and OMP never prepared explains the OMP error', async ()
   assert.match(view.omp.explanation, /Chat has K2 Horizon 0.9B Q8 saved/);
 });
 
+test('missing engine during preparation leaves preparation diagnostics alone',
+  async () => {
+    const diagnostics = new RuntimeDiagnostics();
+    const { omp } = diagnostics;
+    const { sent, respond } = harness({ diagnostics: omp });
+    await respond(firstRequest);
+    assert.match(reply(sent).content, /no browser K2 model is loaded/i);
+    assert.equal(omp.state.phase, 'not-prepared');
+    assert.equal(omp.state.errorClass, 'MissingEngine');
+
+    omp.startPreparation();
+    for (const phase of ['checking-cache', 'downloading', 'saving',
+      'verifying', 'cached', 'loading']) {
+      if (phase === 'cached') omp.cached('K2 Horizon 0.9B Q4');
+      else omp.enter(phase);
+      const before = structuredClone(omp.state);
+      sent.length = 0;
+      await respond(firstRequest);
+      assert.match(reply(sent).content, /no browser K2 model is loaded/i);
+      assert.deepEqual(omp.state, before, phase);
+    }
+    omp.loaded('K2 Horizon 0.9B Q4');
+    omp.finishPreparation();
+    assert.equal(omp.state.phase, 'ready');
+    assert.equal(omp.state.loadedModel, 'K2 Horizon 0.9B Q4');
+    assert.equal(omp.state.errorClass, undefined);
+
+    sent.length = 0;
+    await respond(firstRequest);
+    assert.match(reply(sent).content, /no browser K2 model is loaded/i);
+    assert.equal(omp.state.errorClass, 'MissingEngine');
+  });
+
+test('preparation does not suppress unrelated terminal failures', async () => {
+  const diagnostics = new RuntimeDiagnostics();
+  const { omp } = diagnostics;
+  omp.startPreparation();
+  omp.enter('downloading');
+  const { sent, respond } = harness({diagnostics: omp, model: {
+    createChatCompletion() { throw new Error('request failed'); },
+  }});
+  await respond(firstRequest);
+  assert.match(reply(sent).content, /request failed or was rejected/i);
+  assert.equal(omp.state.phase, 'failed');
+  assert.equal(omp.state.errorClass, 'RequestFailed');
+  assert.equal(omp.state.failedDuring, 'inference');
+});
+
 test('a failed request leaves a fresh bridge for the retry', async () => {
   // The same model object is reused, so only the responder's own reset can
   // give the retry a bridge that is not stuck mid round trip.

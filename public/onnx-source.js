@@ -3,6 +3,7 @@ import {
   matchPagesInt4, pagesInt4, pagesInt4Headers, pagesInt4SourceId,
 } from './components/pages-int4-profile.ts';
 import packedPins from './k2-packed-manifest.json' with { type: 'json' };
+import { readInt4PackSource } from './components/int4-pack-preference.ts';
 
 const preferencesKey = 'k2-onnx-source-v1';
 export const packedGitHubRef = '5be7df04c9fcadd130881f67889710cf7627ba09';
@@ -100,6 +101,15 @@ export const onnxCacheKey = (id, { path, bytes, sha256 }) => {
   return new URL(`./.onnx-cache/${encodeURIComponent(namespace)}/${bytes}/${path}`, document.baseURI);
 };
 
+export function captureONNXPreparationSource(id) {
+  const source = selectedONNXSource();
+  if (id !== 'k2-onnx-int4' || !usesPackedInt4(source)) return source;
+  const { preference, message } = readInt4PackSource();
+  if (!preference) throw new Error(message);
+  return preference.kind === 'https'
+    ? { ...source, packedMirror: preference.prefix } : source;
+}
+
 export async function openONNXAsset(source, path, signal, onVerified) {
   if (source.open) return source.open(path, signal, onVerified);
   if (source.base) {
@@ -151,7 +161,10 @@ export async function stageONNXFiles(source, files, onProgress, signal, preparat
     if (source.local) {
       for (const { path, bytes } of missing) {
         const file = source.local.get(path);
-        if (!file) throw new Error(`Missing ${path}. Select the unpacked K2 FP16 ONNX folder containing model.onnx, then prepare or send again.`);
+        if (!file) {
+          throw new Error(`Missing ${path}. Select the unpacked FP16 ONNX ` +
+            'folder containing model.onnx, then prepare again.');
+        }
         if (file.size !== bytes) throw new Error(`${path} does not match this K2 FP16 ONNX export (${bytes.toLocaleString()} bytes required).`);
       }
     }

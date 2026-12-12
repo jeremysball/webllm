@@ -12,6 +12,12 @@ function move(id: string, destination: string): void {
   }
 }
 
+function restorePreparation(): void {
+  const feedback = document.getElementById('prepare-feedback');
+  move('prepare-feedback',
+    feedback?.dataset.preparationHome ?? 'prepare-feedback-home');
+}
+
 function trapTab(event: KeyboardEvent, dialog: HTMLDialogElement,
   close: HTMLElement, title: HTMLElement): void {
   if (event.key !== 'Tab' || event.defaultPrevented) return;
@@ -128,7 +134,8 @@ class SettingsMenu extends LitElement {
       const slot = dialog.hasAttribute('data-packages-only')
         ? 'package-notices' : expanded ? 'settings-prepare-feedback'
           : 'settings-prepare-fallback';
-      move('prepare-feedback', dialog.open ? slot : 'prepare-feedback-home');
+      if (dialog.open) move('prepare-feedback', slot);
+      else restorePreparation();
     };
     modelSettings?.addEventListener('toggle', placePreparation);
     const openSettings = (intent: 'full' | 'packages' = 'full'): void => {
@@ -170,7 +177,7 @@ class SettingsMenu extends LitElement {
     close.addEventListener('click', (): void => { dialog.close(); });
     dialog.addEventListener('close', (): void => {
       if (tabs) tabs.active = 'general';
-      move('prepare-feedback', 'prepare-feedback-home');
+      restorePreparation();
       move('app-notices', 'app-notice-home');
       if (returnFocus === packageTrigger && returnFocus.hidden) {
         document.getElementById('terminal-start')?.focus({preventScroll: true});

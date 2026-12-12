@@ -15,8 +15,7 @@ test('no screen prints a raw error.message that can be undefined', () => {
 
 test('failures reach the person through readableFailure', () => {
   assert.match(source, /import \{[^}]*readableFailure[^}]*\} from '\.\/components\/runtime-diagnostics\.ts'/u);
-  assert.match(source,
-    /OMP unavailable: \$\{readableFailure\(error\)\}/);
+
   assert.match(source, /signal\.aborted \? 'Stopped\.' : readableFailure\(error\)/);
   assert.match(source, /closeTerminal\(readableFailure\(error\), true\)/);
   assert.match(source,

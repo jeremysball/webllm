@@ -1,18 +1,33 @@
 import { PreparationRun, prepareRefreshMs } from './model-preparation.js';
 import type { PreparationSnapshot } from './model-preparation.js';
 import { readableFailure } from './runtime-diagnostics.js';
+import { GGUFCatalogSizeMismatch } from './prepare-gguf.js';
 
 type Action = PreparationSnapshot['selection'] & {
-  initial: string;
-  execute: (run: PreparationRun, signal: AbortSignal) => Promise<void>;
-  after: () => void;
+  readonly initial: string;
+  prepare(run: PreparationRun, signal: AbortSignal): Promise<void>;
 };
 
+export type PreparationIntent = Action & (
+  { readonly surface: 'settings' | 'chat' } |
+  {
+    readonly surface: 'terminal';
+    attach(run: PreparationRun, signal: AbortSignal): Promise<Attachment>;
+  }
+);
+
+interface Attachment {
+  install(): void;
+  discard(): Promise<void>;
+}
+
 interface Dependencies {
-  acquire(): AbortController | undefined;
+  acquire(surface: PreparationIntent['surface']): AbortController | undefined;
   release(owner: AbortController): void;
-  select(): Action;
+  select(): PreparationIntent;
+  before(signal: AbortSignal): Promise<void>;
   setBusy(busy: boolean): void;
+  after(intent: PreparationIntent, ready: boolean): void;
 }
 
 interface Timer {
@@ -21,7 +36,9 @@ interface Timer {
 }
 
 interface PrepareControls {
-  clear(): void;
+  start(intent: PreparationIntent): Promise<void>;
+  cancel(): void;
+  clear(surface?: 'terminal'): void;
   setBusy(busy: boolean): void;
 }
 
@@ -36,7 +53,9 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
     return required(doc.querySelector<HTMLElementTagNameMap[K]>(
       `${tag}#${id}`));
   }
-  const start = control('button', 'prepare-model');
+  const settingsStart = control('button', 'prepare-model');
+  const terminalStart = control('button', 'terminal-prepare');
+  const chatStart = control('button', 'chat-prepare-model');
   const stop = control('button', 'stop-preparing');
   const chatStop = required(doc.getElementById('stop-chat'));
   const feedback = required(doc.getElementById('prepare-feedback'));
@@ -49,6 +68,9 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
   const summary = required(details.querySelector('summary'));
   const retry = required(doc.getElementById('retry-preparation'));
   let receipt: PreparationRun | undefined;
+  let last: PreparationIntent | undefined;
+  let retryIntent: PreparationIntent | undefined;
+  let active: { owner: AbortController; run: PreparationRun } | undefined;
 
   function render(run: PreparationRun, immediate = false): void {
     const view = run.read(immediate);
@@ -56,15 +78,16 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
     const { selection, phases, outcome, elapsed } = view;
     const phase = required(phases.at(-1)).label;
     const text = outcome === 'done'
-      ? `${selection.model} is cached on this device.`
+      ? last?.surface === 'terminal' ? 'K2 Q4 is ready for OMP.'
+        : `${selection.model} is cached on this device.`
       : outcome === 'failed' ? `Could not finish: ${phase}. ${view.error ?? ''}`
       : outcome === 'stopped' ? 'Stopped.'
       : outcome === 'stopping' ? 'Stopping after the current file operation…'
       : phase + '…';
     if (status.textContent !== text) status.textContent = text;
     status.toggleAttribute('data-error', outcome === 'failed');
-    if (outcome === 'done') status.dataset.receipt = 'done';
-    else delete status.dataset.receipt;
+    if (outcome !== 'done') delete status.dataset.receipt;
+    else if (status.dataset.receipt !== 'done') status.dataset.receipt = 'done';
     const seconds = Math.floor(elapsed / 1_000);
     const time = seconds < 60 ? `${String(seconds)}s elapsed`
       : `${String(Math.floor(seconds / 60))}m ${String(seconds % 60)}s elapsed`;
@@ -88,67 +111,98 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
     if (details.open && receipt) render(receipt, true);
   });
 
-  async function prepare(): Promise<void> {
-    const owner = deps.acquire();
+  function cancel(): void {
+    if (!active || active.owner.signal.aborted) return;
+    stop.disabled = true;
+    active.run.stop();
+    render(active.run, true);
+    active.owner.abort();
+  }
+
+  async function start(intent: PreparationIntent): Promise<void> {
+    if (active) return;
+    const { surface, model, runtime, source, initial } = intent;
+    const owner = deps.acquire(surface);
     if (!owner) return;
     const { signal } = owner;
-    const { model, runtime, source, initial, execute, after } = deps.select();
     const run = receipt = new PreparationRun({ model, runtime, source },
       initial);
-    const cancel = () => {
-      if (signal.aborted) return;
-      stop.disabled = true;
-      run.stop();
-      render(run, true);
-      owner.abort();
-    };
-    stop.addEventListener('click', cancel);
+    active = { owner, run };
+    last = intent;
+    retryIntent = undefined;
+    const home = surface === 'settings' ? 'prepare-feedback-home'
+      : `${surface}-prepare-feedback`;
+    feedback.dataset.preparationHome = home;
+    if (surface !== 'settings' || !feedback.closest('dialog[open]')) {
+      required(doc.getElementById(home)).append(feedback);
+    }
     feedback.hidden = false;
-    retry.hidden = true;
-    chatStop.hidden = true;
+    retry.hidden = chatStop.hidden = true;
     stop.hidden = stop.disabled = false;
     deps.setBusy(true);
     stop.focus({ preventScroll: true });
     render(run, true);
     const pulse = timer.setInterval(() => { render(run); }, prepareRefreshMs);
+    let ready = false;
     try {
-      await execute(run, signal);
+      await deps.before(signal);
       signal.throwIfAborted();
+      await intent.prepare(run, signal);
+      signal.throwIfAborted();
+      if (intent.surface === 'terminal') {
+        run.progress(0);
+        const attachment = await intent.attach(run, signal);
+        if (signal.aborted) {
+          await attachment.discard();
+          signal.throwIfAborted();
+        }
+        attachment.install();
+      }
       run.finish('done');
+      ready = true;
     } catch (error) {
       if (signal.aborted) run.finish('stopped');
-      else {
-        run.finish('failed', readableFailure(error));
+      else run.finish('failed', readableFailure(error));
+      if (!(error instanceof GGUFCatalogSizeMismatch) || signal.aborted) {
+        retryIntent = intent;
+        retry.textContent = `Retry ${model} · ${runtime} · ${source}`;
         retry.hidden = false;
       }
     } finally {
       timer.clearInterval(pulse);
-      stop.removeEventListener('click', cancel);
       render(run, true);
+      active = undefined;
       deps.release(owner);
       const restoreFocus = doc.activeElement === stop;
       stop.hidden = true;
       chatStop.hidden = false;
       deps.setBusy(false);
-      after();
+      deps.after(intent, ready);
       if (restoreFocus) {
+        const trigger = surface === 'settings' ? settingsStart
+          : surface === 'terminal' ? terminalStart : chatStart;
         const target = !retry.hidden ? retry
-          : start.checkVisibility() ? start : summary;
+          : trigger.checkVisibility() && !trigger.disabled ? trigger : summary;
         target.focus({ preventScroll: true });
       }
     }
   }
-  const onStart = () => { void prepare(); };
-  start.addEventListener('click', onStart);
-  retry.addEventListener('click', onStart);
+  stop.addEventListener('click', cancel);
+  settingsStart.addEventListener('click', () => { void start(deps.select()); });
+  retry.addEventListener('click', () => {
+    if (retryIntent) void start(retryIntent);
+  });
   return {
-    clear(): void {
-      receipt = undefined;
-      feedback.hidden = true;
-      retry.hidden = true;
+    start, cancel,
+    clear(surface): void {
+      if (active || retryIntent) return;
+      if ((last?.surface === 'terminal') !== (surface === 'terminal')) return;
+      receipt = last = retryIntent = undefined;
+      feedback.hidden = retry.hidden = true;
+      details.open = false;
     },
     setBusy(busy: boolean): void {
-      start.disabled = busy;
+      settingsStart.disabled = chatStart.disabled = busy;
       retry.toggleAttribute('disabled', busy);
     },
   };

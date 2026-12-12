@@ -1,7 +1,7 @@
 import * as ort from 'onnxruntime-web/all';
 import { Tokenizer } from '@huggingface/tokenizers';
 import { selectedONNXSource, onnxCacheKey } from './onnx-source.js';
-import { modelFiles, stageONNX } from './onnx-stage.js';
+import { modelFiles } from './onnx-stage.js';
 import { inputCheckpoint, paintCheckpoint } from './ui-checkpoint.js';
 import { observeDispatch } from './webnn-dispatch.js';
 import { createDecodeTimings } from './webnn-timing.js';
@@ -10,6 +10,7 @@ import { cachedInt4 } from './onnx-int4-source.js';
 import {runPinnedKV} from './components/webnn-kv-probe.ts';
 import { pagesInt4 } from './components/pages-int4-profile.ts';
 import { runtimeCapabilities } from './components/runtime-picker-options.ts';
+import { ModelNotPreparedError } from './components/model-not-prepared.ts';
 
 const contextLimit = 4096;
 const cacheNames = Array.from({ length: 28 }, (_, layer) => [
@@ -39,7 +40,8 @@ export async function releaseONNX() {
   }
 }
 
-async function loadONNX(onStatus, onProgress, signal, id, onRun, prepared, backend = 'webnn') {
+async function loadONNX(onStatus, signal, id, onRun, prepared,
+  backend = 'webnn') {
   signal.throwIfAborted();
   const source = prepared?.source ?? selectedONNXSource();
   if (pagesInt4 && (id !== 'k2-onnx-int4' || backend !== 'webnn' ||
@@ -49,16 +51,15 @@ async function loadONNX(onStatus, onProgress, signal, id, onRun, prepared, backe
   if (cpu && id !== 'k2-onnx') throw new Error('ONNX CPU supports FP16 only.');
   const key = JSON.stringify([source.id, id, backend]);
   const prepareStart = performance.now();
-  let saved;
-  if (id === 'k2-onnx-int4' && !prepared) {
-    onStatus('Checking saved INT4 model files…');
-    saved = await cachedInt4(source, modelFiles, signal);
-    if (!saved) throw new Error('INT4 files are missing for the selected source. Choose Prepare model in Models before sending.');
-  }
-  if (cpu && !prepared) {
-    saved = await cachedFP16(source, signal);
-    if (!saved) throw new Error(
-      'FP16 files are missing. Use Models → Prepare model before sending.');
+  let read = prepared?.read;
+  if (!read) {
+    const quantized = id === 'k2-onnx-int4';
+    const label = quantized ? 'INT4' : 'FP16';
+    onStatus(`Checking saved ${label} model files…`);
+    read = quantized ? await cachedInt4(source, modelFiles, signal)
+      : await cachedFP16(source, signal);
+    signal.throwIfAborted();
+    if (!read) throw new ModelNotPreparedError(label);
   }
   if ((int4 || model) && modelSource === key) return true;
   await releaseONNX();
@@ -66,7 +67,6 @@ async function loadONNX(onStatus, onProgress, signal, id, onRun, prepared, backe
   if (!cpu && !navigator.ml) throw new Error(
     'WebNN is unavailable in this browser. Use the WebNN NPU check below.');
   onStatus('Checking K2 ONNX model files…');
-  const read = prepared?.read ?? saved ?? await stageONNX(source, id, onStatus, onProgress, signal);
   onRun?.({stage:'Saved files ready', ms:performance.now()-prepareStart, setup:true});
   const initializeStart = performance.now();
   try {
@@ -276,8 +276,12 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
   return { generated, finishReason };
 }
 
-export async function generateONNX(messages, onStatus, onProgress, onToken, signal, id, backend) {
-  await loadONNX(onStatus, onProgress, signal, id, run=>onToken({run}), undefined, backend);
+export async function generateONNX(messages, onStatus, onToken, signal,
+  id, backend, onLoaded) {
+  await loadONNX(onStatus, signal, id, run => onToken({run}),
+    undefined, backend);
+  signal.throwIfAborted();
+  onLoaded?.();
   const chat = '<|begin_of_text|>' + messages.map(({ role, content }) =>
     '<|ifm|im_start|>' + role + '\n' + content + '<|ifm|im_end|>'
   ).join('') + '<|ifm|im_start|>assistant\n<ifm|think_faster>\n';
@@ -347,7 +351,7 @@ export async function preflightWebNNBenchmark(id, signal, onStatus, event, backe
   const previousBinary = ort.env.wasm.wasmBinary;
   let turn;
   try {
-    const reused = Boolean(await loadONNX(onStatus, () => {}, signal, id,
+    const reused = Boolean(await loadONNX(onStatus, signal, id,
       run=>event({run}), {source, read, wasm}, backend));
     if (quantized) {
       const initStart = performance.now();

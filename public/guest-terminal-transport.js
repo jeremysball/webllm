@@ -70,10 +70,13 @@ export function terminalResponder(getModel, paths, options, send) {
  let previous, bridge;
  const recorder = options.diagnostics;
  return async req => {
-  let bytes, failure;
-  recorder?.beginRequest();
+  let bytes, failure, began = false;
   try {
    const model = getModel?.();
+   if (model || !recorder?.preparationActive) {
+    recorder?.beginRequest();
+    began = true;
+   }
    if (!model) failure = 'MissingEngine';
    else {
     if (previous !== model || !bridge) {
@@ -85,11 +88,14 @@ export function terminalResponder(getModel, paths, options, send) {
     if (bytes.length > stageBytes) failure = 'ResponseTooLarge';
    }
   } catch {
+   if (!began) recorder?.beginRequest();
    failure = options.signal.aborted ? 'AbortError' : 'RequestFailed';
   }
   if (failure) {
    bridge = undefined;
-   recorder?.failWith(failure);
+   if (failure !== 'MissingEngine' || !recorder?.preparationActive) {
+    recorder?.failWith(failure);
+   }
    bytes = failureBytes(failure);
   }
   options.signal.throwIfAborted();
