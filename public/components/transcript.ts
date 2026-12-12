@@ -147,6 +147,11 @@ function inlineFromTokens(tokens: Token[]): InlineNode[] {
         nodes.push({ kind: 'text', text: ' ' });
         break;
       default:
+        // Outside the subset (del, escape, ...): keep the source
+        // visible instead of dropping characters.
+        if (token.type !== 'space') {
+          nodes.push({ kind: 'text', text: token.raw });
+        }
         break;
     }
   }
@@ -206,7 +211,14 @@ export function markdownBlocks(text: string): MarkdownBlock[] {
         blocks.push({ kind: 'paragraph',
           children: [{ kind: 'text', text: token.raw.trimEnd() }] });
         break;
+      case 'def':
+      case 'space':
+        break;
       default:
+        // Tables, thematic breaks, and anything else outside the
+        // subset: keep the source visible as a paragraph.
+        blocks.push({ kind: 'paragraph',
+          children: [{ kind: 'text', text: token.raw.trimEnd() }] });
         break;
     }
   }
