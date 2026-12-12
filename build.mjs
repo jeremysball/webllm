@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -115,6 +115,14 @@ const bundles = [...workerBuild.outputFiles, ...outputFiles, ...uiBuild.outputFi
 await Promise.all(bundles.map(({ path, contents }) =>
   publish(new URL(basename(path), assetsDirectory), contents)
 ));
+// Hashed bundle names change every build. Remove previous releases so the
+// assets directory holds exactly the current shell, nothing stale.
+const currentBundles = new Set(bundles.map(({ path }) => basename(path)));
+for (const name of await readdir(assetsDirectory)) {
+  if (!currentBundles.has(name)) {
+    await rm(new URL(name, assetsDirectory), { force: true });
+  }
+}
 
 const scripts = Object.entries(metafile.outputs)
   .filter(([, metadata]) => entryPoints.includes(metadata.entryPoint))
