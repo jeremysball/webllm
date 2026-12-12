@@ -36,7 +36,9 @@ for (const [name,type] of [
 let packedMarker;
 try { packedMarker = await readFile(new URL('packed-notices/ENABLED', import.meta.url), 'utf8'); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
-if (process.env.WEBLLM_ENABLE_PREPACKED === '1' || packedMarker === 'k2-horizon-09b-int4-v1\n') {
+if ((process.env.WEBLLM_ENABLE_PREPACKED === '1' || packedMarker === 'k2-horizon-09b-int4-v1\n')
+  && await lstat(new URL('onnx-export/k2-horizon-0.9b-int4/model.lm_head.weight.q4', import.meta.url))
+    .then(() => true, () => false)) {
   const manifestPath = 'public/k2-packed-manifest.json';
   const manifest = JSON.parse(await readFile(new URL(manifestPath, import.meta.url), 'utf8'));
   const root = 'onnx-int4/k2-horizon-09b-int4-v1/';
@@ -62,17 +64,24 @@ if (process.env.WEBLLM_ENABLE_PREPACKED === '1' || packedMarker === 'k2-horizon-
   }
 }
 const onnxDirectory = 'onnx-export/k2-horizon-0.9b-fp16/';
-const weightFiles = (await readdir(new URL(onnxDirectory, import.meta.url)))
-  .filter((file) => /^model\.[a-z0-9_.]+\.weight$/.test(file)).sort();
-const onnxFiles = ['model.onnx', ...weightFiles];
+let weightFiles = [];
+try {
+  weightFiles = (await readdir(new URL(onnxDirectory, import.meta.url)))
+    .filter((file) => /^model\.[a-z0-9_.]+\.weight$/.test(file)).sort();
+} catch (error) { if (error.code !== 'ENOENT') throw error; }
+const hasOnnxModel = await lstat(new URL(onnxDirectory + 'model.onnx', import.meta.url))
+  .then(() => true, () => false);
+const onnxFiles = hasOnnxModel ? ['model.onnx', ...weightFiles] : [];
 const weightManifest = JSON.stringify(await Promise.all(onnxFiles.map(async (path) => ({
   path,
   bytes: (await stat(new URL(onnxDirectory + path, import.meta.url))).size,
 }))));
-for (const file of ['model.onnx', 'tokenizer.json', 'tokenizer_config.json', ...weightFiles]) {
-  files.set('onnx/' + file, [
-    onnxDirectory + file, file.endsWith('.json') ? 'application/json' : 'application/octet-stream',
-  ]);
+if (hasOnnxModel) {
+  for (const file of ['model.onnx', 'tokenizer.json', 'tokenizer_config.json', ...weightFiles]) {
+    files.set('onnx/' + file, [
+      onnxDirectory + file, file.endsWith('.json') ? 'application/json' : 'application/octet-stream',
+    ]);
+  }
 }
 const isolationHeaders = {
   'Cross-Origin-Opener-Policy': 'same-origin',

@@ -30,6 +30,7 @@ test('Settings separates package and model tasks', async t => {
   await page.locator('#terminal-tab').click();
   await page.locator('#terminal-mode-linux').click();
   const shortcut = page.locator('#terminal-packages-settings');
+  await shortcut.waitFor({state: 'visible'});
   await shortcut.press('Enter');
   const panel = page.locator('#terminal-packages-panel');
   assert.ok(await panel.locator(':scope > summary').evaluate(el =>

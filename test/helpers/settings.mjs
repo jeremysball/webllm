@@ -47,12 +47,27 @@ export async function runtimeValues(page) {
   return page.locator('webllm-runtime-picker').evaluate(el => {
     const byLabel = label => [...el.shadowRoot.querySelectorAll('wa-select')]
       .find(select => select.label === label);
-    return {
-      // Effective entry id: the precision select carries it whenever
-      // it is rendered; otherwise the Model select value is the id.
+    const dom = {
+      // Effective entry id from the selects: the precision select
+      // carries it whenever rendered; otherwise the Model value.
+      // Single-precision backends show only the group id here.
       model: byLabel('Numeric format')?.value ?? byLabel('Model')?.value,
       backend: byLabel('Backend')?.value,
     };
+    // The app persists the effective {model, backend} selection on
+    // every picker change; prefer it when it parses, since the DOM
+    // cannot distinguish single-precision entries from their group.
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem('k2-horizon-model-v1') ?? 'null');
+      if (saved && typeof saved.model === 'string' &&
+          typeof saved.backend === 'string') {
+        return { model: saved.model, backend: saved.backend };
+      }
+    } catch {
+      // Fall through to the DOM values.
+    }
+    return dom;
   });
 }
 

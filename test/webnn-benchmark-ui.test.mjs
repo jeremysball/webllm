@@ -116,10 +116,8 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
    if(variant==='cpu-block-int4') {
      await selectRuntime(page, {model: 'k2-onnx-int4'});
      await selectRuntime(page, {backend: 'onnx-cpu'});
-     assert.equal((await runtimeValues(page)).backend,'onnx-cpu');
-     // ONNX CPU has a single K2 precision, so no precision select is
-     // rendered and the Model select shows the group id.
-     assert.equal((await runtimeValues(page)).model,'k2-horizon-0.9b');
+    assert.equal((await runtimeValues(page)).backend,'onnx-cpu');
+    assert.equal((await runtimeValues(page)).model,'k2-onnx');
      assert.match(await page.locator('#onnx-model').innerText(),
        /ONNX CPU/);
      assert.deepEqual(await page.evaluate(()=>[fixture.steps,fixture.contexts]),[0,0]);
