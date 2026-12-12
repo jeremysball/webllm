@@ -133,6 +133,8 @@ interface OwnerState {
   selectedBackend?: string;
   loadedBackend?: string;
   cachedModel?: string;
+  // Undefined until storage was checked or a model was prepared.
+  savedModels?: string[];
   loadedModel?: string;
   requiredModel?: string;
   expectedBytes?: number;
@@ -215,6 +217,18 @@ export class OwnerRecorder {
 
   // The engine was exited, so nothing is loaded any more. Work in flight
   // keeps its phase; a settled one falls back to what is still saved.
+  // The result of a read-only look at what browser storage already holds.
+  // It tells the person what is saved; it changes no phase.
+  noteSaved(names: readonly unknown[]): void {
+    const saved: string[] = [];
+    for (const name of names) {
+      const value = label(name);
+      if (value && !saved.includes(value)) saved.push(value);
+    }
+    this.state.savedModels = saved;
+    this.changed();
+  }
+
   unloaded(): void {
     const { state } = this;
     this.forgetLoaded();
@@ -278,7 +292,11 @@ export class OwnerRecorder {
 
   cached(name: string): void {
     const value = label(name);
-    if (value) this.state.cachedModel = value;
+    if (value) {
+      this.state.cachedModel = value;
+      const saved = this.state.savedModels ??= [];
+      if (!saved.includes(value)) saved.push(value);
+    }
     // A preparation that left the engine loaded does not unload anything.
     this.enter(this.engineKept && this.state.loadedModel ? 'ready' : 'cached');
     this.changed();
@@ -422,6 +440,7 @@ export interface OwnerView {
   readonly selectedBackend: string | undefined;
   readonly loadedBackend: string | undefined;
   readonly cachedModel: string | undefined;
+  readonly savedModels: readonly string[] | undefined;
   readonly loadedModel: string | undefined;
   readonly requiredModel: string | undefined;
   readonly expectedBytes: number | undefined;
@@ -481,10 +500,13 @@ function notPreparedExplanation(omp: OwnerState, chat: OwnerState): string {
   const required = omp.requiredModel;
   let message = 'No browser K2 model is loaded for OMP.';
   if (required) message += ` OMP needs ${required}.`;
-  const cached = chat.cachedModel;
-  if (cached && cached !== required) {
-    message += ` Chat has ${cached} saved. Chat and OMP use separate ` +
-      'Wllama workers, so that file does not satisfy OMP.';
+  const saved = (chat.savedModels ?? []).filter(name => name !== required);
+  if (saved.length > 0) {
+    message += ` Chat has ${saved.join(', ')} saved. Chat and OMP use ` +
+      'separate Wllama workers, so that file does not satisfy OMP.';
+  } else if (chat.savedModels === undefined) {
+    // Absent beats wrong: do not imply that nothing is saved.
+    message += ' Chat saved-model state was not checked this session.';
   }
   return message + ' Prepare it under Optional OMP model.';
 }
@@ -542,6 +564,7 @@ export class RuntimeDiagnostics {
       selectedBackend: state.selectedBackend,
       loadedBackend: state.loadedBackend,
       cachedModel: state.cachedModel,
+      savedModels: state.savedModels && [...state.savedModels],
       loadedModel: state.loadedModel,
       requiredModel: state.requiredModel,
       expectedBytes: state.expectedBytes,

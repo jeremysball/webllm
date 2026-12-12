@@ -515,3 +515,45 @@ test('exiting the engine clears what was loaded', () => {
   view = read(diagnostics).owners.chat;
   assert.equal(view.cachedModel, q8);
 });
+
+test('a startup check of saved models explains OMP without a prepare', () => {
+  const { diagnostics } = fresh();
+  diagnostics.chat.noteSaved([q8]);
+  diagnostics.omp.notPrepared(q4);
+  const view = read(diagnostics).owners;
+  // Chat prepared nothing this session, so its phase is untouched.
+  assert.equal(view.chat.phase, 'idle');
+  assert.deepEqual(view.chat.savedModels, [q8]);
+  assert.ok(view.omp.explanation.includes(`Chat has ${q8} saved`));
+  assert.match(view.omp.explanation, /separate/i);
+  assert.doesNotMatch(view.omp.explanation, /not checked/i);
+});
+
+test('an unchecked saved-model state says so instead of implying none', () => {
+  const { diagnostics } = fresh();
+  diagnostics.omp.notPrepared(q4);
+  const view = read(diagnostics).owners;
+  assert.equal(view.chat.savedModels, undefined);
+  assert.match(view.omp.explanation,
+    /Chat saved-model state was not checked this session/);
+  assert.doesNotMatch(view.omp.explanation, /saved\. /);
+});
+
+test('a finished check with nothing saved says nothing is saved', () => {
+  const { diagnostics } = fresh();
+  diagnostics.chat.noteSaved([]);
+  diagnostics.omp.notPrepared(q4);
+  const view = read(diagnostics).owners;
+  assert.deepEqual(view.chat.savedModels, []);
+  assert.doesNotMatch(view.omp.explanation, /not checked/i);
+  assert.doesNotMatch(view.omp.explanation, /Chat has/);
+});
+
+test('saved-model labels are sanitized and a prepare adds to them', () => {
+  const { diagnostics } = fresh();
+  diagnostics.chat.noteSaved([q8, q8, 'C:\\secret\\model', 7]);
+  assert.deepEqual(read(diagnostics).owners.chat.savedModels, [q8]);
+  diagnostics.chat.cached(q4);
+  assert.deepEqual(read(diagnostics).owners.chat.savedModels, [q8, q4]);
+  assert.ok(!diagnostics.toText().includes('secret'));
+});
