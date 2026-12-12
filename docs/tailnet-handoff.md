@@ -27,11 +27,12 @@ ZIP import. Do not infer app-origin reachability from
 - The fetch handler serves shell, bundle and runtime requests from
   cache. Network fallback on a cache miss only matters before
   preparation completes.
-- `public/pwa.js` consults `navigator.onLine` in two places only:
-  scheduling the offline-setup retry, and gating the optional update
-  check. Neither decides whether prepared work can run. Auditing
-  these two sites against this invariant is tracked as P1 in
-  `TODO.md`.
+- `public/pwa.js` consults `navigator.onLine` in one place only:
+  gating the optional update check, which is an online-only flow
+  outside prepared jobs. The offline-setup retry is not gated on
+  `navigator.onLine` (audited 2026-12-12): readiness comes from
+  service worker state, never from `navigator.onLine`. The
+  `online` event and the Retry link also re-run setup checks.
 
 ## Prepare before disconnecting
 

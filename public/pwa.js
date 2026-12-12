@@ -229,7 +229,7 @@ if (location.pathname !== '/wllama' && offlineStatus) {
         offlineDetail.textContent = 'Offline setup details: ' + error.message;
         offlineDetail.hidden = false;
         retryLink.hidden = false;
-        if (navigator.onLine) retry = setTimeout(check, 20_000);
+        retry = setTimeout(check, 20_000);
       } finally {
         checking = false;
       }
