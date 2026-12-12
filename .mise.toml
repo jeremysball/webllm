@@ -1,5 +1,6 @@
 [tools]
 node = "24"
+bun = "1.4.2"
 
 [tasks.setup]
 description = "Install node_modules for this checkout"
