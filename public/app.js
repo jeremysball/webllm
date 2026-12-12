@@ -11,7 +11,9 @@ import { hasSavedInt4Pack } from './components/int4-pack-cache.ts';
 import { preparationSource } from './components/model-receipt.ts';
 import {formatFP16KVProgress} from './components/webnn-pair-progress.ts';
 import {bindModelPreparation} from './components/model-prepare-controls.ts';
-import { prepareGGUF } from './components/prepare-gguf.ts';
+import {
+  cacheGGUF as cacheGGUFFiles, prepareGGUF,
+} from './components/prepare-gguf.ts';
 import './components/model-prepare-details.ts';
 import { RuntimeDiagnostics } from './components/runtime-diagnostics.ts';
 import './components/runtime-diagnostics-panel.ts';
@@ -439,16 +441,11 @@ function modelFailure(error, signal) {
 async function cacheGGUF(instance, entry, signal) {
   await showModelPhase('Checking model cache…', signal);
   try {
-    // Wllama checks its persistent cache before making any model requests.
-    return await instance.modelManager.getModelOrDownload({ url: entry.url }, {
-      signal, retries: 2,
-      progressCallback: ({ loaded }) => {
-        const chat = runtimeDiagnostics.chat;
-        if (chat.state.phase === 'checking-cache') chat.enter('downloading');
-        chat.progress(loaded, entry.bytes);
-        if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes });
-      },
-    });
+    // A saved model is a cache hit and never reaches the download phases.
+    return await cacheGGUFFiles(instance.modelManager, entry, signal,
+      runtimeDiagnostics.chat, ({ loaded, total }) => {
+        if (loaded < total) showDownload({ loaded, total });
+      });
   } catch (error) {
     if (error instanceof TypeError && !signal.aborted) {
       throw new Error(`Could not download ${entry.name}. Check your connection to Hugging Face and retry.`, { cause: error });
