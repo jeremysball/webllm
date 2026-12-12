@@ -9,21 +9,11 @@ import type {
   InstalledTerminalPackage, TerminalPackages, TerminalReleaseInfo,
 } from './terminal-packages.js';
 
-// The released Drive copies use distinct sizes, independent of file names.
-const partOneBytes = 96_000_000;
-
 function selectedArchive(files: File[]): File {
   if (files.length === 1 && files[0]?.size === terminalRelease.archiveBytes) {
     return files[0];
   }
-  const first = files.find(file => file.size === partOneBytes);
-  const secondBytes = terminalRelease.archiveBytes - partOneBytes;
-  const second = files.find(file => file.size === secondBytes);
-  if (files.length !== 2 || !first || !second) {
-    throw new Error('Select the complete ZIP or both matching package parts.');
-  }
-  // File composes Blob chunks; the installer still verifies the full ZIP hash.
-  return new File([first, second], 'webllm-terminal.zip');
+  throw new Error('Select the complete Terminal ZIP file.');
 }
 
 export class WebllmTerminalPackages extends LitElement {
@@ -257,8 +247,8 @@ export class WebllmTerminalPackages extends LitElement {
           </wa-button>
         ` : nothing}
       </div>
-      <input type="file" hidden multiple
-        accept=".zip,.bin,application/zip"
+      <input type="file" hidden
+        accept=".zip,application/zip"
         @change=${(event: Event) => { this.importFile(event); }}
         @cancel=${() => { this.restoreFocus('import'); }}>
       ${this.downloadController ? html`
@@ -267,9 +257,9 @@ export class WebllmTerminalPackages extends LitElement {
           <span aria-hidden="true">${this.downloadPercent}%</span></p>
       ` : nothing}
       <p role="status" aria-live="polite" aria-atomic="true">${this.message}</p>
-      <details><summary>ZIP and package parts</summary>
-        <p>Choose one complete ZIP, or download both Terminal package parts
-          from Drive and select them together. Keep them as separate files.</p>
+      <details><summary>About importing</summary>
+        <p>Terminal files are hosted on GitHub. Use the download button,
+          or import one complete Terminal ZIP file.</p>
         <p>Importing or removing the Terminal runtime does not change
           your models or project files.</p>
       </details>
