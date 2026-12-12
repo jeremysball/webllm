@@ -72,6 +72,8 @@ class RuntimeDiagnosticsPanel extends LitElement {
     const source = this.source;
     if (!source || this.stop) return;
     this.stop = source.subscribe(() => { this.paint.trigger(); });
+    // State may have changed while this element was detached.
+    this.paint.trigger();
     void refreshQuota(source, navigator.storage);
   }
 

@@ -10,8 +10,29 @@ const panel = readFileSync(
 const page = readFileSync(
   new URL('../public/index.html', import.meta.url), 'utf8');
 
-test('the panel resubscribes when it is reconnected', () => {
-  assert.match(panel, /connectedCallback\(\): void \{[^}]*subscribe/s);
+// The text of one method: from its signature line to the first line that is
+// just the two-space closing brace. Throws when the method is absent.
+function body(signature, source = panel) {
+  const start = source.indexOf(signature);
+  assert.notEqual(start, -1, 'missing ' + signature);
+  const end = source.indexOf('\n  }\n', start);
+  return source.slice(start, end);
+}
+
+test('the body helper stops at the method it names', () => {
+  const connected = body('override connectedCallback(): void {');
+  assert.doesNotMatch(connected, /unsubscribe/);
+  assert.doesNotMatch(connected, /disconnectedCallback/);
+});
+
+test('connectedCallback subscribes again', () => {
+  assert.match(body('override connectedCallback(): void {'),
+    /this\.subscribe\(\)/);
+});
+
+test('subscribing repaints, so changes made while detached show', () => {
+  assert.match(body('private subscribe(): void {'),
+    /^ {4}this\.paint\.trigger\(\);$/m);
 });
 
 test('renders from diagnostics are throttled, not requested per event', () => {
