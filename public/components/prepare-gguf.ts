@@ -1,17 +1,24 @@
 import type { ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
 
+export async function findPreparedGGUF(
+  manager: Pick<ModelManager, 'getModels'>, url: string, signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const models = await manager.getModels();
+  signal.throwIfAborted();
+  return models.find(model => model.url === url &&
+    model.mmprojUrl === undefined && model.draftUrl === undefined &&
+    model.loraUrls.length === 0);
+}
+
 export async function prepareGGUF(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   url: string, signal: AbortSignal, run: PreparationRun,
 ): Promise<void> {
   // The same cache lookup as getModelOrDownload, made explicit because its
   // progress callback alone cannot distinguish a hit from a full download.
-  const models = await manager.getModels();
-  signal.throwIfAborted();
-  const cached = models.find(model => model.url === url &&
-    model.mmprojUrl === undefined && model.draftUrl === undefined &&
-    model.loraUrls.length === 0);
+  const cached = await findPreparedGGUF(manager, url, signal);
   if (cached) run.from('Browser cache · Wllama checked file sizes');
   else {
     run.phase('Downloading and saving GGUF files');
