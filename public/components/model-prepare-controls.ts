@@ -1,6 +1,7 @@
 import { PreparationRun, prepareRefreshMs } from './model-preparation.js';
 import type { PreparationSnapshot } from './model-preparation.js';
 import { readableFailure } from './runtime-diagnostics.js';
+import { GGUFCatalogSizeMismatch } from './prepare-gguf.js';
 
 type Action = PreparationSnapshot['selection'] & {
   readonly initial: string;
@@ -162,9 +163,11 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
     } catch (error) {
       if (signal.aborted) run.finish('stopped');
       else run.finish('failed', readableFailure(error));
-      retryIntent = intent;
-      retry.textContent = `Retry ${model} · ${runtime} · ${source}`;
-      retry.hidden = false;
+      if (!(error instanceof GGUFCatalogSizeMismatch) || signal.aborted) {
+        retryIntent = intent;
+        retry.textContent = `Retry ${model} · ${runtime} · ${source}`;
+        retry.hidden = false;
+      }
     } finally {
       timer.clearInterval(pulse);
       render(run, true);

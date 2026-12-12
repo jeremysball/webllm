@@ -19,7 +19,7 @@
     "lint": "eslint public/components",
     "analyze": "node scripts/analyze-types.mjs",
     "check:ui": "npm run typecheck && npm run lint && npm run analyze",
-    "test": "node --test test/model-preparation-flow.test.mjs test/project-snapshot.test.mjs test/ui-type-analyzer.test.mjs test/pages-isolation.test.mjs test/typography-export.test.mjs test/terminal-core-applets.test.mjs test/runtime-diagnostics.test.mjs test/copy-diagnostics.test.mjs test/terminal-responder.test.mjs test/prepare-gguf-disk-full.test.mjs test/cache-gguf.test.mjs test/saved-models.test.mjs test/app-failure-text.test.mjs test/throttle.test.mjs test/runtime-diagnostics-panel.test.mjs test/onnx-attempt.test.mjs test/terminal-install-failure.test.mjs test/terminal-package-stages.test.mjs test/terminal-package-download.test.mjs test/terminal-package-settings-failure.test.mjs"
+    "test": "node --test test/model-preparation-flow.test.mjs test/project-snapshot.test.mjs test/ui-type-analyzer.test.mjs test/pages-isolation.test.mjs test/typography-export.test.mjs test/terminal-core-applets.test.mjs test/runtime-diagnostics.test.mjs test/copy-diagnostics.test.mjs test/terminal-responder.test.mjs test/prepare-gguf-disk-full.test.mjs test/prepare-gguf-cache.test.mjs test/cache-gguf.test.mjs test/saved-models.test.mjs test/app-failure-text.test.mjs test/throttle.test.mjs test/runtime-diagnostics-panel.test.mjs test/onnx-attempt.test.mjs test/terminal-install-failure.test.mjs test/terminal-package-stages.test.mjs test/terminal-package-download.test.mjs test/terminal-package-settings-failure.test.mjs"
   },
   "devDependencies": {
     "eslint": "10.16.0",

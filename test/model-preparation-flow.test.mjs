@@ -139,18 +139,22 @@ async function app(t) {
   const loads = [];
   const saved = new Map();
   const fixture = {
+    calls,
     Wllama: class {
       constructor({ default: url }) {
         this.kind = url.startsWith('blob:') ? 'terminal' : 'shared';
       }
       modelManager = {
-        getModels: async () => [...saved.values()],
+        getModels: async () => [...saved.values()].filter(model =>
+          model.validate() === 'valid'),
         downloadModel: async ({url}, options) => {
           const name = url.split('/').at(-1);
-          const model = {url, name, loraUrls: [], files: [{}],
-            size: fixture.overrideDownloadBytes ?? (name === q4
-              ? 666184064 : 1148614016),
-            validate: () => 'valid'};
+          const size = fixture.overrideDownloadBytes ?? (name === q4
+            ? 666184064 : 1148614016);
+          const model = {url, name, loraUrls: [], size,
+            files: [{name: 'hash_' + name, size,
+              metadata: {originalURL: url, originalSize: size}}],
+            validate: () => size < 16 ? 'invalid' : 'valid'};
           downloads.push({name, signal: options.signal, kind: this.kind});
           options.progressCallback({loaded: 1, total: 2});
           await fixture.onDownload?.(downloads.length);
@@ -223,8 +227,8 @@ async function app(t) {
   function send() {
     node('chat-form').dispatchEvent(new Event('submit', {cancelable: true}));
   }
-  return {node, select, showTerminal, send, calls, downloads, loads, fixture,
-    ...adapters};
+  return {node, select, showTerminal, send, calls, downloads, loads, saved,
+    fixture, ...adapters};
 }
 
 async function until(condition, label) {
@@ -264,22 +268,67 @@ test('Settings and Terminal share one explicit GGUF adapter', async t => {
   assert.equal(a.loads.at(-1).name, q8);
 });
 
-test('Prepare rejects a GGUF with a size that Chat cannot load', async t => {
-  const a = await app(t);
-  a.select('Q4_K_M', 'cpu');
-  a.fixture.overrideDownloadBytes = 1;
-  a.node('prepare-model').click();
-  const status = a.node('prepare-status');
-  await until(() => Boolean(status.dataset.receipt) ||
-    !a.node('retry-preparation').hidden, 'preparation settled');
-  assert.match(status.textContent, /expected 666184064 bytes, found 1/);
-  assert.equal(status.dataset.receipt, undefined);
-  assert.equal(a.downloads.length, 1);
-  a.node('retry-preparation').click();
-  await until(() => !a.node('retry-preparation').hidden, 'retry settled');
-  assert.match(status.textContent, /expected 666184064 bytes, found 1/);
-  assert.equal(a.downloads.length, 1);
-});
+test('catalog size mismatch offers scoped recovery, not a cached Retry',
+  async t => {
+    const a = await app(t);
+    a.select('Q4_K_M', 'cpu');
+    a.fixture.overrideDownloadBytes = 42;
+    a.node('prepare-model').click();
+    const status = a.node('prepare-status');
+    const retry = a.node('retry-preparation');
+    await until(() => status.textContent.includes('expected 666184064 bytes'),
+      'mismatch reported');
+    assert.match(status.textContent, /found 42/);
+    assert.match(status.textContent, /Origin Private File System/);
+    assert.match(status.textContent, /remove only these entries/);
+    assert.ok(status.textContent.includes('hash_' + q4));
+    assert.ok(status.textContent.includes('__metadata__hash_' + q4));
+    assert.match(status.textContent, /Choose another model or update/);
+    assert.match(status.textContent, /Do not clear all site data/);
+    assert.equal(status.dataset.receipt, undefined);
+    assert.equal(retry.hidden, true);
+    assert.equal(a.downloads.length, 1);
+    const saved = [...a.saved.values()][0];
+
+    a.node('prepare-model').click();
+    await until(() => !a.node('prepare-model').disabled,
+      'cached mismatch reported again');
+    assert.match(status.textContent, /expected 666184064 bytes, found 42/);
+    assert.equal(status.dataset.receipt, undefined);
+    assert.equal(retry.hidden, true);
+    assert.equal(a.downloads.length, 1);
+    assert.equal([...a.saved.values()][0], saved);
+
+    a.select('Q8_0', 'cpu');
+    a.fixture.overrideDownloadBytes = undefined;
+    a.fixture.onDownload = () => { throw Error('Test transfer failed'); };
+    a.node('prepare-model').click();
+    await until(() => !retry.hidden, 'transient failure offers Retry');
+    assert.match(status.textContent, /Test transfer failed/);
+    assert.equal(status.dataset.receipt, undefined);
+    a.fixture.onDownload = undefined;
+    retry.click();
+    await until(() => status.dataset.receipt === 'done',
+      'transient failure recovered');
+    assert.deepEqual(a.downloads.map(({name}) => name), [q4, q8, q8]);
+    assert.equal([...a.saved.values()][0], saved);
+  });
+
+test('a cold invalid short model does not offer an ineffective Retry',
+  async t => {
+    const a = await app(t);
+    a.select('Q4_K_M', 'cpu');
+    a.fixture.overrideDownloadBytes = 12;
+    a.node('prepare-model').click();
+    const status = a.node('prepare-status');
+    await until(() => status.textContent.startsWith('Could not finish:'),
+      'short model rejected');
+    assert.match(status.textContent, /expected 666184064 bytes, found 12/);
+    assert.equal(a.downloads.length, 1);
+    assert.equal(a.node('retry-preparation').hidden, true);
+    assert.equal(status.dataset.receipt, undefined);
+    assert.equal([...a.saved.values()][0].validate(), 'invalid');
+  });
 
 test('Chat miss preserves its draft and offers explicit Prepare', async t => {
   const a = await app(t);

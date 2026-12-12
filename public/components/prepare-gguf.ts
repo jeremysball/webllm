@@ -2,6 +2,20 @@ import type { Model, ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
 import type { OwnerRecorder } from './runtime-diagnostics.js';
 
+export class GGUFCatalogSizeMismatch extends Error {
+  constructor(expected: number, actual: number, files: readonly string[]) {
+    const entries = files.flatMap(name => [name, `__metadata__${name}`]);
+    super('Saved GGUF size does not match the model catalog: ' +
+      `expected ${String(expected)} bytes, found ${String(actual)}. ` +
+      'Choose another model or update the app. To re-download this model, ' +
+      'use browser developer tools to open this site’s Origin Private File ' +
+      `System and remove only these entries in the cache folder: ` +
+      `${entries.join(', ')}. Prepare again; if the mismatch remains, ` +
+      'report the catalog size. Do not clear all site data.');
+    this.name = 'GGUFCatalogSizeMismatch';
+  }
+}
+
 // A failure is recorded and rethrown. Nothing here removes or clears another
 // model, chats or project files: the manager is limited to the two calls
 // below. Wllama's own download may still drop, overwrite or truncate the
@@ -55,15 +69,20 @@ async function acquire(
   if (!cached) {
     recorder?.enter('verifying');
     run.phase('Checking saved GGUF file sizes');
-    const validity: string = model.validate();
-    if (validity !== 'valid') {
-      throw new Error('The saved GGUF files are incomplete. ' +
-        'Retry preparation.');
-    }
   }
-  if (expectedBytes !== undefined && model.size !== expectedBytes) {
-    throw new Error('Saved GGUF size does not match the model catalog: ' +
-      `expected ${String(expectedBytes)} bytes, found ${String(model.size)}.`);
+  const validity: string = cached ? 'valid' : model.validate();
+  // Completed files are reusable even when Wllama rejects a total under 16
+  // bytes. A larger invalid model may be missing shards and can be retried.
+  if (expectedBytes !== undefined && model.size !== expectedBytes &&
+    model.files.length > 0 && model.files.every(file =>
+      file.metadata.originalURL && file.size === file.metadata.originalSize) &&
+    (model.size < 16 || validity === 'valid')) {
+    throw new GGUFCatalogSizeMismatch(expectedBytes, model.size,
+      model.files.map(file => file.name));
+  }
+  if (validity !== 'valid') {
+    throw new Error('The saved GGUF files are incomplete. ' +
+      'Retry preparation.');
   }
   run.measure('Files size-checked', model.files.length, 'files');
   run.measure('Bytes size-checked', model.size, 'bytes');

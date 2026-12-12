@@ -81,6 +81,7 @@ export function classifyError(error: unknown): ErrorClass {
   const message = text(error, 'message');
   if (name === 'AbortError') return 'AbortError';
   if (name === 'QuotaExceededError') return 'QuotaExceeded';
+  if (name === 'GGUFCatalogSizeMismatch') return 'IntegrityError';
   if (name === 'NoModificationAllowedError') return 'StorageLocked';
   if (/no space available|enospc|storage is full|disk (is )?full/iu
     .test(message)) return 'NoSpace';
