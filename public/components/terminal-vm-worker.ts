@@ -66,8 +66,18 @@ function start(options: Start): Machine {
   vm.add_listener('download-error', fail);
   let loading = false;
   let diagnostics = '';
+  let bootLine = '';
+  let bootSent = 0;
   vm.add_listener('serial0-output-byte', byte => {
     diagnostics = (diagnostics + String.fromCharCode(byte)).slice(-16);
+    if (bootSent < 256 * 1024) {
+      bootLine += String.fromCharCode(byte);
+      if (byte === 10 || bootLine.length >= 4096) {
+        postMessage({type: 'boot', text: bootLine});
+        bootSent += bootLine.length;
+        bootLine = '';
+      }
+    }
     if (!loading && diagnostics.endsWith('OMP_LOAD')) {
       loading = true;
       void loadExecutable(vm, options.omp).catch(fail);

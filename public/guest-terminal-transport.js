@@ -60,7 +60,8 @@ export function terminalResponder(getModel, paths, options, send) {
 }
 
 export async function openGuestTerminal({
- directory, getModel, assets, signal, onData, onState=()=>{}, progress=()=>{},
+ directory, getModel, assets, signal, onData, onState=()=>{},
+ onBoot=()=>{}, progress=()=>{},
 }) {
  if (typeof onData !== 'function') throw new Error('Missing output handler.');
  const local=new AbortController();
@@ -84,7 +85,7 @@ export async function openGuestTerminal({
    if (rest) onData(rest);
    resolveBoot();
  }
- let resolveBoot, prelude = '';
+ let resolveBoot, prelude = '', bootBytes = 0;
  function url(blob) {
   const href=URL.createObjectURL(blob);
   urls.push(href);
@@ -137,6 +138,13 @@ export async function openGuestTerminal({
     worker.onerror = worker.onmessageerror = fail;
     worker.onmessage = ({data}) => {
       if (closed) return;
+      if (data.type === 'boot') {
+        if (typeof data.text === 'string' && bootBytes < 262144) {
+          bootBytes += data.text.length;
+          onBoot(data.text);
+        }
+        return;
+      }
       if (data.type === 'output') return output(data.text);
       if (data.type !== 'model' || active ||
           !data.wire.startsWith('OMP_REQUEST ')) return fail();

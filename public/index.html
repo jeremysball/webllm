@@ -367,6 +367,7 @@
     .generation-metrics:not(:empty) { margin-top: .25rem; font-family: var(--mono) }
     .generation-log { margin-top: .5rem; border-top: 1px solid var(--line) }
     .generation-log ol { margin: .5rem 0 0; padding: 0 .5rem .5rem 1.75rem; max-block-size: 15rem; overflow: auto; font: .8125rem/1.5 var(--mono) }
+    #terminal-boot-log { margin: .5rem 0; padding: .5rem; max-block-size: 12rem; overflow: auto; border: 1px solid var(--line); font: .8125rem/1.5 var(--mono); white-space: pre-wrap; }
     .generation-detail summary { padding-block: .625rem }
     .generation-detail pre { margin-bottom: .5rem; padding: .5rem .625rem; background: var(--surface) }
 
@@ -694,6 +695,11 @@
             hidden></div>
         </div>
         <div id="terminal-feedback"></div>
+        <details id="terminal-boot" hidden>
+          <summary>Boot log</summary>
+          <pre id="terminal-boot-log" tabindex="0"
+            aria-label="Linux boot log"></pre>
+        </details>
         <p id="folder-status" role="status"></p>
         <details id="terminal-inference" hidden>
           <summary>K2 Horizon Q4</summary>
