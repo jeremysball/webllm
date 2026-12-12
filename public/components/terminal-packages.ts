@@ -61,7 +61,8 @@ export const terminalRelease: PackagePin = {
 const repo = 'https://raw.githubusercontent.com/jeremysball/' +
   'webllm-terminal-assets/';
 const directory = '/runtime/omp-read-1/';
-export const terminalArchiveUrl = repo + 'refs/heads/main' + directory + 'distribution.json';
+export const terminalArchiveUrl = repo + 'refs/heads/main' +
+  directory + 'distribution.json';
 const partBytes = 8_388_608;
 const rangeBytes = 4_194_304;
 const partHashes = [
@@ -99,17 +100,24 @@ async function readRaw(
   const response = await request(url, {
     mode: 'cors', credentials: 'omit', redirect: 'error',
     referrerPolicy: 'no-referrer', cache: 'no-store', signal,
-    ...(range ? {headers: {Range: `bytes=${String(range.start)}-${String(range.end)}`}} : {}),
+    ...(range ? {headers: {
+      Range: `bytes=${String(range.start)}-${String(range.end)}`,
+    }} : {}),
   });
   const body = response.body;
   if (response.status !== (range ? 206 : 200) || !body) {
     void body?.cancel().catch(() => {});
-    throw new Error(`Terminal download failed (HTTP ${String(response.status)}).`);
+    throw new Error(
+      `Terminal download failed (HTTP ${String(response.status)}).`,
+    );
   }
 
   const actual = response.headers.get('Content-Range');
-  if (range && actual !== null && actual !==
-      `bytes ${String(range.start)}-${String(range.end)}/${String(range.total)}`) {
+  const expected = range
+    ? 'bytes ' + String(range.start) + '-' + String(range.end) +
+      '/' + String(range.total)
+    : null;
+  if (range && actual !== null && actual !== expected) {
     void body.cancel().catch(() => {});
     throw new Error('Terminal received an unexpected byte range.');
   }
@@ -164,11 +172,14 @@ async function download(
   url: string, archiveBytes: number, signal: AbortSignal,
   progress: (received: number) => void, request: typeof fetch,
 ): Promise<Blob> {
-  if (url !== terminalArchiveUrl || archiveBytes !== terminalRelease.archiveBytes) {
+  if (url !== terminalArchiveUrl ||
+      archiveBytes !== terminalRelease.archiveBytes) {
     throw new Error('Terminal package download URL or size is not allowed.');
   }
   const index = await readRaw(url, 8192, signal, request);
-  const commit = distributionCommit(JSON.parse(new TextDecoder().decode(index)));
+  const parseJSON: (text: string) => unknown = JSON.parse;
+  const text = new TextDecoder().decode(index);
+  const commit = distributionCommit(parseJSON(text));
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let total = 0;
   for (const [i, hash] of partHashes.entries()) {
@@ -178,7 +189,9 @@ async function download(
     for (let start = 0; start < size; start += rangeBytes) {
       const end = Math.min(size, start + rangeBytes) - 1;
       for (let attempt = 0; ; attempt++) {
-        const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+        const attemptSignal = AbortSignal.any([
+          signal, AbortSignal.timeout(30_000),
+        ]);
         try {
           const bytes = await readRaw(repo + commit + directory + name,
             end - start + 1, attemptSignal, request, {start, end, total: size});
