@@ -21,7 +21,11 @@ test('model actions give visible feedback before work and Stop responds during i
               await new Promise(resolve => window.finishFixtureCache = resolve);
               return { url, files: [{size: 23}], size: 23, validate: () => 'valid' };
             },
-            getModelOrDownload: async () => { window.sample('cache'); return {}; },
+            getModelOrDownload: async ({url}) => {
+              window.sample('cache');
+              return { url, files: [{size: 666184064}], size: 666184064,
+                validate: () => 'valid' };
+            },
           };
           async loadModel(){window.sample('load'); await new Promise(resolve=>window.finishFixtureLoad=resolve);}
           getChatTemplate(){return 'fixture';}

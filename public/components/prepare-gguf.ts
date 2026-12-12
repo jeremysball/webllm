@@ -9,9 +9,14 @@ export async function prepareGGUF(
   // progress callback alone cannot distinguish a hit from a full download.
   const models = await manager.getModels();
   signal.throwIfAborted();
-  const cached = models.find(model => model.url === url &&
+  const found = models.find(model => model.url === url &&
     model.mmprojUrl === undefined && model.draftUrl === undefined &&
     model.loraUrls.length === 0);
+  // A same-URL entry that no longer validates (interrupted download,
+  // cleared partial file) must not be trusted as a cache hit: fall
+  // through to downloadModel, which replaces only this URL's files.
+  const validity: string | undefined = found?.validate();
+  const cached = validity === 'valid' ? found : undefined;
   if (cached) run.from('Browser cache · Wllama checked file sizes');
   else {
     run.phase('Downloading and saving GGUF files');
