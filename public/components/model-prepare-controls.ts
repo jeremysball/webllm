@@ -1,5 +1,6 @@
 import { PreparationRun, prepareRefreshMs } from './model-preparation.js';
 import type { PreparationSnapshot } from './model-preparation.js';
+import { readableFailure } from './runtime-diagnostics.js';
 
 type Action = PreparationSnapshot['selection'] & {
   initial: string;
@@ -27,12 +28,6 @@ interface PrepareControls {
 function required<T>(node: T | null | undefined): T {
   if (node == null) throw new Error('Incomplete model preparation view');
   return node;
-}
-
-function failure(error: unknown): string {
-  const message: unknown = error && typeof error === 'object' &&
-    'message' in error ? error.message : undefined;
-  return String(message || error);
 }
 
 export function bindModelPreparation(doc: Document, deps: Dependencies,
@@ -123,7 +118,7 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
     } catch (error) {
       if (signal.aborted) run.finish('stopped');
       else {
-        run.finish('failed', failure(error));
+        run.finish('failed', readableFailure(error));
         retry.hidden = false;
       }
     } finally {

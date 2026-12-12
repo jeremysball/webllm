@@ -1,19 +1,40 @@
-import type { ModelManager } from '@wllama/wllama';
+import type { Model, ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
+import type { OwnerRecorder } from './runtime-diagnostics.js';
 
+// A failure is recorded and rethrown. Nothing here removes or clears another
+// model, chats or project files: the manager is limited to the two calls
+// below. Wllama's own download may still drop, overwrite or truncate the
+// partial or size-mismatched file for the same URL while it retries or
+// resumes (cache-manager.ts in wllama 4.0.0). That file belongs to the
+// download in progress, not to an existing valid model.
 export async function prepareGGUF(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   url: string, signal: AbortSignal, run: PreparationRun,
+  recorder?: OwnerRecorder,
+  { engineLoaded = false }: { engineLoaded?: boolean } = {},
 ): Promise<void> {
-  // The same cache lookup as getModelOrDownload, made explicit because its
-  // progress callback alone cannot distinguish a hit from a full download.
-  const models = await manager.getModels();
-  signal.throwIfAborted();
-  const cached = models.find(model => model.url === url &&
-    model.mmprojUrl === undefined && model.draftUrl === undefined &&
-    model.loraUrls.length === 0);
-  if (cached) run.from('Browser cache · Wllama checked file sizes');
-  else {
+  recorder?.startPreparation({ engineLoaded });
+  try {
+    await acquire(manager, url, signal, run, recorder);
+  } catch (error) {
+    recorder?.fail(error);
+    throw error;
+  }
+}
+
+async function acquire(
+  manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
+  url: string, signal: AbortSignal, run: PreparationRun,
+  recorder: OwnerRecorder | undefined,
+): Promise<void> {
+  const cached = await findSaved(manager, url, signal);
+  if (cached) {
+    recorder?.event('cache-hit');
+    run.from('Browser cache · Wllama checked file sizes');
+  } else {
+    recorder?.event('cache-miss');
+    recorder?.enter('downloading');
     run.phase('Downloading and saving GGUF files');
     run.from('Network source contacted · saved bytes may be resumed');
   }
@@ -25,10 +46,12 @@ export async function prepareGGUF(
       run.measure('Download progress (may include resumed bytes)',
         loaded, 'bytes', expected);
       run.progress(loaded, expected);
+      recorder?.progress(loaded, expected);
     },
   });
   signal.throwIfAborted();
   if (!cached) {
+    recorder?.enter('verifying');
     run.phase('Checking saved GGUF file sizes');
     const validity: string = model.validate();
     if (validity !== 'valid') {
@@ -38,4 +61,64 @@ export async function prepareGGUF(
   }
   run.measure('Files size-checked', model.files.length, 'files');
   run.measure('Bytes size-checked', model.size, 'bytes');
+}
+
+type Saved = Pick<ModelManager, 'getModels'>;
+
+// The same cache lookup as getModelOrDownload, made explicit because that
+// call reports a hit through its progress callback as a finished download
+// (loaded === total), which a progress listener cannot tell from a real one.
+async function findSaved(manager: Saved, url: string,
+  signal: AbortSignal): Promise<Model | undefined> {
+  const models = await manager.getModels();
+  signal.throwIfAborted();
+  return models.find(model => model.url === url &&
+    model.mmprojUrl === undefined && model.draftUrl === undefined &&
+    model.loraUrls.length === 0);
+}
+
+export interface GGUFSource {
+  readonly url: string;
+  readonly bytes: number;
+}
+
+// Chat's cache-or-download step. A saved model records a cache hit and never
+// reaches the download phases; the caller marks it cached.
+export async function cacheGGUF(
+  manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
+  source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder,
+  onProgress: (update: { loaded: number; total: number }) => void,
+): Promise<Model> {
+  const saved = await findSaved(manager, source.url, signal);
+  if (saved) {
+    recorder.event('cache-hit');
+    return saved;
+  }
+  recorder.event('cache-miss');
+  recorder.enter('downloading');
+  return manager.downloadModel({ url: source.url }, {
+    signal, retries: 2,
+    progressCallback: ({ loaded }) => {
+      recorder.progress(loaded, source.bytes);
+      onProgress({ loaded, total: source.bytes });
+    },
+  });
+}
+
+// A read-only look at what browser storage already holds, so diagnostics can
+// say what is saved before anything was prepared this session. It lists only:
+// no download, no removal, no worker. A failed read is rethrown, and the
+// recorder keeps its saved-model state unchecked rather than guessed.
+export async function readSavedGGUF(
+  manager: Pick<ModelManager, 'getModels'>,
+  entries: readonly { readonly url: string; readonly name: string }[],
+  recorder: OwnerRecorder,
+): Promise<string[]> {
+  const models = await manager.getModels();
+  const names = entries.filter(({ url }) => models.some(model =>
+    model.url === url && model.mmprojUrl === undefined &&
+    model.draftUrl === undefined && model.loraUrls.length === 0))
+    .map(({ name }) => name);
+  recorder.noteSaved(names);
+  return names;
 }
