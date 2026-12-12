@@ -456,14 +456,27 @@ function modelFailure(error, signal) {
 
 async function cacheGGUF(instance, entry, signal) {
   await showModelPhase('Checking model cache…', signal);
+  const compatible = model => model.url === entry.url &&
+    model.size === entry.bytes && model.validate() === 'valid';
+  const progressCallback = ({ loaded }) => {
+    if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes });
+  };
   try {
     // Wllama checks its persistent cache before making any model requests.
-    return await instance.modelManager.getModelOrDownload({ url: entry.url }, {
-      signal, retries: 2,
-      progressCallback: ({ loaded }) => {
-        if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes });
-      },
-    });
+    const cached = await instance.modelManager.getModelOrDownload(
+      { url: entry.url }, { signal, retries: 2, progressCallback });
+    if (compatible(cached)) return cached;
+    // A catalog-wrong or incomplete same-URL entry would otherwise be
+    // selected on every retry and fail inside loadModel with a raw
+    // wllama error. Re-download this URL only; other cached models,
+    // chats and projects are not touched.
+    const fresh = await instance.modelManager.downloadModel(
+      { url: entry.url }, { signal, retries: 2, progressCallback });
+    if (!compatible(fresh)) {
+      throw new Error(`${entry.name} files are incomplete after ` +
+        'download. Clear site data for this origin, then retry.');
+    }
+    return fresh;
   } catch (error) {
     if (error instanceof TypeError && !signal.aborted) {
       throw new Error(`Could not download ${entry.name}. Check your connection to Hugging Face and retry.`, { cause: error });
