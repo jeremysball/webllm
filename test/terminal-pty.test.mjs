@@ -75,6 +75,7 @@ test('real xterm binds a guest PTY and reads a read-only selected snapshot', {ti
  await stopped;
  await page.locator('#terminal-start').click();
  await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Linux is ready.'),null,{timeout:150000});
+ await page.waitForFunction(()=>document.querySelector('#terminal-boot-log')?.textContent.includes('Linux version'),null,{timeout:35000});
  assert.ok(await page.evaluate(async core =>
    core instanceof WebAssembly.Module && core === await window.webllmV86Core,
  compiled), 'second VM reuses the compiled core after Stop');

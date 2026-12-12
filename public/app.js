@@ -64,6 +64,8 @@ const terminalModelTransfer = document.querySelector("#terminal-model-transfer")
 let packageState = 'checking', packageCheck = 0;
 let ompModel, modelController;
 const terminalFeedback = document.querySelector('#terminal-feedback');
+const terminalBootPanel = document.querySelector('#terminal-boot');
+const terminalBootLog = document.querySelector('#terminal-boot-log');
 const terminalModelId = '0.9B/1B-Q4_K_M';
 const terminalStop = document.querySelector('#terminal-stop');
 const terminalClear = document.querySelector('#terminal-clear');
@@ -940,8 +942,16 @@ async function startTerminal() {
     terminalScreen = createTerminalScreen(terminalHost, {onLeave: () => terminalStop.focus()});
     terminalClear.hidden = false;
     await showModelPhase('Starting Linux…', signal);
+    terminalBootLog.textContent = '';
+    terminalBootPanel.hidden = false;
+    terminalBootPanel.open = true;
     const session = await openGuestTerminal({
       getModel: () => ompModel, directory: projectDirectory, assets, signal,
+      onBoot(text) {
+        if (signal.aborted) return;
+        const next = terminalBootLog.textContent + text;
+        terminalBootLog.textContent = next.slice(-65536);
+      },
       onData(data) { if (!signal.aborted) terminalScreen.output(data); },
       onState(state) {
         if (signal.aborted) return;
