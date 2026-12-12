@@ -66,6 +66,60 @@ let ompModel, modelController;
 const terminalFeedback = document.querySelector('#terminal-feedback');
 const terminalBootPanel = document.querySelector('#terminal-boot');
 const terminalBootLog = document.querySelector('#terminal-boot-log');
+const generationTemperature =
+  document.querySelector('#generation-temperature');
+const generationTopP = document.querySelector('#generation-top-p');
+const generationMaxTokens =
+  document.querySelector('#generation-max-tokens');
+const generationOptionKey = 'webllm-generation-options';
+function generationOptions() {
+  const temp = Number(generationTemperature.value);
+  const topP = Number(generationTopP.value);
+  const maxTokens = Math.round(Number(generationMaxTokens.value));
+  return {
+    temp: Number.isFinite(temp) ? Math.min(2, Math.max(0, temp)) : 0.8,
+    top_p: Number.isFinite(topP) ? Math.min(1, Math.max(0.05, topP)) : 0.9,
+    max_tokens: Number.isFinite(maxTokens) ?
+      Math.min(4096, Math.max(16, maxTokens)) : 512,
+  };
+}
+function saveGenerationOptions() {
+  try {
+    localStorage.setItem(generationOptionKey,
+      JSON.stringify(generationOptions()));
+  } catch {}
+}
+function loadGenerationOptions() {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(generationOptionKey) ?? 'null');
+    if (!saved || typeof saved !== 'object') return;
+    if (Number.isFinite(saved.temp)) {
+      generationTemperature.value = String(saved.temp);
+    }
+    if (Number.isFinite(saved.top_p)) {
+      generationTopP.value = String(saved.top_p);
+    }
+    if (Number.isFinite(saved.max_tokens)) {
+      generationMaxTokens.value = String(saved.max_tokens);
+    }
+  } catch {}
+  updateGenerationLabels();
+}
+function updateGenerationLabels() {
+  document.querySelector('#temperature-value').textContent =
+    Number(generationTemperature.value).toFixed(2);
+  document.querySelector('#top-p-value').textContent =
+    Number(generationTopP.value).toFixed(2);
+}
+loadGenerationOptions();
+for (const input of [generationTemperature, generationTopP,
+    generationMaxTokens]) {
+  input.addEventListener('input', () => {
+    updateGenerationLabels();
+    saveGenerationOptions();
+  });
+}
 const terminalModelId = '0.9B/1B-Q4_K_M';
 const terminalStop = document.querySelector('#terminal-stop');
 const terminalClear = document.querySelector('#terminal-clear');
@@ -1011,7 +1065,8 @@ form.addEventListener('submit', async (event) => {
 
     setStatus('Generating…');
     const result = await completeChat(engine, {
-      messages: context, abortSignal: request.signal, max_tokens: 512, seed: 42,
+      messages: context, abortSignal: request.signal, seed: 42,
+      ...generationOptions(),
     }, generationProgress);
     output.textContent = result.choices[0].message.content ?? '';
     const limited = result.choices[0].finish_reason === 'length';

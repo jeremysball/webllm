@@ -2,6 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { completeChat, trackGeneration } from '../public/generation.js';
 
+test('sampling options are forwarded to the engine', async () => {
+  let seen;
+  const engine = { createChatCompletion(options) {
+    seen = options;
+    options.onData({choices: [{delta: {content: 'Hi'},
+      finish_reason: 'stop'}]});
+  } };
+  await completeChat(engine, {messages: [], temp: 0.3, top_p: 0.8,
+    max_tokens: 99});
+  assert.equal(seen.temp, 0.3);
+  assert.equal(seen.top_p, 0.8);
+  assert.equal(seen.max_tokens, 99);
+});
+
 test('streams chat text and reasoning without exposing model tool requests', async () => {
   const chunks = [
     { prompt_progress: { total: 30, processed: 12, cache: 4 }, choices: [] },
