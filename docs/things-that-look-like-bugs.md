@@ -27,6 +27,12 @@ A cached Q8 file satisfies Chat, not OMP. The diagnostics name both sides:
 Chat has Q8 saved, OMP needs Q4. Nothing here changes which model Terminal
 uses.
 
+Chat's saved models come from a read-only listing at startup
+(`readSavedGGUF` in `public/components/prepare-gguf.ts`), so the
+explanation does not depend on Chat having been prepared in this session. If
+that listing fails, the diagnostics say `Chat saved-model state was not
+checked this session` instead of implying nothing is saved.
+
 **What would make it a real bug.** OMP reporting `ready` with no loaded
 Wllama instance, `not prepared` after `Prepare K2 Q4` finished, or the
 explanation missing when the required and cached models differ.
@@ -39,12 +45,22 @@ storage` when the last byte is reported, before Wllama returns.
 **Why it is deliberate.** Wllama streams into browser storage and only
 reports `loaded` and `total`. When `loaded` reaches `total`, the remaining
 work is closing the files and writing metadata, so a disk-full error at that
-point is recorded under Saving. The split is derived, not an event Wllama
-emits.
+point is recorded as `failedDuring: saving`. The split is derived, not an
+event Wllama emits. After the failure the phase reads `Failed` (or
+`Canceled` for a stop), not the in-flight phase.
+
+A saved model is the exception: Wllama reports a cache hit as one progress
+event with `loaded` equal to `total`, so Chat checks the saved models first
+and records `cache-hit` without ever entering Downloading or Saving.
 
 **What would make it a real bug.** A failure before the last byte labelled
-Saving, or a failed save that clears the existing model, chats or project
-files. Preparation never deletes stored data.
+`failedDuring: saving`, a saved model passing through Downloading, or a
+failed save that clears another model, chats or project files. Preparation
+removes none of those. It does let Wllama's own download retry replace the
+partial or size-mismatched file for the same URL (wllama 4.0.0
+`src/cache-manager.ts`: it deletes the file on a size mismatch and before a
+fresh resumable download, and a stream write truncates at its offset). That
+file belongs to the download in progress.
 
 ## The storage quota in diagnostics is only a hint
 

@@ -2,9 +2,12 @@ import type { Model, ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
 import type { OwnerRecorder } from './runtime-diagnostics.js';
 
-// A failure is recorded and rethrown. Nothing here removes, truncates or
-// clears stored data: the manager is limited to the two calls below, so an
-// existing valid model, chats and project files survive a failed save.
+// A failure is recorded and rethrown. Nothing here removes or clears another
+// model, chats or project files: the manager is limited to the two calls
+// below. Wllama's own download may still drop, overwrite or truncate the
+// partial or size-mismatched file for the same URL while it retries or
+// resumes (cache-manager.ts in wllama 4.0.0). That file belongs to the
+// download in progress, not to an existing valid model.
 export async function prepareGGUF(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   url: string, signal: AbortSignal, run: PreparationRun,
