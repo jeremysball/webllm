@@ -1,5 +1,6 @@
 node_modules/
 public/assets/
+public/runbun/
 public/linux/
 public/*.bundled.*
 vendor/omp-runtime/
