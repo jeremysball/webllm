@@ -6,6 +6,8 @@ import {
   terminalRelease,
 } from './terminal-packages.js';
 import type {TerminalPackages} from './terminal-packages.js';
+import {describeFailure} from './terminal-install-failure.js';
+import type {RuntimeDiagnostics} from './runtime-diagnostics.js';
 
 // The released Drive copies use distinct sizes, independent of file names.
 const partOneBytes = 96_000_000;
@@ -70,6 +72,12 @@ export class WebllmTerminalPackages extends LitElement {
   private declare downloadController: AbortController | undefined;
   private declare downloadPercent: number;
 
+  // Set by the page so a failed install can be copied with the diagnostics.
+  // It receives only a stage name and an error class, never a message.
+  // Declared without an initializer so a value set before this element is
+  // upgraded survives the upgrade.
+  declare diagnostics: RuntimeDiagnostics | undefined;
+
   constructor() {
     super();
     this.version = undefined;
@@ -116,8 +124,13 @@ export class WebllmTerminalPackages extends LitElement {
     try {
       this.message = await action();
     } catch (error: unknown) {
-      const detail = error instanceof Error ? error.message : 'Try again.';
-      this.message = `${failure}: ${detail}`;
+      // Never blank: an Error can have an empty message, and a throw need
+      // not be an Error at all.
+      const report = describeFailure(failure, error);
+      this.message = report.text;
+      if (report.stage) {
+        this.diagnostics?.installer.fail(report.stage, report.errorClass);
+      }
     } finally {
       this.pending = false;
     }
@@ -157,6 +170,7 @@ export class WebllmTerminalPackages extends LitElement {
   private install(archive: Blob): Promise<string> {
     return this.withPackages(async packages => {
       const installed = await packages.install(archive);
+      this.diagnostics?.installer.clear();
       return `Installed runtime ${installed.version}.`;
     });
   }

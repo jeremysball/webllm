@@ -28,6 +28,11 @@ export const errorClasses = [
 ] as const;
 export type ErrorClass = typeof errorClasses[number];
 
+export const installStages = [
+  'open', 'fetch', 'hash', 'extract', 'commit', 'status',
+] as const;
+export type InstallStage = typeof installStages[number];
+
 const onnxBackends = ['webnn', 'onnx-cpu'];
 const backends = ['cpu', 'gpu', ...onnxBackends];
 const buildPattern = /^[\da-f]{64}$/u;
@@ -65,6 +70,11 @@ function text(value: unknown, key: 'name' | 'message'): string {
   }
 }
 
+const integrityMessage = new RegExp([
+  'integrity', 'incomplete', 'checksum', 'hash mismatch', 'invalid local',
+  'sha-?256', 'invalid terminal zip', 'size mismatch',
+].join('|'), 'iu');
+
 // The result is one of a fixed set of names; the message is only inspected.
 export function classifyError(error: unknown): ErrorClass {
   const name = text(error, 'name');
@@ -75,8 +85,7 @@ export function classifyError(error: unknown): ErrorClass {
   if (/no space available|enospc|storage is full|disk (is )?full/iu
     .test(message)) return 'NoSpace';
   if (/quota/iu.test(message)) return 'QuotaExceeded';
-  if (/integrity|incomplete|checksum|hash mismatch|invalid local/iu
-    .test(message)) return 'IntegrityError';
+  if (integrityMessage.test(message)) return 'IntegrityError';
   if (/\bHTTP \d{3}\b|download failed|could not download/iu
     .test(message) ||
     (name === 'TypeError' && /fetch|network|load failed/iu.test(message))) {
@@ -456,10 +465,29 @@ export interface OwnerView {
   } | undefined;
 }
 
+export interface InstallFailure {
+  readonly stage: InstallStage;
+  readonly errorClass: ErrorClass;
+}
+
+// The last install failure as a closed stage and class, never a message.
+export class InstallRecorder {
+  private failure: InstallFailure | undefined;
+
+  get lastFailure(): InstallFailure | undefined { return this.failure; }
+
+  fail(stage: InstallStage, errorClass: ErrorClass): void {
+    this.failure = { stage, errorClass };
+  }
+
+  clear(): void { this.failure = undefined; }
+}
+
 export interface DiagnosticsSnapshot {
   readonly schema: 1;
   readonly app: { readonly build: string | undefined };
   readonly owners: Record<RuntimeOwner, OwnerView>;
+  readonly installer: { readonly lastFailure: InstallFailure | undefined };
 }
 
 export interface DiagnosticsOptions {
@@ -515,6 +543,7 @@ function notPreparedExplanation(omp: OwnerState, chat: OwnerState): string {
 export class RuntimeDiagnostics {
   readonly chat: OwnerRecorder;
   readonly omp: OwnerRecorder;
+  readonly installer = new InstallRecorder();
   private readonly now: () => number;
   private readonly build: string | undefined;
   private readonly listeners = new Set<Listener>();
@@ -588,6 +617,7 @@ export class RuntimeDiagnostics {
     return {
       schema: 1, app: { build: this.build },
       owners: { chat: this.view('chat'), omp: this.view('omp') },
+      installer: { lastFailure: this.installer.lastFailure },
     };
   }
 

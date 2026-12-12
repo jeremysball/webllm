@@ -115,3 +115,49 @@ after the engine exited does not keep reporting the old model.
 **What would make it a real bug.** `wllama` reported for Chat before any
 backend was selected, `onnx-runtime` never appearing after an ONNX run, or
 a loaded model still listed after the engine exited.
+
+## A failed Terminal install still shows the old runtime as installed
+
+**What you see.** After "Download and install from GitHub" or "Import
+Terminal ZIP" fails, the panel prints the failure but keeps saying
+`Installed runtime: omp-read-1` (or `No Terminal runtime installed.` on a
+fresh browser) instead of reflecting the attempt.
+
+**Why it is deliberate.** An install checks the ZIP in memory first (the
+`extract` and `hash` stages), then writes every file and the installed marker
+in one IndexedDB transaction (`commit`). A failure at any stage aborts before
+or inside that transaction, so nothing from the attempt becomes visible and
+a package that was already valid is left as it was. The version line is only
+refreshed after a successful action.
+
+**What would make it a real bug.** A failed attempt that changes the version
+line, makes `status()` report the attempted version, or leaves some assets
+of the attempted version readable.
+
+## The failure text names the raw error, but Copy diagnostics does not
+
+**What you see.** The install panel can print wording from the browser, such
+as a quota message, while the copied diagnostics for the same failure hold
+only `{"stage": "commit", "errorClass": "QuotaExceeded"}`.
+
+**Why it is deliberate.** The panel text is for the person at the screen, and
+the browser's own wording helps them. The diagnostics are meant to be pasted
+elsewhere, so they keep only a stage from a closed list and a class from a
+closed list. Neither can carry a path, URL or message. Throws that carry no
+wording (an empty message, a string, `undefined`) fall back to a sentence for
+the error class, never a blank.
+
+**What would make it a real bug.** A message, path or URL in the copied
+diagnostics, or an empty text after the failure label.
+
+## Canceling a download leaves the last install failure in the diagnostics
+
+**What you see.** After a failed install, starting a download and pressing
+Cancel leaves the earlier failure in the copied diagnostics.
+
+**Why it is deliberate.** The record means "the most recent install that
+failed". A cancel is not a failure, and it did not install anything, so it
+neither replaces nor clears the record. Only a successful install clears it.
+
+**What would make it a real bug.** A cancel recorded as a failure, or a
+successful install that leaves the old failure in place.

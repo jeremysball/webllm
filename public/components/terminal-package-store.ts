@@ -4,6 +4,7 @@ import {
 import type {
   PackagePin, TerminalAsset,
 } from './terminal-package-archive.js';
+import {inStage} from './terminal-install-failure.js';
 
 export interface InstalledTerminalPackage {
   readonly version: string;
@@ -90,17 +91,20 @@ function connect(name: string): Promise<IDBDatabase> {
 export async function openPackageStore(
   name: string, pins: readonly PackagePin[],
 ): Promise<TerminalPackages> {
-  const db = await connect(name);
+  const db = await inStage('open', () => connect(name));
   return {
     async install(archive) {
       const {pin, files} = await verifyPackage(archive, pins);
       const {version} = pin;
-      return access(db, 'readwrite', installedKey, (store, value) => {
-        const prior = installed(value).filter(entry => entry !== version);
-        for (const [asset, file] of files) store.put(file, [version, asset]);
-        store.put([version, ...prior], installedKey);
-        return {version, active: true};
-      });
+      // One transaction: the marker and every asset commit together or not
+      // at all, so a failure at any put leaves the prior state untouched.
+      return inStage('commit', () => access(
+        db, 'readwrite', installedKey, (store, value) => {
+          const prior = installed(value).filter(entry => entry !== version);
+          for (const [asset, file] of files) store.put(file, [version, asset]);
+          store.put([version, ...prior], installedKey);
+          return {version, active: true};
+        }));
     },
     list() {
       return access(db, 'readonly', installedKey, (_, value) =>
@@ -109,10 +113,11 @@ export async function openPackageStore(
         })));
     },
     status() {
-      return access(db, 'readonly', installedKey, (_, value) => {
-        const version = installed(value)[0];
-        return version === undefined ? undefined : {version, active: true};
-      });
+      return inStage('status', () => access(
+        db, 'readonly', installedKey, (_, value) => {
+          const version = installed(value)[0];
+          return version === undefined ? undefined : {version, active: true};
+        }));
     },
     remove(version) {
       return access(db, 'readwrite', installedKey, (store, value) => {

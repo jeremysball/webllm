@@ -69,6 +69,9 @@ const runtimeDiagnostics = new RuntimeDiagnostics({
 for (const panel of document.querySelectorAll('webllm-runtime-diagnostics')) {
   panel.diagnostics = runtimeDiagnostics;
 }
+for (const settings of document.querySelectorAll('webllm-terminal-packages')) {
+  settings.diagnostics = runtimeDiagnostics;
+}
 const ompModelName = () =>
   models.find(candidate => candidate.id === terminalModelId).name;
 // OMP loads only the Q4 above, however Chat's selection is cached.

@@ -1,3 +1,4 @@
+import {inStage} from './terminal-install-failure.js';
 import {openPackageStore} from './terminal-package-store.js';
 import type {PackagePin} from './terminal-package-archive.js';
 import type {TerminalPackages} from './terminal-package-store.js';
@@ -148,9 +149,20 @@ function distributionCommit(value: unknown): string {
   return commit;
 }
 
-export async function downloadTerminalArchive(
+// Everything here is the fetch stage except the part SHA-256 comparison,
+// which names itself hash.
+export function downloadTerminalArchive(
   url: string, archiveBytes: number, signal: AbortSignal,
   progress: (received: number) => void, request: typeof fetch = fetch,
+): Promise<Blob> {
+  return inStage('fetch', () => download(
+    url, archiveBytes, signal, progress, request,
+  ));
+}
+
+async function download(
+  url: string, archiveBytes: number, signal: AbortSignal,
+  progress: (received: number) => void, request: typeof fetch,
 ): Promise<Blob> {
   if (url !== terminalArchiveUrl || archiveBytes !== terminalRelease.archiveBytes) {
     throw new Error('Terminal package download URL or size is not allowed.');
@@ -180,11 +192,15 @@ export async function downloadTerminalArchive(
       }
       progress(total + end + 1);
     }
-    const digest = await crypto.subtle.digest('SHA-256', part);
-    const hex = Array.from(new Uint8Array(digest), n =>
-      n.toString(16).padStart(2, '0')).join('');
-    signal.throwIfAborted();
-    if (hex !== hash) throw new Error(`Terminal ZIP ${name} failed its SHA-256.`);
+    await inStage('hash', async () => {
+      const digest = await crypto.subtle.digest('SHA-256', part);
+      const hex = Array.from(new Uint8Array(digest), n =>
+        n.toString(16).padStart(2, '0')).join('');
+      signal.throwIfAborted();
+      if (hex !== hash) {
+        throw new Error(`Terminal ZIP ${name} failed its SHA-256.`);
+      }
+    });
     parts.push(part);
     total += size;
   }

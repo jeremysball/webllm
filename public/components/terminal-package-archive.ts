@@ -1,3 +1,5 @@
+import {inStage} from './terminal-install-failure.js';
+
 export const assetNames = [
   'libv86.mjs', 'v86.wasm', 'seabios.bin', 'vgabios.bin', 'linux',
   'omp-private.initrd.gz', 'NOTICES.txt', 'terminal-layer.gz',
@@ -155,6 +157,12 @@ function zipMembers(buffer: ArrayBuffer): Map<Member['name'], Member> {
   return members;
 }
 
+function bytesOf(
+  buffer: ArrayBuffer, member: Member,
+): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(buffer, member.start, member.bytes);
+}
+
 function memberNamed(
   members: ReadonlyMap<Member['name'], Member>, name: Member['name'],
 ): Member {
@@ -208,41 +216,50 @@ async function sha256(data: BufferSource): Promise<string> {
   return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// Stages: reading the ZIP structure and descriptor is extract; every SHA-256
+// comparison is hash. An error names the stage it happened in.
 export async function verifyPackage(
   archive: Blob, pins: readonly PackagePin[],
 ): Promise<VerifiedPackage> {
-  requireArchive(pins.some(pin => pin.archiveBytes === archive.size),
-    'archive size does not match a supported release');
-  const buffer = await archive.arrayBuffer();
-  const members = zipMembers(buffer);
-  const data = (member: Member) =>
-    new Uint8Array(buffer, member.start, member.bytes);
-  const descriptor = memberNamed(members, descriptorName);
-  requireArchive(descriptor.bytes <= descriptorLimit, 'oversized descriptor');
-  const descriptorData = data(descriptor);
-  requireArchive(crc32(descriptorData) === descriptor.crc, 'descriptor CRC');
-  const pin = descriptorPin(parseJson(decoder.decode(descriptorData)), pins);
-  requireArchive(archive.size === pin.archiveBytes &&
-    await sha256(buffer) === pin.archiveSha256, 'archive SHA-256 or size');
-
-  const readme = members.get(readmeName);
-  if (readme) {
-    requireArchive(readme.bytes === readmeBytes, 'incorrect README size');
-    const contents = data(readme);
-    requireArchive(crc32(contents) === readme.crc &&
-      await sha256(contents) === readmeSha256, 'incorrect README bytes');
-  }
+  const {buffer, members, pin} = await inStage('extract', async () => {
+    requireArchive(pins.some(pin => pin.archiveBytes === archive.size),
+      'archive size does not match a supported release');
+    const buffer = await archive.arrayBuffer();
+    const members = zipMembers(buffer);
+    const descriptor = memberNamed(members, descriptorName);
+    requireArchive(descriptor.bytes <= descriptorLimit, 'oversized descriptor');
+    const descriptorData = bytesOf(buffer, descriptor);
+    requireArchive(crc32(descriptorData) === descriptor.crc, 'descriptor CRC');
+    const pin = descriptorPin(parseJson(decoder.decode(descriptorData)), pins);
+    return {buffer, members, pin};
+  });
+  await inStage('hash', async () => {
+    requireArchive(archive.size === pin.archiveBytes &&
+      await sha256(buffer) === pin.archiveSha256, 'archive SHA-256 or size');
+    const readme = members.get(readmeName);
+    if (readme) {
+      requireArchive(readme.bytes === readmeBytes, 'incorrect README size');
+      const contents = bytesOf(buffer, readme);
+      requireArchive(crc32(contents) === readme.crc &&
+        await sha256(contents) === readmeSha256, 'incorrect README bytes');
+    }
+  });
 
   const files = new Map<TerminalAsset, Blob>();
   for (const name of assetNames) {
-    const member = memberNamed(members, name);
-    const expected = pin.files[name];
-    requireArchive(
-      member.bytes === expected.bytes, `incorrect size of ${name}`,
-    );
-    const contents = data(member);
-    requireArchive(crc32(contents) === member.crc &&
-      await sha256(contents) === expected.sha256, `incorrect bytes of ${name}`);
+    const member = await inStage('extract', () => {
+      const found = memberNamed(members, name);
+      requireArchive(
+        found.bytes === pin.files[name].bytes, `incorrect size of ${name}`,
+      );
+      return found;
+    });
+    await inStage('hash', async () => {
+      const contents = bytesOf(buffer, member);
+      requireArchive(crc32(contents) === member.crc &&
+        await sha256(contents) === pin.files[name].sha256,
+      `incorrect bytes of ${name}`);
+    });
     files.set(name, archive.slice(member.start, member.start + member.bytes));
   }
   return {pin, files};
