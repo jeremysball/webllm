@@ -41,11 +41,13 @@ async function snapshot(store, pkg) {
   return { status, assets };
 }
 
-// One byte inside the linux member: the descriptor and ZIP structure stay
-// valid, so only the whole-archive SHA-256 can notice.
+// The first local header's modification time (offset 10): no ZIP parser step,
+// CRC or per-file SHA-256 reads it, so only the whole-archive SHA-256 can
+// notice. Flipping a byte inside a member would also trip that member's CRC,
+// which would let this test pass with the archive hash check removed.
 function flipAsset(pkg) {
   const copy = Buffer.from(pkg.bytes);
-  copy[copy.indexOf(pkg.contents.get('linux')) + 1] ^= 1;
+  copy[10] ^= 1;
   return copy;
 }
 
@@ -89,7 +91,7 @@ test('a wrong-sized archive fails at extract', async () => {
   assert.equal((await store.status()), undefined);
 });
 
-test('a changed byte fails the whole-archive SHA-256 at hash', async () => {
+test('a changed unchecked byte fails the whole-archive SHA-256 at hash', async () => {
   world();
   const pkg = terminalPackage('t-1');
   const store = await open([pkg]);

@@ -119,6 +119,20 @@ test('canceling a download is not recorded as a failure', async () => {
     { stage: 'hash', errorClass: 'IntegrityError' });
 });
 
+test('a successful install clears the recorded failure', async () => {
+  const element = setup();
+  element.diagnostics.installer.fail('commit', 'QuotaExceeded');
+  // The real pin needs a 186 MB archive, so the store is replaced by one
+  // whose install succeeds; this tests what the element does afterwards.
+  element.withPackages = async action => action({
+    install: async () => ({ version: 'omp-read-1', active: true }),
+  });
+  await element.run('Importing', 'Import failed',
+    () => element.install(new Blob(['x'])));
+  assert.equal(element.message, 'Installed runtime omp-read-1.');
+  assert.equal(element.diagnostics.installer.lastFailure, undefined);
+});
+
 test('a successful check shows no failure and keeps the version honest',
   async () => {
     const element = setup();
