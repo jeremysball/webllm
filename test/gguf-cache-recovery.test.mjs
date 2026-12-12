@@ -6,8 +6,9 @@ const source = {
   url: 'https://models.test/k2.gguf', bytes: 1000, name: 'K2 Test',
 };
 
-// Faithful-enough wllama 4.0.0 semantics: downloadModel returns a
-// valid same-URL cache entry without fetching, whatever its size;
+// Faithful-enough wllama 4.0.0 semantics: getModels only returns
+// entries whose internal validate() is valid; downloadModel returns
+// a valid same-URL cache entry without fetching, whatever its size;
 // only remove() clears the way for a fresh download.
 function world(cachedSize) {
   const calls = [];
@@ -16,6 +17,7 @@ function world(cachedSize) {
   const modelFor = entry => ({
     url: entry.url,
     size: entry.size,
+    mmprojUrl: undefined, draftUrl: undefined, loraUrls: [],
     files: [{}],
     validate: () => store?.url === entry.url &&
       store.size === entry.size ? 'valid' : 'invalid',
@@ -27,9 +29,9 @@ function world(cachedSize) {
   return {
     calls,
     manager: {
-      getModelOrDownload: async ({ url }) => {
-        calls.push('getModelOrDownload');
-        return modelFor(store ?? { url, size: -1 });
+      getModels: async () => {
+        calls.push('getModels');
+        return store ? [modelFor(store)] : [];
       },
       downloadModel: async ({ url }) => {
         calls.push('downloadModel');
@@ -47,8 +49,7 @@ test('a catalog-wrong valid cache entry is removed then re-downloaded',
     const model = await acquireGGUF(manager, source,
       new AbortController().signal, () => {});
     assert.equal(model.size, source.bytes);
-    assert.deepEqual(calls,
-      ['getModelOrDownload', 'remove', 'downloadModel']);
+    assert.deepEqual(calls, ['getModels', 'remove', 'downloadModel']);
   });
 
 test('a compatible cache entry is returned without remove or download',
@@ -57,23 +58,23 @@ test('a compatible cache entry is returned without remove or download',
     const model = await acquireGGUF(manager, source,
       new AbortController().signal, () => {});
     assert.equal(model.size, source.bytes);
-    assert.deepEqual(calls, ['getModelOrDownload']);
+    assert.deepEqual(calls, ['getModels']);
   });
 
-test('a missing entry downloads fresh after a no-op remove', async () => {
+test('a missing entry downloads fresh', async () => {
   const { calls, manager } = world(undefined);
   const model = await acquireGGUF(manager, source,
     new AbortController().signal, () => {});
   assert.equal(model.size, source.bytes);
-  assert.deepEqual(calls,
-    ['getModelOrDownload', 'remove', 'downloadModel']);
+  assert.deepEqual(calls, ['getModels', 'downloadModel']);
 });
 
 test('a download that stays catalog-wrong fails with recovery guidance',
   async () => {
     const { manager } = world(999);
     manager.downloadModel = async ({ url }) => ({
-      url, size: 999, files: [{}], validate: () => 'valid',
+      url, size: 999, mmprojUrl: undefined, draftUrl: undefined,
+      loraUrls: [], files: [{}], validate: () => 'valid',
       remove: async () => {},
     });
     await assert.rejects(
