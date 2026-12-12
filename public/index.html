@@ -517,16 +517,6 @@
       gap: .25rem .75rem;
       margin-block: .5rem .75rem;
     }
-    #terminal-model-transfer { appearance: none; border: 0; height: 4px }
-    #terminal-model-transfer::-webkit-progress-bar {
-      background: var(--control-fill);
-    }
-    #terminal-model-transfer::-webkit-progress-value {
-      background: var(--transfer-spectrum);
-    }
-    #terminal-model-transfer::-moz-progress-bar {
-      background: var(--transfer-spectrum);
-    }
     .terminal-help .hint + .hint { margin-top: .4rem }
     .terminal-help summary { font-size: .875rem; color: var(--muted) }
     #terminal-screen {
@@ -641,7 +631,9 @@
           </div>
           <div class="prepare-actions">
             <button id="stop-preparing" type="button" hidden>Stop preparation</button>
-            <wa-button id="retry-preparation" size="small" hidden>Retry preparation</wa-button>
+            <button id="retry-preparation" type="button" hidden>
+              Retry preparation
+            </button>
             <details id="prepare-details">
               <summary>Details</summary>
               <webllm-model-prepare-details></webllm-model-prepare-details>
@@ -687,12 +679,9 @@
             </select>
           </label>
           <button id="terminal-prepare" type="button">Prepare K2 Q4</button>
-          <button id="terminal-cancel" type="button" hidden>Stop model loading</button>
-          <progress id="terminal-model-transfer" hidden
-            aria-label="K2 model download"></progress>
-          <p id="terminal-model-status" role="status"></p>
           <webllm-runtime-diagnostics name-suffix="the Terminal model"></webllm-runtime-diagnostics>
         </details>
+        <div id="terminal-prepare-feedback"></div>
         <details class="terminal-help">
           <summary>Terminal help</summary>
           <p class="hint">Use Linux without a model, or prepare K2 Q4 and
@@ -719,10 +708,20 @@
           </div>
         </div>
       </form>
-      <div id="chat-feedback"><div class="work-feedback">
-        <p id="status" role="status"></p>
-        <div class="transfer-meter"><progress id="download-progress" aria-label="Download progress" max="100" hidden></progress><span class="transfer-ink" aria-hidden="true"></span></div>
-      </div></div>
+      <div id="chat-feedback">
+        <div class="work-feedback">
+          <p id="status" role="status"></p>
+          <div class="transfer-meter">
+            <progress id="download-progress" aria-label="Download progress"
+              max="100" hidden></progress>
+            <span class="transfer-ink" aria-hidden="true"></span>
+          </div>
+        </div>
+        <button id="chat-prepare-model" type="button" hidden>
+          Prepare model
+        </button>
+        <div id="chat-prepare-feedback"></div>
+      </div>
       <div class="starters" role="group" aria-label="Start a conversation">
         <button class="quiet" type="button" data-draft="Help me debug this failure. Explain the cause and suggest the smallest fix.&#10;&#10;">Debug a failure</button>
       </div>

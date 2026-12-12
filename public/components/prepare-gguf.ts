@@ -28,7 +28,7 @@ async function acquire(
   url: string, signal: AbortSignal, run: PreparationRun,
   recorder: OwnerRecorder | undefined,
 ): Promise<void> {
-  const cached = await findSaved(manager, url, signal);
+  const cached = await findPreparedGGUF(manager, url, signal);
   if (cached) {
     recorder?.event('cache-hit');
     run.from('Browser cache · Wllama checked file sizes');
@@ -68,8 +68,10 @@ type Saved = Pick<ModelManager, 'getModels'>;
 // The same cache lookup as getModelOrDownload, made explicit because that
 // call reports a hit through its progress callback as a finished download
 // (loaded === total), which a progress listener cannot tell from a real one.
-async function findSaved(manager: Saved, url: string,
-  signal: AbortSignal): Promise<Model | undefined> {
+export async function findPreparedGGUF(
+  manager: Saved, url: string, signal: AbortSignal,
+): Promise<Model | undefined> {
+  signal.throwIfAborted();
   const models = await manager.getModels();
   signal.throwIfAborted();
   return models.find(model => model.url === url &&
@@ -89,7 +91,7 @@ export async function cacheGGUF(
   source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder,
   onProgress: (update: { loaded: number; total: number }) => void,
 ): Promise<Model> {
-  const saved = await findSaved(manager, source.url, signal);
+  const saved = await findPreparedGGUF(manager, source.url, signal);
   if (saved) {
     recorder.event('cache-hit');
     return saved;
