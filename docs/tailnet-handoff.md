@@ -27,7 +27,7 @@ ZIP import. Do not infer app-origin reachability from
 - The fetch handler serves shell, bundle and runtime requests from
   cache. Network fallback on a cache miss only matters before
   preparation completes.
-- `public/pwa.js` consults `navigator.onLine` in one place only:
+- `public/pwa.ts` consults `navigator.onLine` in one place only:
   gating the optional update check, which is an online-only flow
   outside prepared jobs. The offline-setup retry is not gated on
   `navigator.onLine` (audited 2026-12-12): readiness comes from
