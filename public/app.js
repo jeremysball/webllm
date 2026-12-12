@@ -472,6 +472,12 @@ function updateBackend(selection, changed) {
   const { model: id, backend: device } = selection;
   const entry = models.find(model => model.id === id);
   runtime = { model: entry, backend: device };
+  // ONNX generation samples greedily and takes no temp/top_p, so the
+  // live controls would silently do nothing there; disable them.
+  for (const input of [generationTemperature, generationTopP,
+      generationMaxTokens]) {
+    input.disabled = isONNX(device);
+  }
   runtimePicker.preference = selection;
   onnxSourcePanel.hidden = !isONNX(device);
   updateInt4SourcePanel();
