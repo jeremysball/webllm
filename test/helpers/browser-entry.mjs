@@ -4,6 +4,10 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { basename } from 'node:path';
 import { build } from 'esbuild';
+import { models } from '../../public/model-catalog.js';
+
+const catalogSizes = Object.fromEntries(
+  models.map(entry => [entry.url, entry.bytes]));
 
 const javascript = 'text/javascript; charset=utf-8';
 const inputs = ['app.js', 'pwa.js', 'photo.js', 'npu.js', 'components/ui.ts'];
@@ -19,7 +23,14 @@ export const streamingModel = {
     }));
     builder.onLoad({ filter: /.*/, namespace: 'streaming-model' }, () => ({
       contents: `export class Wllama {
-        modelManager = { getModelOrDownload: async () => ({}) };
+        modelManager = {
+          getModels: async () => [],
+          getModelOrDownload: async () => ({}),
+          downloadModel: async ({url}) => ({
+            url, size: ${JSON.stringify(catalogSizes)}[url] ?? 0,
+            validate: () => 'valid', files: [],
+          }),
+        };
         async loadModel() {}
         async exit() {}
         getChatTemplate() { return 'fixture'; }
