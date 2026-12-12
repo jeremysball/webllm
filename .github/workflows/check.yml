@@ -23,6 +23,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@v2
-      - run: npm ci
-      - run: npm run check:ui
-      - run: npm run test:unit
+      - run: mise exec -- npm ci
+      - run: mise exec -- npm run check:ui
+      - run: mise exec -- npm run test:unit
