@@ -27,11 +27,14 @@ const stubs = {
     export const renderThinking = () => ({update(){}, finish(){}});`,
   './generation.js': `
     export const trackGeneration = () => ({phase(){}, record(){}, finish(){}});
-    export const completeChat = () => ({
-      choices:[{message:{content:'Answer'}}]});`,
+    export const completeChat = () => {
+      fixture.calls.push('Chat generation');
+      return {choices:[{message:{content:'Answer'}}]};
+    };`,
   './terminal-screen.js': `
     export const createTerminalScreen = () => ({
-      connect(){}, disconnect(){}, dispose(){}});`,
+      connect(session){fixture.connected = session;},
+      disconnect(){fixture.connected = undefined;}, dispose(){}});`,
   './components/terminal-boot-assets.js': `
     export const terminalInstalled = async () => true;
     export const loadTerminalBootAssets = () => fixture.bootAssets();`,
@@ -173,11 +176,21 @@ async function app(t) {
       getChatTemplate() { return 'fixture'; }
       async exit() { calls.push(`released ${this.kind}`); }
     },
-    bootAssets() { calls.push('Linux assets'); return {}; },
+    bootAssets() {
+      calls.push('Linux assets');
+      return fixture.onBoot?.() ?? {};
+    },
     openGuest(options) {
       calls.push('Linux guest');
       fixture.guest = options;
-      return {close() { calls.push('Linux closed'); }};
+      const session = {
+        write(input) { calls.push(`Linux input: ${input}`); },
+        close() {
+          calls.push('Linux closed');
+          return fixture.onClose?.();
+        },
+      };
+      return fixture.onGuest?.(session) ?? session;
     },
   };
   const storage = {getItem() { return null; }, setItem() {}};
@@ -409,6 +422,7 @@ test('Terminal Retry replays Q4 and captured GPU, with a fresh reservation',
     const diagnostics = a.node('webllm-runtime-diagnostics').diagnostics;
     assert.equal(diagnostics.snapshot().owners.omp.phase, 'failed');
     assert.equal(diagnostics.snapshot().owners.chat.phase, 'idle');
+    assert.equal(diagnostics.omp.preparationActive, false);
     assert.equal(a.node('prepare-feedback').parentElement,
       a.node('terminal-prepare-feedback'));
     a.select('Q8_0', 'cpu');
@@ -501,4 +515,159 @@ test('ONNX preparation retains its mirror when preferences change',
     await assert.rejects(attempt, /Synthetic offline/);
     assert.deepEqual(a.calls,
       Array(2).fill('https://original.example.test/model/tokenizer.json'));
+  });
+
+test('Linux can start while optional Terminal model download is held',
+  async t => {
+    const a = await app(t);
+    await a.showTerminal();
+    assert.equal(a.node('terminal-start').disabled ?? false, false);
+    const transfer = deferred();
+    a.fixture.onDownload = () => transfer.promise;
+    try {
+      a.node('terminal-prepare').click();
+      await until(() => a.downloads.length === 1, 'model download held');
+      const diagnostics = a.node('webllm-runtime-diagnostics').diagnostics;
+      assert.equal(diagnostics.omp.preparationActive, true);
+      a.node('terminal-start').click();
+      assert.equal(a.node('terminal-start').disabled, false,
+        'starting Linux remains available during model preparation');
+      await until(() => a.fixture.guest, 'Linux starts before model resolves');
+      assert.equal(a.fixture.guest.getModel(), undefined);
+      assert.equal(a.node('status').textContent, 'Linux is ready.');
+      assert.equal(a.node('prepare-status').dataset.receipt, undefined);
+      a.node('terminal-start').click();
+      assert.equal(a.calls.filter(call => call === 'Linux guest').length, 1);
+      a.fixture.connected.write('pwd');
+      assert.ok(a.calls.includes('Linux input: pwd'));
+    } finally {
+      transfer.resolve();
+      await until(() => a.node('prepare-status').dataset.receipt === 'done',
+        'model preparation drained');
+    }
+    assert.equal(a.fixture.guest.getModel()?.kind, 'terminal');
+    const diagnostics = a.node('webllm-runtime-diagnostics').diagnostics;
+    assert.equal(diagnostics.omp.preparationActive, false);
+    assert.equal(diagnostics.snapshot().owners.omp.phase, 'ready');
+    assert.equal(diagnostics.snapshot().owners.omp.errorClass, undefined);
+  });
+
+test('stopping a pending Linux boot does not release its model owner',
+  async t => {
+    const a = await app(t);
+    await a.showTerminal();
+    const boot = deferred();
+    const transfer = deferred();
+    a.fixture.onBoot = () => boot.promise;
+    a.fixture.onDownload = () => transfer.promise;
+    try {
+      a.node('terminal-start').click();
+      a.node('terminal-prepare').click();
+      await until(() => a.downloads.length === 1, 'model started during boot');
+      a.node('terminal-stop').click();
+      await setImmediate();
+      a.node('terminal-start').click();
+      a.node('prepare-model').click();
+      await setImmediate();
+      assert.equal(a.calls.filter(call => call === 'Linux assets').length, 1);
+      assert.equal(a.calls.filter(call => call === 'Linux guest').length, 0);
+      assert.equal(a.fixture.connected, undefined);
+      assert.equal(a.downloads.length, 1);
+      assert.equal(a.downloads[0].signal.aborted, false);
+      boot.resolve({});
+      await until(() => a.node('terminal-stop').hidden, 'boot teardown settled');
+      assert.equal(a.calls.filter(call => call === 'Linux guest').length, 0);
+      assert.equal(a.fixture.connected, undefined);
+      assert.equal(a.node('prepare-model').disabled, true);
+      assert.equal(a.downloads[0].signal.aborted, false);
+    } finally {
+      boot.resolve({});
+      transfer.resolve();
+      await until(() => a.node('prepare-status').dataset.receipt === 'done',
+        'model preparation completed');
+    }
+    assert.equal(a.node('prepare-model').disabled, false);
+    a.node('terminal-start').click();
+    await until(() => a.fixture.connected, 'new Linux guest connected');
+    assert.equal(a.calls.filter(call => call === 'Linux guest').length, 1);
+    assert.equal(a.fixture.guest.getModel()?.kind, 'terminal');
+  });
+
+test('stopping while guest transport starts waits for its late session',
+  async t => {
+    const a = await app(t);
+    await a.showTerminal();
+    const opening = deferred();
+    const closing = deferred();
+    let firstSession;
+    a.fixture.onGuest = session => {
+      firstSession = session;
+      return opening.promise;
+    };
+    a.fixture.onClose = () => closing.promise;
+    try {
+      a.node('terminal-start').click();
+      await until(() => firstSession, 'guest transport started');
+      const firstGuest = a.fixture.guest;
+      a.node('terminal-stop').click();
+      await setImmediate();
+      a.node('terminal-start').click();
+      await setImmediate();
+      assert.equal(a.calls.filter(call => call === 'Linux guest').length, 1);
+      assert.equal(a.fixture.connected, undefined);
+      assert.equal(firstGuest.signal.aborted, true);
+
+      opening.resolve(firstSession);
+      await until(() => a.calls.includes('Linux closed'), 'late guest closing');
+      assert.equal(a.calls.filter(call => call === 'Linux guest').length, 1);
+      assert.equal(a.fixture.connected, undefined);
+      await setImmediate();
+      a.node('terminal-start').click();
+      await setImmediate();
+      assert.equal(a.calls.filter(call => call === 'Linux guest').length, 1);
+      assert.equal(a.fixture.connected, undefined);
+      closing.resolve();
+      await until(() => a.node('terminal-stop').hidden, 'late guest closed');
+      a.fixture.onGuest = undefined;
+      a.fixture.onClose = undefined;
+      a.node('terminal-start').click();
+      await until(() => a.fixture.connected, 'replacement guest connected');
+      assert.equal(a.calls.filter(call => call === 'Linux guest').length, 2);
+      assert.notEqual(a.fixture.guest, firstGuest);
+      assert.notEqual(a.fixture.connected, firstSession);
+    } finally {
+      opening.resolve(firstSession);
+      closing.resolve();
+    }
+  });
+
+test('guest teardown prevents Chat generation until the guest has closed',
+  async t => {
+    const a = await app(t);
+    await a.showTerminal();
+    a.node('terminal-prepare').click();
+    await until(() => a.node('prepare-status').dataset.receipt === 'done',
+      'terminal model prepared');
+    a.node('terminal-start').click();
+    await until(() => a.fixture.connected, 'Linux connected');
+    const close = deferred();
+    a.fixture.onClose = () => close.promise;
+    try {
+      a.node('terminal-stop').click();
+      await until(() => a.calls.includes('Linux closed'), 'teardown started');
+      a.node('terminal-tab').click();
+      a.node('prompt').value = draft;
+      a.send();
+      assert.equal(a.node('terminal-tab').disabled, true);
+      assert.equal(a.calls.filter(call => call === 'Chat generation').length,
+        0);
+    } finally {
+      close.resolve();
+      await until(() => a.node('terminal-stop').hidden, 'teardown completed');
+    }
+    a.node('terminal-tab').click();
+    a.send();
+    await until(() => a.node('status').textContent === 'Generation complete.',
+      'Chat generated after teardown');
+    assert.equal(a.calls.filter(call => call === 'Chat generation').length, 1);
   });

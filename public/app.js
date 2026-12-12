@@ -109,7 +109,7 @@ const emptyChat = document.querySelector('#empty-chat');
 const storageKey = 'k2-horizon-chat-v1';
 const metrics = document.querySelector('#generation-metrics');
 const activity = document.querySelector('#generation-activity');
-let tracking;
+let tracking, terminalTracking;
 let request;
 let stopPairedBenchmark;
 let projectDirectory;
@@ -219,7 +219,7 @@ function setStatus(message, error = false, receipt) {
   status.toggleAttribute('data-error', error);
   status.textContent = message;
 
-  tracking?.phase(message);
+  (terminalVisible ? terminalTracking : tracking)?.phase(message);
 }
 
 // Two frame callbacks leave a paint opportunity between the status change and
@@ -242,7 +242,6 @@ function renderDownload(label, bar, action, { loaded = 0, total = 0 }) {
   if (label.textContent !== text) label.textContent = text;
 }
 function showDownload(event, action) {
-  if (request?.signal.aborted) return;
   const rail = progress.parentElement;
   const previous = !progress.hidden && progress.hasAttribute('value') ? progress.value : null;
   delete status.dataset.receipt;
@@ -258,7 +257,7 @@ function onModelStatus(message) {
 }
 
 function showGuestProgress(detail) {
-  tracking?.record(detail.kind, detail.label, detail.value);
+  terminalTracking?.record(detail.kind, detail.label, detail.value);
   if (detail.kind === 'phase') {
     status.textContent = detail.label;
     delete status.dataset.receipt;
@@ -457,7 +456,7 @@ function setModelBusy(busy) {
   button.disabled = newChat.disabled = busy;
   terminalProject.disabled = busy || openingFolder || terminalOpen;
   terminalTab.disabled = busy || terminalOpen;
-  terminalStart.disabled = busy;
+  terminalStart.disabled = false;
   terminalPrepare.disabled = terminalDevice.disabled =
     busy || Boolean(ompModel);
   onnxSourcePanel.inert = int4SourcePanel.inert = busy;
@@ -535,7 +534,10 @@ const preparation = bindModelPreparation(document, {
     await paintCheckpoint(signal);
   },
   after(intent, ready) {
-    if (intent.surface === 'terminal') return;
+    if (intent.surface === 'terminal') {
+      runtimeDiagnostics.omp.finishPreparation();
+      return;
+    }
     const { model, backend } = runtime;
     if (ready && intent.model === model.name &&
         intent.runtime === runtimeBackendName(backend) &&
@@ -842,15 +844,15 @@ function closeTerminal(label, error = false) {
   terminalSession = undefined;
   terminalScreen?.disconnect();
   setStatus(label, error);
-  tracking?.finish(label);
-  tracking = undefined;
+  terminalTracking?.finish(label);
+  terminalTracking = undefined;
   terminalStop.disabled = true;
-  // Preserve the shared model lock until canceled boot or transport cleanup settles.
-  const teardown = session ? Promise.resolve().then(() => session.close()) : terminalBoot;
+  // Keep the terminal lock until canceled boot or transport cleanup settles.
+  const teardown = session ? Promise.resolve().then(() => session.close()) :
+    terminalBoot;
   void Promise.resolve(teardown).catch(() => {}).finally(() => {
     if (terminalController !== controller) return;
     terminalController = terminalBoot = undefined;
-    if (request === controller) request = undefined;
     terminalStop.hidden = true;
     updateTerminalEligibility();
     void checkTerminalPackage();
@@ -858,19 +860,19 @@ function closeTerminal(label, error = false) {
   });
 }
 terminalStart.addEventListener('click', () => {
-  if (request || terminalController || openingFolder || !terminalVisible ||
+  if (terminalController || openingFolder || !terminalVisible ||
       !terminalPublished || packageState !== 'ready') return;
   terminalBoot = startTerminal();
 });
 async function startTerminal() {
   placeFeedback(terminalFeedback);
-  const controller = terminalController = request = new AbortController();
+  const controller = terminalController = new AbortController();
   const {signal} = controller;
-  setModelBusy(true);
+  setModelBusy(Boolean(request));
   terminalStop.hidden = terminalStop.disabled = false;
   terminalStart.hidden = true;
   terminalClear.hidden = true;
-  tracking = trackGeneration('Linux terminal',
+  terminalTracking = trackGeneration('Linux terminal',
     document.querySelector('#terminal-metrics'),
     document.querySelector('#terminal-activity'), {phaseInMetrics: false});
   try {
@@ -905,11 +907,6 @@ async function startTerminal() {
     terminalSession = session;
     terminalScreen.connect(session);
     setStatus('Linux is ready.', false, 'done');
-    // The guest owns its connection, not the model preparation reservation.
-    if (request === controller) {
-      request = undefined;
-      setModelBusy(false);
-    }
   } catch (error) {
     if (terminalController === controller) {
       closeTerminal(readableFailure(error), true);
