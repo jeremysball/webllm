@@ -65,6 +65,11 @@ function text(value: unknown, key: 'name' | 'message'): string {
   }
 }
 
+const integrityMessage = new RegExp([
+  'integrity', 'incomplete', 'checksum', 'hash mismatch', 'invalid local',
+  'sha-?256', 'invalid terminal zip', 'size mismatch',
+].join('|'), 'iu');
+
 // The result is one of a fixed set of names; the message is only inspected.
 export function classifyError(error: unknown): ErrorClass {
   const name = text(error, 'name');
@@ -75,8 +80,7 @@ export function classifyError(error: unknown): ErrorClass {
   if (/no space available|enospc|storage is full|disk (is )?full/iu
     .test(message)) return 'NoSpace';
   if (/quota/iu.test(message)) return 'QuotaExceeded';
-  if (/integrity|incomplete|checksum|hash mismatch|invalid local/iu
-    .test(message)) return 'IntegrityError';
+  if (integrityMessage.test(message)) return 'IntegrityError';
   if (/\bHTTP \d{3}\b|download failed|could not download/iu
     .test(message) ||
     (name === 'TypeError' && /fetch|network|load failed/iu.test(message))) {
