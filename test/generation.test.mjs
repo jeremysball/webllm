@@ -124,14 +124,14 @@ for (const evidence of [
     const points = rows.filter(([, , label]) =>
       label !== ' · Thinking · local model');
     assert.deepEqual(points, [
-      ['PT0.00S', '+0.00s', ' · Local model'],
-      ['PT0.10S', '+0.10s', ' · Thinking'],
-      ['PT0.30S', '+0.30s', ' · Prefill 75 ms · 0 WebNN dispatches'],
-      ['PT0.30S', '+0.30s', ' · Generating'],
-      ['PT0.55S', '+0.55s', ' · First token observed'],
-      ['PT0.70S', '+0.70s', ' · Model stop · stop'],
-      ['PT0.80S', '+0.80s', ' · Error · Example'],
-      ['PT1.00S', '+1.00s', ' · Done'],
+      ['PT0S', ':00', ' · Local model'],
+      ['PT0S', ':00', ' · Thinking'],
+      ['PT0S', ':00', ' · Prefill 75 ms · 0 WebNN dispatches'],
+      ['PT0S', ':00', ' · Generating'],
+      ['PT0S', ':00', ' · First token observed'],
+      ['PT0S', ':00', ' · Model stop · stop'],
+      ['PT0S', ':00', ' · Error · Example'],
+      ['PT1S', ':01', ' · Done'],
     ]);
     const errorBody = list.children.at(-2).children[0].children[1];
     assert.equal(errorBody.textContent, 'Expandable text');

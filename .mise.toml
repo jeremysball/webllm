@@ -1,0 +1,26 @@
+[tools]
+node = "24"
+bun = "1.4.2"
+
+[tasks.setup]
+description = "Install node_modules for this checkout"
+run = "npm ci"
+
+[tasks.lint]
+run = "npm run lint"
+
+[tasks.typecheck]
+run = "npm run typecheck"
+
+[tasks.test]
+run = "npm run test:unit"
+
+[tasks.check]
+run = "npm run check"
+depends = ["setup"]
+
+[tasks.build]
+run = "npm run build"
+
+[tasks.run]
+run = "npm start"
