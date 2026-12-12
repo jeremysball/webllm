@@ -52,12 +52,6 @@ const workerBuild = await build({
 });
 const workerURL = name => './assets/' + basename(workerBuild.outputFiles
   .find(({path}) => basename(path).startsWith(name + '-')).path);
-const uiBuild = await build({
-  entryPoints: ['public/components/ui.ts'],
-  outdir: fileURLToPath(assetsDirectory),
-  entryNames: '[name]-[hash]', bundle: true, format: 'esm', minify: true, write: false,
-  legalComments: 'inline',
-});
 // Does not embed or distribute a guest; the browser verifies the pinned public package.
 const ompCapabilities = { version: 'omp-read-1', terminal: true };
 const isolation = await build({
@@ -67,7 +61,11 @@ const isolation = await build({
   write: false,
 });
 
-const entryPoints = ['public/pwa.js', 'public/app.js', 'public/photo.js', 'public/npu.js'];
+// App and UI both import custom elements. Share their registration modules.
+const entryPoints = [
+  'public/pwa.js', 'public/app.js', 'public/photo.js', 'public/npu.js',
+  'public/components/ui.ts',
+];
 const { outputFiles, metafile } = await build({
   absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
   entryPoints,
@@ -99,7 +97,9 @@ async function publish(url, content) {
 }
 
 await mkdir(assetsDirectory, { recursive: true });
-const bundles = [...workerBuild.outputFiles, ...outputFiles, ...uiBuild.outputFiles, ...isolation.outputFiles];
+const bundles = [
+  ...workerBuild.outputFiles, ...outputFiles, ...isolation.outputFiles,
+];
 await Promise.all(bundles.map(({ path, contents }) =>
   publish(new URL(basename(path), assetsDirectory), contents)
 ));
@@ -107,7 +107,6 @@ await Promise.all(bundles.map(({ path, contents }) =>
 const scripts = Object.entries(metafile.outputs)
   .filter(([, metadata]) => entryPoints.includes(metadata.entryPoint))
   .map(([path]) => `<script type="module" src="./assets/${basename(path)}"></script>`)
-  .concat(uiBuild.outputFiles.map(({ path }) => `<script type="module" src="./assets/${basename(path)}"></script>`))
   .concat(isolation.outputFiles.map(({path}) =>
     '<script type="module" src="./assets/' + basename(path) + '"></script>'))
   .join('\n');
