@@ -10,7 +10,7 @@ const catalogSizes = Object.fromEntries(
   models.map(entry => [entry.url, entry.bytes]));
 
 const javascript = 'text/javascript; charset=utf-8';
-const inputs = ['app.js', 'pwa.js', 'photo.js', 'npu.js', 'components/ui.ts'];
+const inputs = ['app.js', 'pwa.ts', 'photo.js', 'npu.js', 'components/ui.ts'];
 const release = 'f'.repeat(64);
 const digest = body => createHash('sha256').update(body).digest('hex');
 const read = (path, encoding) => readFile(new URL('../../' + path, import.meta.url), encoding);

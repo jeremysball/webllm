@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assistantBlocks } from '../public/components/transcript.ts';
+import {
+  assistantBlocks, markdownBlocks, parseInlineMarkdown,
+} from '../public/components/transcript.ts';
 
 test('assistant fences preserve hyphens, code bytes, and surrounding prose', () => {
   const before = 'Keep --flag and the list:\r\n- item\r\n\r\n';
@@ -24,4 +26,29 @@ test('assistant parses closed fences but keeps unfinished fences literal', () =>
     { kind: 'code', language: '', text: 'first\r' },
     { kind: 'prose', text: after },
   ]);
+});
+
+test('markdown subset renders headings, lists, and inline spans', () => {
+  const blocks = markdownBlocks(
+    '# Title\n\nIntro with **bold**, `code`, and *em*.\n\n' +
+    '- one\n- two\n\n1. first\n2. second\n');
+  assert.deepEqual(blocks.map(block => block.kind),
+    ['heading', 'paragraph', 'list', 'list']);
+  assert.equal(blocks[0].level, 2);
+  assert.deepEqual(blocks[1].children.map(node => node.kind),
+    ['text', 'strong', 'text', 'code', 'text', 'em', 'text']);
+  assert.equal(blocks[2].ordered, false);
+  assert.equal(blocks[2].items.length, 2);
+  assert.equal(blocks[3].ordered, true);
+});
+
+test('markdown links keep safe protocols and leave unsafe ones literal', () => {
+  const nodes = parseInlineMarkdown(
+    '[docs](https://example.com/a) [x](javascript:alert(1)) <script>');
+  const link = nodes.find(node => node.kind === 'link');
+  assert.equal(link?.href, 'https://example.com/a');
+  const text = nodes.map(node => node.text ??
+    node.children?.map(child => child.text ?? '').join('') ?? '').join(' ');
+  assert.match(text, /javascript:alert\(1\)/);
+  assert.match(text, /<script>/);
 });

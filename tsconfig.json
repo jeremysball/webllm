@@ -12,6 +12,6 @@
     "exactOptionalPropertyTypes": true,
     "noEmit": true
   },
-  "include": ["public/components/**/*.ts"],
+  "include": ["public/components/**/*.ts", "public/pwa.ts"],
   "exclude": ["public/components/omp-native/**"]
 }
