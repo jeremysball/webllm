@@ -89,3 +89,22 @@ test('a missing model downloads, then saves, then caches', async () => {
   assert.deepEqual(progress, [{ loaded: 400, total: bytes },
     { loaded: bytes, total: bytes }]);
 });
+
+test('preparing with the engine loaded keeps the loaded model', async () => {
+  const { prepareGGUF } = await import('../public/components/prepare-gguf.ts');
+  const { PreparationRun } = await import(
+    '../public/components/model-preparation.ts');
+  const diagnostics = new RuntimeDiagnostics();
+  const { chat } = diagnostics;
+  chat.loaded('K2 Horizon 0.9B Q8');
+  chat.backend({ loaded: 'cpu' });
+  const fresh = new PreparationRun({ model: 'K2 Horizon 0.9B Q4',
+    runtime: 'cpu', source: 'Hugging Face' }, 'Checking saved GGUF files');
+  await prepareGGUF(manager(true), url, new AbortController().signal, fresh,
+    chat, { engineLoaded: true });
+  chat.cached('K2 Horizon 0.9B Q4');
+  const view = diagnostics.snapshot().owners.chat;
+  assert.equal(view.loadedModel, 'K2 Horizon 0.9B Q8');
+  assert.equal(view.loadedBackend, 'cpu');
+  assert.equal(view.phase, 'ready');
+});

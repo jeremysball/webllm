@@ -487,7 +487,7 @@ const preparation = bindModelPreparation(document, {
         } else {
           runtimeDiagnostics.chat.backend({ selected: device });
           await prepareGGUF(ggufEngine().modelManager, entry.url, signal, run,
-            runtimeDiagnostics.chat);
+            runtimeDiagnostics.chat, { engineLoaded: Boolean(loadedModel) });
           runtimeDiagnostics.chat.cached(entry.name);
         }
       },
@@ -588,6 +588,7 @@ benchmarkRun?.addEventListener('click', async () => {
     await engine?.exit();
     engine = undefined;
     loadedModel = undefined;
+    runtimeDiagnostics.chat.unloaded();
     if (paired) {
       await onnx.runFP16KV(reverse, signal, updatePair, () => {
         benchmarkRun.dispatchEvent(new Event('webllm:diagnostic-handoff',
@@ -676,6 +677,7 @@ async function loadLocalModel(entry, device, signal) {
     }
     const instance = ggufEngine();
     runtimeDiagnostics.chat.backend({ selected: device });
+    // The engine was exited above, so a failed switch reports nothing loaded.
     runtimeDiagnostics.chat.startPreparation();
     const cached = await cacheGGUF(instance, entry, signal);
     signal.throwIfAborted();
@@ -924,6 +926,8 @@ form.addEventListener('submit', async (event) => {
       await engine?.exit();
       engine = undefined;
       loadedModel = undefined;
+      runtimeDiagnostics.chat.unloaded();
+      runtimeDiagnostics.chat.backend({ selected: device });
       onnx ??= await import('./onnx.js');
       setStatus(await onnx.generateONNX(context, onModelStatus, showDownload,
         generationProgress, request.signal, entry.id, device));

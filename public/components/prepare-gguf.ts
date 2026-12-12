@@ -9,8 +9,9 @@ export async function prepareGGUF(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   url: string, signal: AbortSignal, run: PreparationRun,
   recorder?: OwnerRecorder,
+  { engineLoaded = false }: { engineLoaded?: boolean } = {},
 ): Promise<void> {
-  recorder?.startPreparation();
+  recorder?.startPreparation({ engineLoaded });
   try {
     await acquire(manager, url, signal, run, recorder);
   } catch (error) {
