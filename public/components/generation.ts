@@ -203,9 +203,20 @@ export function trackGeneration(
     element: HTMLElement, text: unknown, limit: number, observed: number,
   ) {
     const time = document.createElement('time');
-    const elapsed = ((observed - started) / 1000).toFixed(2);
-    time.dateTime = 'PT' + elapsed + 'S';
-    time.textContent = '+' + elapsed + 's';
+    const raw = Math.floor((observed - started) / 1000);
+    const total = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    time.textContent = mins > 0
+      ? `${String(mins)}:${String(secs).padStart(2, '0')}`
+      : `:${String(secs).padStart(2, '0')}`;
+    time.dateTime = mins > 0
+      ? `PT${String(mins)}M${String(secs)}S` : `PT${String(secs)}S`;
+    const spoken = mins > 0
+      ? `${String(mins)} minute${mins === 1 ? '' : 's'}` +
+        (secs > 0 ? ` ${String(secs)} second${secs === 1 ? '' : 's'}` : '')
+      : `${String(secs)} second${secs === 1 ? '' : 's'}`;
+    time.title = spoken + ' into this run';
     element.append(time, ' · ' + clip(String(text), limit));
   }
   function makeRow(text: string, observed?: number) {

@@ -40,19 +40,19 @@ test('measured request and reported phase durations settle on cancellation',
     tracker.phase('Evaluating prompt');
     now += 210;
     heartbeat();
-    assert.match(log.children[0].textContent, /^\+0\.00s.*0\.32s.*running/i);
-    assert.match(log.textContent, /\+0\.11s.*Evaluating prompt.*0\.21s/);
+    assert.match(log.children[0].textContent, /^:00.*0\.32s.*running/i);
+    assert.match(log.textContent, /:00.*Evaluating prompt.*0\.21s/);
 
     tracker.record('call', 'readFile');
     assert.match(log.children.at(-1).textContent,
-      /^\+0\.32s.*Tool call.*readFile$/);
+      /^:00.*Tool call.*readFile$/);
     now += 170;
     tracker.finish('Stopped.');
     assert.equal(clears, 1);
     assert.match(log.children[0].textContent, /0\.49s/);
     assert.doesNotMatch(log.children[0].textContent, /running/i);
     assert.match(log.textContent, /Evaluating prompt.*0\.38s/);
-    assert.match(log.children.at(-1).textContent, /^\+0\.49s.*Stopped\./);
+    assert.match(log.children.at(-1).textContent, /^:00.*Stopped\./);
     const stopped = log.textContent;
     now += 1_000;
     heartbeat();
