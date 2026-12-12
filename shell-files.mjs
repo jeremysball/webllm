@@ -29,6 +29,11 @@ export const readingFontFiles = [
   ...fontFiles('fonts/', [['PROVENANCE.txt', plain]]),
 ];
 
+export const offhandFontFiles = fontFiles('fonts/offhand/', [
+  ['Offhand-Regular.woff2', 'font/woff2'],
+  ['GUST-FONT-LICENSE.txt', plain],
+]);
+
 export const optionalFontFiles = [
   ...oflFonts('lexend-e2332cf', ['Lexend-Variable']),
   ...oflFonts('newsreader-8f0bd92',

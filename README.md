@@ -1,4 +1,4 @@
-# WebLLM browser workbench
+# Tabrun browser workbench
 
 Chat runs in the browser using a local model. The app server serves files; it
 does not run inference. Use **Menu → Settings** to choose and prepare a model.
