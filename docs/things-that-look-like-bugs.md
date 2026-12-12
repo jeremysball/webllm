@@ -107,8 +107,10 @@ diagnostics has no `provider` field, while OMP always says `wllama`.
 backend, and nothing chooses between them until you start a run. The field
 is omitted rather than guessed. It becomes `wllama` or `onnx-runtime` once
 a backend is selected. OMP only has the Wllama bridge, so its value is
-fixed. Loaded-model state is cleared when the engine exits or a new prepare
-starts, so a failed switch does not keep reporting the old model.
+fixed. Loaded-model state is cleared when the engine exits, and when a
+prepare starts with no engine loaded. A prepare while a model is still
+loaded keeps it, and the preparation ends in `ready`. So a failed switch
+after the engine exited does not keep reporting the old model.
 
 **What would make it a real bug.** `wllama` reported for Chat before any
 backend was selected, `onnx-runtime` never appearing after an ONNX run, or

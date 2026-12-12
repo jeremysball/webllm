@@ -215,8 +215,6 @@ export class OwnerRecorder {
     this.changed();
   }
 
-  // The engine was exited, so nothing is loaded any more. Work in flight
-  // keeps its phase; a settled one falls back to what is still saved.
   // The result of a read-only look at what browser storage already holds.
   // It tells the person what is saved; it changes no phase.
   noteSaved(names: readonly unknown[]): void {
@@ -229,6 +227,9 @@ export class OwnerRecorder {
     this.changed();
   }
 
+  // The engine was exited, so nothing is loaded any more. A phase that
+  // needed the loaded engine falls back to what is still saved; phases
+  // for preparation, failure and the like keep their place.
   unloaded(): void {
     const { state } = this;
     this.forgetLoaded();
