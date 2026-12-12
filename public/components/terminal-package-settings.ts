@@ -3,9 +3,11 @@ import type {TemplateResult} from 'lit';
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import {
   downloadTerminalArchive, openTerminalPackages, terminalArchiveUrl,
-  terminalRelease,
+  terminalRelease, terminalReleases,
 } from './terminal-packages.js';
-import type {TerminalPackages} from './terminal-packages.js';
+import type {
+  InstalledTerminalPackage, TerminalPackages, TerminalReleaseInfo,
+} from './terminal-packages.js';
 
 // The released Drive copies use distinct sizes, independent of file names.
 const partOneBytes = 96_000_000;
@@ -27,6 +29,7 @@ function selectedArchive(files: File[]): File {
 export class WebllmTerminalPackages extends LitElement {
   static override properties = {
     version: {state: true},
+    installed: {state: true},
     pending: {state: true},
     message: {state: true},
     downloadController: {state: true},
@@ -40,6 +43,14 @@ export class WebllmTerminalPackages extends LitElement {
     }
     :host([hidden]) { display: none; }
     .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .releases {
+      list-style: none; margin: .5rem 0; padding: 0;
+      display: grid; gap: .5rem;
+    }
+    .releases li {
+      border: 1px solid var(--line); padding: .5rem .75rem;
+    }
+    .releases p, .releases ul { margin: .25rem 0; }
     p { margin: .5rem 0; overflow-wrap: anywhere }
     p[role=status]:empty { display: none }
     progress { accent-color: var(--accent); vertical-align: middle; }
@@ -65,6 +76,8 @@ export class WebllmTerminalPackages extends LitElement {
   `;
 
   private declare version: string | null | undefined;
+  private declare installed:
+    readonly InstalledTerminalPackage[] | undefined;
   private declare pending: boolean;
   private declare message: string;
   private declare downloadController: AbortController | undefined;
@@ -73,6 +86,7 @@ export class WebllmTerminalPackages extends LitElement {
   constructor() {
     super();
     this.version = undefined;
+    this.installed = undefined;
     this.pending = false;
     this.message = '';
     this.downloadPercent = 0;
@@ -89,6 +103,7 @@ export class WebllmTerminalPackages extends LitElement {
     const packages = await openTerminalPackages();
     try {
       const result = action ? await action(packages) : '';
+      this.installed = await packages.list();
       this.version = (await packages.status())?.version ?? null;
       if (action) this.dispatchEvent(new Event('terminal-package-change', {
         bubbles: true, composed: true,
@@ -192,19 +207,40 @@ export class WebllmTerminalPackages extends LitElement {
       }), 'remove');
   }
 
+  private renderRelease(release: TerminalReleaseInfo): TemplateResult {
+    const entry = this.installed?.find(
+      pkg => pkg.version === release.version);
+    const state = this.installed === undefined ? nothing
+      : entry?.active ? 'Active' : entry ? 'Installed' : 'Not installed';
+    const downloadId = release.version === terminalRelease.version
+      ? 'download' : `download-${release.version}`;
+    return html`
+      <li>
+        <p><strong>${release.version}</strong>
+          ${state === nothing ? nothing : html`· ${state}`}</p>
+        <p>${release.summary}</p>
+        <p>What is different:</p>
+        <ul>${release.changes.map(change => html`<li>${change}</li>`)}</ul>
+        <p>${Math.round(release.archiveBytes / 1024 ** 2)} MiB download</p>
+        ${release.downloadable && terminalArchiveUrl ? html`
+          <wa-button id=${downloadId} class="primary"
+            ?disabled=${this.pending}
+            @click=${() => { this.downloadPackage(); }}>
+            Download and install ${release.version} from GitHub
+          </wa-button>` : nothing}
+      </li>`;
+  }
+
   protected override render(): TemplateResult {
     const status = this.version === undefined ? 'Installed version not known.'
       : this.version === null ? 'No Terminal runtime installed.'
       : `Installed runtime: ${this.version}`;
     return html`
       <p>${status}</p>
+      <ul class="releases">
+        ${terminalReleases.map(release => this.renderRelease(release))}
+      </ul>
       <div class="actions">
-        ${terminalArchiveUrl ? html`
-          <wa-button id="download" class="primary" ?disabled=${this.pending}
-            @click=${() => { this.downloadPackage(); }}>
-            Download and install from GitHub
-          </wa-button>
-        ` : nothing}
         <wa-button id="import" class=${terminalArchiveUrl ? '' : 'primary'}
           ?disabled=${this.pending}
           @click=${() => { this.chooseFile(); }}>Import Terminal ZIP</wa-button>
