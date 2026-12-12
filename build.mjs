@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { basename, dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { shellFiles } from './shell-files.mjs';
@@ -11,9 +12,16 @@ const builtAt = new Date().toISOString();
 const buildTimestamp = '<time datetime="' + builtAt + '">' + builtAt.slice(0, 19).replace('T', ' ') + ' UTC</time>';
 
 const onnxDirectory = new URL('./onnx-export/k2-horizon-0.9b-fp16/', import.meta.url);
-const weights = (await readdir(onnxDirectory))
+// The FP16 export is gitignored and absent from clean checkouts (for
+// example the Pages workflow); build an empty ONNX catalog then.
+const onnxNames = await readdir(onnxDirectory).catch(error => {
+  if (error.code !== 'ENOENT') throw error;
+  return [];
+});
+const weights = onnxNames
   .filter((name) => /^model\.[a-z0-9_.]+\.weight$/.test(name)).sort();
-const manifest = await Promise.all(['model.onnx', 'tokenizer.json', 'tokenizer_config.json', ...weights].map(async (path) => ({
+const manifest = await Promise.all(['model.onnx', 'tokenizer.json', 'tokenizer_config.json', ...weights]
+  .filter(path => onnxNames.includes(path)).map(async (path) => ({
   path,
   bytes: (await stat(new URL(path, onnxDirectory))).size,
 })));
@@ -44,17 +52,42 @@ if (runBunVersion) {
   }
 }
 const releaseShellFiles = [...shellFiles, ...cliFiles];
-const linuxFiles = await Promise.all([
+// Bundled Linux files are likewise absent from clean checkouts;
+// omit whichever are missing instead of failing the build.
+const linuxFiles = (await Promise.all([
   ['seabios.bin', 'public/linux/'], ['vgabios.bin', 'public/linux/'],
   ['buildroot-bzimage68.bin', 'public/linux/'], ['v86.wasm', 'node_modules/v86/build/'],
-].map(async ([path, directory]) => ({
-  path, bytes: (await stat(new URL(directory + path, import.meta.url))).size,
-})));
+].map(async ([path, directory]) => {
+  try {
+    return { path, bytes: (await stat(new URL(directory + path, import.meta.url))).size };
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  }
+}))).filter(Boolean);
+// The INT4 layout JSON is gitignored like the FP16 export above.
+// Stub it when absent so clean checkouts still bundle; packing then
+// has no projections and fails closed at use.
+const optionalLayout = {
+  name: 'optional-int4-layout',
+  setup(b) {
+    b.onResolve({ filter: /k2-horizon-0.9b-int4\/layout\.json$/ }, args => {
+      const target = resolvePath(dirname(args.importer), args.path);
+      return existsSync(target) ? undefined :
+        { path: 'layout', namespace: 'int4-layout-stub' };
+    });
+    b.onLoad({ filter: /.*/, namespace: 'int4-layout-stub' }, () => ({
+      contents: 'export default {"weights":{}};',
+      loader: 'js',
+    }));
+  },
+};
 const workerBuild = await build({
   entryPoints: ['public/linux-worker.js', 'public/onnx-pack-worker.js',
     'public/components/int4-verify-worker.ts'], outdir: fileURLToPath(assetsDirectory),
   entryNames: '[name]-[hash]', bundle: true, format: 'esm', minify: true, write: false,
   define: { __LINUX_FILES__: JSON.stringify(linuxFiles) },
+  plugins: [optionalLayout],
 });
 const workerURL = name => './assets/' + basename(workerBuild.outputFiles
   .find(file => basename(file.path).startsWith(name + '-')).path);
@@ -102,6 +135,7 @@ const { outputFiles, metafile } = await build({
   legalComments: 'inline',
   metafile: true,
   write: false,
+  plugins: [optionalLayout],
 });
 
 async function publish(url, content) {
@@ -151,7 +185,7 @@ const runtimeFiles = [
   ['runtime/ort-wasm-simd-threaded.jsep.wasm', 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm'],
   ...['model.onnx', 'tokenizer.json', 'tokenizer_config.json'].map((name) =>
     ['onnx/' + name, 'onnx-export/k2-horizon-0.9b-fp16/' + name]),
-];
+].filter(([, source]) => existsSync(new URL(source, import.meta.url)));
 const shellAssets = [...releaseShellFiles.map(([path]) => path),
   ...bundles.map(({ path }) => 'assets/' + basename(path))].sort();
 const runtimeAssets = runtimeFiles.map(([path]) => path);
