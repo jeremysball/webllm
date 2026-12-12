@@ -18,6 +18,7 @@ import './components/model-prepare-details.ts';
 import {
   RuntimeDiagnostics, readableFailure,
 } from './components/runtime-diagnostics.ts';
+import { recordONNXAttempt } from './components/onnx-attempt.ts';
 import './components/runtime-diagnostics-panel.ts';
 import {loadTerminalBootAssets, terminalInstalled}
   from './components/terminal-boot-assets.js';
@@ -933,11 +934,10 @@ form.addEventListener('submit', async (event) => {
       await engine?.exit();
       engine = undefined;
       loadedModel = undefined;
-      runtimeDiagnostics.chat.unloaded();
-      runtimeDiagnostics.chat.backend({ selected: device });
       onnx ??= await import('./onnx.js');
-      setStatus(await onnx.generateONNX(context, onModelStatus, showDownload,
-        generationProgress, request.signal, entry.id, device));
+      setStatus(await recordONNXAttempt(runtimeDiagnostics.chat, device,
+        () => onnx.generateONNX(context, onModelStatus, showDownload,
+          generationProgress, request.signal, entry.id, device)));
       return;
     }
     runtimeDiagnostics.chat.beginRequest();
@@ -955,7 +955,7 @@ form.addEventListener('submit', async (event) => {
     setStatus(limited ? 'Generation reached the output limit.' : 'Generation complete.', false, limited ? undefined : 'done');
   } catch (error) {
     failed = true;
-    if (!isONNX(device)) runtimeDiagnostics.chat.fail(error);
+    runtimeDiagnostics.chat.fail(error);
     if (!request.signal.aborted) tracking.record('error', undefined, readableFailure(error));
     if (device === 'onnx-cpu' && !request.signal.aborted &&
         onnx?.classifyONNXFailure(error).failure === 'allocation') {
