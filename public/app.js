@@ -1,6 +1,6 @@
 import { createWebNNReport } from './webnn-benchmark-report.js';
 import { completeChat, trackGeneration } from './generation.js';
-import { Wllama } from '@wllama/wllama';
+import { ModelManager, Wllama } from '@wllama/wllama';
 import { renderMessage, renderThinking } from './transcript.js';
 import { models, modelSize } from './model-catalog.js';
 import { bindWorkspace } from './components/workspace.ts';
@@ -12,7 +12,7 @@ import { preparationSource } from './components/model-receipt.ts';
 import {formatFP16KVProgress} from './components/webnn-pair-progress.ts';
 import {bindModelPreparation} from './components/model-prepare-controls.ts';
 import {
-  cacheGGUF as cacheGGUFFiles, prepareGGUF,
+  cacheGGUF as cacheGGUFFiles, prepareGGUF, readSavedGGUF,
 } from './components/prepare-gguf.ts';
 import './components/model-prepare-details.ts';
 import { RuntimeDiagnostics } from './components/runtime-diagnostics.ts';
@@ -70,6 +70,11 @@ const ompModelName = () =>
   models.find(candidate => candidate.id === terminalModelId).name;
 // OMP loads only the Q4 above, however Chat's selection is cached.
 runtimeDiagnostics.omp.notPrepared(ompModelName());
+// A read-only listing of saved GGUF files: no download, no worker, no removal.
+// Without it the diagnostics could not say what is saved until a prepare.
+Promise.resolve().then(() => readSavedGGUF(new ModelManager(),
+  models.filter(({ url }) => url), runtimeDiagnostics.chat))
+  .catch(error => { reportError(error); });
 const terminalStop = document.querySelector('#terminal-stop');
 const terminalClear = document.querySelector('#terminal-clear');
 const terminalHost = document.querySelector('#terminal-screen');

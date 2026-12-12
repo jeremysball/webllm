@@ -101,3 +101,21 @@ export async function cacheGGUF(
     },
   });
 }
+
+// A read-only look at what browser storage already holds, so diagnostics can
+// say what is saved before anything was prepared this session. It lists only:
+// no download, no removal, no worker. A failed read is rethrown, and the
+// recorder keeps its saved-model state unchecked rather than guessed.
+export async function readSavedGGUF(
+  manager: Pick<ModelManager, 'getModels'>,
+  entries: readonly { readonly url: string; readonly name: string }[],
+  recorder: OwnerRecorder,
+): Promise<string[]> {
+  const models = await manager.getModels();
+  const names = entries.filter(({ url }) => models.some(model =>
+    model.url === url && model.mmprojUrl === undefined &&
+    model.draftUrl === undefined && model.loraUrls.length === 0))
+    .map(({ name }) => name);
+  recorder.noteSaved(names);
+  return names;
+}
