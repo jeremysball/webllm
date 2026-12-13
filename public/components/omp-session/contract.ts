@@ -2,7 +2,12 @@
 // Run Bun runs the stock OMP CLI in an in-memory VFS. Every path below is a
 // VFS key: relative, no leading slash. The CLI sees /workspace as its project.
 
-export const ompCliBase = '/wllama/runbun/omp-cli/';
+// Injected by build.mjs from WEBLLM_PAGES_BASE (default /wllama/); builds
+// without the define (direct Node imports in tests) keep the local base.
+declare const __APP_BASE__: string | undefined;
+export const ompCliBase =
+  (typeof __APP_BASE__ === 'undefined' ? '/wllama/' : __APP_BASE__) +
+  'runbun/omp-cli/';
 export const ompCliMount = 'node_modules/@oh-my-pi/pi-coding-agent';
 export const ompProjectMount = 'workspace';
 export const ompProjectCwd = '/workspace';
