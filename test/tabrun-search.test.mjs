@@ -88,6 +88,54 @@ test('you JSON upstream returns content, link, CORS, no-store', async (t) => {
   assert.ok(calls[0].init.signal instanceof AbortSignal);
 });
 
+test('structuredContent fallback emits bounded text triples', async (t) => {
+  const calls = mockYou(t, () => Response.json({
+    jsonrpc: '2.0', id: 1,
+    result: {
+      content: [],
+      structuredContent: {
+        results: {
+          web: [
+            {
+              url: 'https://developer.mozilla.org/en-US/docs/WebAssembly',
+              title: 'WebAssembly | MDN',
+              snippets: ['Wasm brings speed.'],
+            },
+            {
+              url: 'https://example.com/guide',
+              title: '',
+              snippets: ['A guide.'],
+            },
+            {
+              url: 'https://example.com/huge',
+              title: 'Huge',
+              snippets: ['x'.repeat(7000)],
+            },
+          ],
+        },
+      },
+    },
+  }));
+  const { env } = makeEnv();
+  const response = await worker.default.fetch(
+    request(SEARCH, { Origin: ALLOWED_ORIGIN }), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.content, [
+    'WebAssembly | MDN',
+    'https://developer.mozilla.org/en-US/docs/WebAssembly',
+    'Wasm brings speed.',
+    '',
+    'https://example.com/guide',
+    'https://example.com/guide',
+    'A guide.',
+  ].join('\n'));
+  assert.equal(body.content.length < 6000, true);
+  assert.equal(body.link,
+    'https://you.com/search?q=WebAssembly%20MDN');
+  assert.equal(calls.length, 1);
+});
+
 test('you SSE upstream content is extracted', async (t) => {
   const calls = mockYou(t, () => new Response(
     'event: message\ndata: {"jsonrpc":"2.0","id":1,'

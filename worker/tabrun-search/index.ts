@@ -78,6 +78,45 @@ function jsonResponse(
   });
 }
 
+function structuredText(value: unknown): string {
+  if (!isRecord(value)) return '';
+  const results = recordField(value, 'results');
+  const web: unknown = results?.['web'];
+  if (!isUnknownArray(web)) return '';
+  const blocks: string[] = [];
+  let total = 0;
+  for (const entry of web) {
+    if (!isRecord(entry)) continue;
+    const url: unknown = entry['url'];
+    if (typeof url !== 'string' || url === '') continue;
+    const rawTitle: unknown = entry['title'];
+    const title = typeof rawTitle === 'string' && rawTitle.trim() !== ''
+      ? rawTitle.trim()
+      : url;
+    const rawSnippets: unknown = entry['snippets'];
+    const snippet = isUnknownArray(rawSnippets)
+      ? rawSnippets
+        .flatMap((part) => (typeof part === 'string' ? [part] : []))
+        .join(' ')
+      : '';
+    const lines = [title, url];
+    if (snippet.trim() !== '') lines.push(snippet.trim());
+    const block = lines.join('\n');
+    const nextTotal = blocks.length === 0
+      ? block.length
+      : total + 2 + block.length;
+    if (nextTotal > MAX_CONTENT_LENGTH) {
+      if (blocks.length === 0) {
+        blocks.push(block.slice(0, MAX_CONTENT_LENGTH));
+      }
+      break;
+    }
+    blocks.push(block);
+    total = nextTotal;
+  }
+  return blocks.join('\n\n');
+}
+
 async function youSearch(
   query: string,
   signal: AbortSignal,
@@ -130,7 +169,7 @@ async function youSearch(
   }
   const fallback = result === undefined
     ? ''
-    : JSON.stringify(result['structuredContent'] ?? {});
+    : structuredText(result['structuredContent']);
   return { content: (content || fallback).slice(0, MAX_CONTENT_LENGTH) };
 }
 

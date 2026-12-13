@@ -14,6 +14,9 @@ Behavior notes:
 - Only `provider=you` is supported (the keyless You MCP call). Other
   providers get the same validation error as the local server.
 - Upstream calls time out after 10 seconds.
+- When You returns structured content without text entries, `content`
+  holds title, URL, and snippet lines per result, capped at 6000
+  characters at entry boundaries instead of a truncated JSON dump.
 - CORS: only the exact origin `https://jeremysball.github.io` receives
   `Access-Control-Allow-Origin`. Requests without an Origin header are
   served without CORS headers; other origins get none either.
