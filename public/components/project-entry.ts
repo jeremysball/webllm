@@ -1,7 +1,8 @@
 const excludedNames: Record<string, true> = {
   node_modules: true, bower_components: true, vendor: true, venv: true,
   __pycache__: true, secrets: true, credentials: true, secret: true,
-  credential: true, id_rsa: true, id_ed25519: true, id_ecdsa: true, id_dsa: true,
+  credential: true, id_rsa: true, id_ed25519: true, id_ecdsa: true,
+  id_dsa: true,
   'bunfig.toml': true,
 };
 

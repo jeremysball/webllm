@@ -1,5 +1,6 @@
 import {
-  ompAgentDir, ompAgentDirKey, ompCliMount, ompHome, ompProjectCwd, ompProjectMount,
+  ompAgentDir, ompAgentDirKey, ompCliMount, ompHome, ompProjectCwd,
+  ompProjectMount,
 } from './contract.ts';
 import type {
   ConnectRunBun, OmpFiles, OmpModelFetch, OmpTerminalScreen,
