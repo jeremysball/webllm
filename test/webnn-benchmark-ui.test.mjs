@@ -194,10 +194,16 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
      const report=JSON.parse(await readFile(await (await event).path(),'utf8'));
      assert.equal(report.preset,int4?'k2-onnx-int4':'k2-onnx');
      if(int4 && variant!=='int4-positive'){
-       assert.equal(report.runs.find(r=>r.stage==='Prefill').capacity,1024);
+       const prompt=report.runs.find(r=>r.stage==='Prefill');
+       assert.equal(prompt.capacity,1024);
+       assert.equal(prompt.layerRuns,32*28);
+       assert.equal(prompt.headRuns,1);
+       assert.equal(prompt.sessionRuns,897);
+       assert.ok(prompt.layersMs>=0 && prompt.headMs>=0);
        const rows=report.runs.filter(r=>r.stage==='Decode');
        assert.equal(rows.length,8);
        assert.deepEqual(rows.map(r=>r.pastTokens),[32,33,34,35,36,37,38,39]);
+       assert.ok(rows.every(r=>r.headRuns===1 && r.sessionRuns===29));
        assert.ok(rows.every(r=>r.layerRuns===28&&r.calls===29&&r.devices.length===1&&r.devices[0]==='cpu'));
        assert.equal(report.runs.find(r=>r.stage==='INT4 compiling and preparing KV').capacity,1024);
        if (variant==='int4-packed') {
@@ -240,7 +246,10 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
        assert.equal(report.runs.filter(x=>x.stage==='Decode').length,8);
        assert.ok(report.runs.some(x=>x.devices?.includes('cpu')));
        assert.ok(report.runs.some(x=>x.callsWithDevices===1));
-       assert.ok(report.runs.some(x=>x.stage==='Prefill'&&x.promptTokens===32));
+       const prompt=report.runs.find(r=>r.stage==='Prefill');
+       assert.equal(prompt.promptTokens,32);
+       assert.equal(prompt.sessionRuns,1);
+       assert.equal(prompt.layerRuns,undefined);
        assert.ok(report.runs.every(run=>!run.text&&!run.reasoning));
        closed=false;
        await page.evaluate(()=>{fixture.handoff=false;document.addEventListener('webllm:diagnostic-handoff',()=>{fixture.handoff=true;void window.closeDoor()},{once:true})});
