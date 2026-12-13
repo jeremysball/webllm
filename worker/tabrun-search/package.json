@@ -1,0 +1,13 @@
+{
+  "name": "tabrun-search",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "cf deploy"
+  },
+  "devDependencies": {
+    "cf": "^1.1.0",
+    "wrangler": "^4.173.1"
+  }
+}
