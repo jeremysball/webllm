@@ -1133,6 +1133,14 @@ form.addEventListener('submit', async (event) => {
     if (output.textContent) {
       messages.push({ role: 'assistant', content: output.textContent });
       reply = appendMessage({ role: 'assistant', author: entry.name, content: output.textContent });
+      const trace = document.querySelector("#arrival-trace");
+      if (reply && trace && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const print = trace.cloneNode(false);
+        print.removeAttribute("id");
+        print.setAttribute("aria-hidden","true");
+        print.getContext("2d")?.drawImage(trace,0,0);
+        reply.querySelector(".message-label")?.prepend(print);
+      }
     }
     output.textContent = '';
     thinking.finish(reply, request.signal.aborted ? 'Stopped' : failed ? 'Interrupted' : '');

@@ -10,6 +10,8 @@ template.innerHTML = `
   --ink:var(--press-ink,#fff6e7);
   --base:var(--press-base,#030405);
   --fire:var(--press-fire,#ff075c);
+  --press-fire:var(--lw-hot,#ff075c);
+  --press-cool:var(--lw-cool,#1d62ff);
   display:grid; position:relative; isolation:isolate;
   grid-template-columns:minmax(0,1fr) 60px;
   grid-template-rows:auto auto; min-width:0;
@@ -105,8 +107,26 @@ template.innerHTML = `
   .mark{stroke:ButtonText;filter:none}.stop{fill:ButtonText}
   .stress,.flash{display:none}
 }
+.channel{position:relative;grid-area:1/1/2/3;pointer-events:none;
+  overflow:hidden;border-radius:31px;margin:1px}
+.current{position:absolute;bottom:0;left:0;width:100%;height:60px}
+:host([flow]) .key::before{
+  content:"";position:absolute;inset:6px;border-radius:50%;
+  background:
+    radial-gradient(ellipse 64% 18% at 43% 5%,#fff9,transparent),
+    radial-gradient(ellipse 60% 31% at 55% 103%,var(--press-fire),transparent),
+    radial-gradient(circle at 45% 42%,var(--base) 34%,transparent 76%),
+    conic-gradient(from -35deg,var(--press-cool),var(--base) 19%,
+      var(--press-fire) 46%,var(--press-cool) 74%,var(--base));
+  box-shadow:inset 0 1px 1px #ffffffa8,inset 0 -1px 2px #ffffff80,
+    inset 1px 0 2px #ffffff56,0 2px 6px #0006;
+}
+:host([busy][flow]) .key::before{inset:5px}
+:host([flow][data-state=streaming]) .flash{display:none}
+@media(forced-colors:active){.channel,:host([flow]) .key::before{display:none}}
 </style>
 <div aria-hidden="true" class="rim"></div>
+<div class="channel" aria-hidden="true"><canvas class="current"></canvas></div>
 <div aria-hidden="true" class="key">
 <svg viewBox="-30 -30 60 60">
   <g class="stress">${bands}</g>

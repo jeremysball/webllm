@@ -29,7 +29,14 @@ export class ModelGlassPicker extends LitElement {
 
   static override styles = css`
     :host {display:block; color:var(--muted, #bababa); margin:auto;
-      max-width:24rem; font: .875rem/1.3 var(--reading, sans-serif)}
+      position:relative;width:100%;
+      font: .875rem/1.3 var(--reading, sans-serif)}
+    .switch {position:absolute;right:0;top:-52px;
+      width:auto;min-width:44px; margin-left:auto;
+      display:flex;align-items:center;gap:.625rem;justify-content:center;
+      text-transform:capitalize}
+    @media(max-width:640px){.switch span{display:none}}
+    #tune {max-width:26rem;margin:auto;padding:.5rem 0}
     .row, .actions, label {display:flex; align-items:center;
       justify-content:space-between}
     label, button {cursor:pointer; min-height:44px; position:relative}
@@ -46,6 +53,8 @@ export class ModelGlassPicker extends LitElement {
       color:var(--text,#fff)}
     button:focus-visible, label:has(:focus-visible),
     wa-button:focus-within {outline:2px solid currentColor}
+    .row {margin-bottom:.5rem}
+    .row label {min-width:44px;justify-content:center}
     .level {display:grid; grid-template-columns:5rem 1fr 3.2rem}
     output {text-align:right; font: .8rem var(--mono, monospace)}
     input[type=range] {width:95%; min-width:0; accent-color:var(--text,#fff)}
@@ -89,14 +98,8 @@ export class ModelGlassPicker extends LitElement {
 
   protected override render(): TemplateResult {
     return html`
-      <div class="row" role="radiogroup" aria-label="Glass finish">
-        ${finishes.map(value => html`<label>
-          <input type="radio" name="finish" value=${value}
-            .checked=${value===this.finish} @change=${() => {
-              this.finish = value;
-              this.signal();
-            }}>${value}</label>`)}
-        <button type="button" aria-label="Tune glass" title="Tune glass"
+      <button class="switch" type="button" aria-label="Tune glass"
+          title="Tune glass"
           aria-expanded=${String(this.expanded)} aria-controls="tune"
           @click=${() => {
             if (this.preview) this.dispatchEvent(
@@ -104,15 +107,23 @@ export class ModelGlassPicker extends LitElement {
             );
             this.expanded = !this.expanded;
           }}>
+          <span>${this.finish}</span>
           <svg width="19" height="19" viewBox="0 0 20 20"
             stroke="currentColor" stroke-width="1.5" fill="none"
             aria-hidden="true">
             <path d="M1 6h4m4 0h10M1 14h10m4 0h4"/>
             <circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
           </svg>
-        </button>
-      </div>
+      </button>
       <div id="tune" ?hidden=${!this.expanded}>
+      <div class="row" role="radiogroup" aria-label="Glass finish">
+        ${finishes.map(value => html`<label>
+          <input type="radio" name="finish" value=${value}
+            .checked=${value===this.finish} @change=${() => {
+              this.finish = value;
+              this.signal();
+            }}>${value}</label>`)}
+      </div>
         <div class="boost" role="group" aria-label="Overdrive">
           <span>Overdrive</span>
           ${boosts.map((name,i) => {

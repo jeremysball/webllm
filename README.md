@@ -78,3 +78,29 @@ restores the sliders while retaining the chosen finish. Try
 `#glass=undertow&drive=all` or `#glass=eclipse&drive=color,glass`.
 Motion stops when the lens is hidden, when the motion slider is zero or
 when reduced motion is requested. A still orbit remains in the latter cases.
+
+### Living glass
+
+The wide model switch uses a folded sheet of glass over Ink Tank.
+The smaller seal stays by the composer during conversation. The
+writing edge responds to typing, measured transfer progress, prompt
+processing and output arrival. The small trace by an answer counts
+arrivals in 125 ms bins ending at the latest output event. A callback
+can contain reasoning or multiple tokens. Completed traces are local
+to the page and disappear when the page reloads.
+
+Run `node scripts/profile-glass.mjs URL` against a running build, giving
+the full app URL without a fragment. Use `--live` for a real CPU reply
+in a fresh browser context. This downloads K2 Horizon 0.9B Q4
+(about 635 MiB) and stops the reply after up to eight seconds of
+sampling. The default preview needs no model. Both runs measure
+animation callback intervals, composer draws and Chromium DrawFrame
+events at 390 by 844 CSS pixels with device scale factor 2.
+
+Aim for at least 60 FPS while animating. Check the long intervals as
+well as the average. Idle, reduced motion and hidden surfaces can rest.
+On a shared Linux software renderer the preview reached 60.1 DrawFrame
+events per second after caching the glass sheets. A simultaneous build
+and test run brought it down to 33.7. Live CPU inference measured 58.4
+in one run and 49.2 under load. These traces measure browser work.
+Physical display cadence and touch latency still need device testing.

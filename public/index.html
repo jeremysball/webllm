@@ -818,6 +818,55 @@
     #chat-form .composer-actions { padding-inline:.8rem }
     #chat-form #prompt { color:var(--text); border-radius:28px 0 0 28px }
     #chat-form #prompt::placeholder { color:var(--muted) }
+    /* Fold the model control down to a seal during a conversation. */
+    .state-strip dd { display:flow-root; --tune-width:8rem }
+    .state-strip #model-switch { margin-bottom:0; width:100% }
+    .state-strip #runtime-summary { text-align:left; padding-right:var(--tune-width) }
+    .state-strip #model-name { overflow-wrap:anywhere }
+    .state-strip lw-model-glass { margin-block:0 1.25rem }
+    .chat:has(#empty-chat:not([hidden])) #model-switch {
+      align-items:stretch; gap:1.5rem; margin-bottom:0;
+    }
+    .chat:has(#empty-chat:not([hidden])) .model-name { justify-content:flex-start }
+    .chat:has(#empty-chat[hidden]) .state-strip #model-switch {align-items:center}
+    .chat:has(#empty-chat[hidden]) lw-model-glass {margin-bottom:.625rem}
+    :root #chat-form:has(#prompt:focus) {border-color:var(--lw-hot)}
+    #chat-form #prompt { caret-color:var(--lw-hot) }
+    .transfer-ink { background:linear-gradient(90deg,var(--lw-cool),var(--lw-hot)) }
+    .history #streamed-label::before, .message--assistant .message-label::before {
+      content:"";display:inline-block; width:1.65rem; height:.9rem;
+      margin-inline-end:.5rem; vertical-align:-.1em;
+      clip-path:polygon(0 60%,20% 43%,35% 53%,53% 6%,72% 59%,100% 41%,
+        73% 79%,54% 46%,36% 94%,18% 59%);
+      background:linear-gradient(105deg,var(--lw-cool) 15%,var(--lw-hot) 85%);
+      transform-origin:left center;
+    }
+    .message--assistant .message-label::before {background:currentColor;opacity:.65}
+    #output:not(:empty)::after {
+      content:""; display:inline-block; vertical-align:baseline; margin-left:.3em;
+      width:.48em; height:.72em; border-radius:70% 30% 70% 30%;
+      background:linear-gradient(160deg,#fff,var(--lw-hot) 40%,var(--lw-cool));
+    }
+    #conversation .message--user {
+      background:linear-gradient(167deg,var(--control-fill),var(--page));
+      border-radius:1.2rem 1.2rem .25rem 1.2rem; padding:.875rem 1rem;
+      box-shadow:inset 0 1px 0 #9992;
+    }
+    .history .message--user .message-label { background:transparent; position:static }
+    .arrival-trace { width:clamp(5rem,27vw,9rem); height:1.35rem; float:right }
+    .message--assistant .arrival-trace { opacity:.75;filter:grayscale(1) }
+    @media(max-width:380px){
+      .chat:has(#empty-chat:not([hidden])) .model-name {font-size:1.375rem}
+    }
+    .chat #chat-feedback .work-feedback {background:transparent}
+    @media(max-width:640px){.state-strip dd{--tune-width:3rem}}
+    @media(max-height:34rem){
+      .chat:has(#empty-chat:not([hidden])) #model-switch {align-items:center;gap:.7rem}
+    }
+    @media(forced-colors:active) {
+      .arrival-trace,#output::after,.history .message-label::before {display:none!important}
+      .state-strip dd {--tune-width:0px}
+    }
   </style>
 </head>
 <body>
@@ -877,7 +926,7 @@
       <div class="history">
         <div id="empty-chat" class="sr-only"><p>New conversation</p></div>
         <div id="conversation" role="log" aria-label="Conversation" aria-relevant="additions"></div>
-        <span id="streamed-label" class="message-label" aria-hidden="true">Model</span>
+        <span id="streamed-label" class="message-label" aria-hidden="true">Model<canvas class="arrival-trace" id="arrival-trace" width="288" height="44" title="Output arrivals over the last six seconds"></canvas></span>
         <pre id="output" aria-label="Model output"></pre>
       </div>
       <section id="terminal-panel" aria-labelledby="chat-heading" hidden>

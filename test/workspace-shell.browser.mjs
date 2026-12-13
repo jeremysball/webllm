@@ -72,6 +72,7 @@ test('switching and tuning glass preserves chat input and respects motion',
     const picker=page.locator('lw-model-glass');
     const lens=page.locator('#model-activity');
     const prompt=page.locator('#prompt');
+    await picker.getByRole('button',{name:'Tune glass'}).click();
     await picker.locator('input[value=undertow]:checked').waitFor();
     await prompt.fill('Draft');
     const images=new Set();
@@ -85,7 +86,6 @@ test('switching and tuning glass preserves chat input and respects motion',
     assert.equal(images.size,4);
     await picker.locator('input[value=original]').press('ArrowRight');
     await picker.locator('input[value=undertow]:checked').waitFor();
-    await picker.getByRole('button',{name:'Tune glass'}).click();
     const boost=picker.getByRole('group',{name:'Overdrive'});
     const option=name=>boost.getByRole('button',{name,exact:true});
     const pressed=name=>option(name).getAttribute('aria-pressed');
