@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { layout, packQ4 } from '../public/onnx-int4-source.js';
-import { selectRuntime } from '../public/model-catalog.js';
+import { supportedRuntime } from '../public/components/runtime-picker-options.ts';
+import { models } from '../public/model-catalog.js';
 
 test('browser packs the real K2 value projection exactly as the native INT4 ONNX export', async () => {
   const name = 'model.model.layers.0.self_attn.v_proj.weight';
@@ -15,10 +16,16 @@ test('browser packs the real K2 value projection exactly as the native INT4 ONNX
   await assert.rejects(packQ4(raw, AbortSignal.abort()), { name: 'AbortError' });
 });
 
-test('an INT4 model selection and saved preference use WebNN', () => {
-  for (const changed of ['model', undefined]) {
-    const saved = selectRuntime({ model:'k2-onnx-int4', backend:'cpu' }, true, changed);
-    assert.equal(saved.model.id, 'k2-onnx-int4');
-    assert.equal(saved.backend, 'webnn');
-  }
+test('an INT4 selection is supported on WebNN and not on CPU backends', () => {
+  const caps = { webnn: true, webgpu: false };
+  assert.deepEqual(
+    supportedRuntime(models, { model: 'k2-onnx-int4', backend: 'webnn' }, caps),
+    { model: 'k2-onnx-int4', backend: 'webnn' });
+  assert.equal(
+    supportedRuntime(models, { model: 'k2-onnx-int4', backend: 'cpu' }, caps),
+    undefined);
+  assert.equal(
+    supportedRuntime(models, { model: 'k2-onnx-int4', backend: 'webnn' },
+      { webnn: false, webgpu: false }),
+    undefined);
 });
