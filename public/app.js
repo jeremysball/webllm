@@ -1,3 +1,4 @@
+import './cold-press.mjs';
 import {attachActivity} from './activity.js';
 import { createWebNNReport } from './webnn-benchmark-report.js';
 import { completeChat, trackGeneration } from './generation.js';
@@ -57,12 +58,14 @@ bindWorkspace(document, navigator.platform);
 document.querySelector('#project-exclusions').textContent = projectExclusions;
 
 const form = document.querySelector('#chat-form');
+const press = form.querySelector('lw-press');
 const runtimePicker = document.querySelector('webllm-runtime-picker');
 const prompt = document.querySelector('#prompt');
 try {
   const draft = sessionStorage.getItem('webllm-update-draft');
   if (draft !== null) {
     if (!prompt.value) prompt.value = draft;
+    press.fit();
     sessionStorage.removeItem('webllm-update-draft');
   }
 } catch {}
@@ -232,6 +235,7 @@ function stopModelWork() {
     return;
   }
   stop.disabled = true;
+  press.reset();
   setStatus('Stopping…');
 }
 stop.addEventListener('click', stopModelWork);
@@ -521,6 +525,7 @@ function setModelBusy(busy) {
   terminalTab.disabled = busy;
   updateTerminalEligibility();
   onnxSourcePanel.inert = busy;
+  press.toggleAttribute('busy', busy);
   stop.disabled = !busy;
   preparation.setBusy(busy);
 }
@@ -1082,6 +1087,7 @@ form.addEventListener('submit', async (event) => {
   messages.push({ role: 'user', content: text });
   appendMessage({ role: 'user', content: text });
   prompt.value = '';
+  press.begin();
   output.textContent = '';
   // Old agent history stays on disk and visible, but only chat text goes to the model.
   const context = [];

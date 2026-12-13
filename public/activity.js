@@ -87,9 +87,15 @@ export function attachActivity(canvas) {
   let visible = true, preview = null, stopTimer;
   const pulsesAt = [];
   const settings = bindGlass(picker,schedule);
+  const press = document.querySelector('lw-press');
+  function signal() {
+    press?.toggleAttribute('still', !settings.motion);
+    press?.first();
+  }
   function stopPreview() {
     clearTimeout(stopTimer);
     preview = null;
+    press?.reset();
     if (picker) picker.preview = false;
     schedule();
   }
@@ -98,6 +104,7 @@ export function attachActivity(canvas) {
     if (preview!==null) return stopPreview();
     preview = performance.now();
     picker.preview = true;
+    press?.begin();
     stopTimer = setTimeout(stopPreview,4100);
     schedule();
   });
@@ -108,6 +115,7 @@ export function attachActivity(canvas) {
     const still = !motion;
     const sample = preview===null ? null : previewFrame(Math.max(0,time-preview));
     const phase = sample?.phase ?? state.phase;
+    if (sample && phase==='generating') signal();
     const moving = !still && Math.abs(target - tilt) > .008;
     const racing = !still && (settings.drive & MOTION)!==0;
     const animated = !still && (racing || phase !== 'idle' || moving);
@@ -153,6 +161,8 @@ export function attachActivity(canvas) {
       frame = requestAnimationFrame(draw);
   }
   const state = activity(({phase, pulses}) => {
+    if (phase==='idle') press?.reset();
+    if (phase==='generating' && seen===0) signal();
     if (picker) picker.busy = phase!=='idle';
     if (phase === 'loading' || phase === 'idle') {
       if (preview!==null) stopPreview();

@@ -802,6 +802,22 @@
       #model-activity, lw-model-glass { display: none }
     }
     @media(prefers-reduced-motion:reduce) { .model-name .icon { transition: none } }
+
+    :root #chat-form, :root:not([data-lw-surface=paper]) #chat-form {
+      padding:0; background:transparent; border-color:transparent;
+      border-radius:32px; border-width:0;
+    }
+    :root #chat-form:has(#prompt:focus) { border-color:var(--accent) }
+    #chat-form lw-press { font:inherit; font-size:1.125rem }
+    #chat-form:has(#stop-chat:enabled) #send-shortcut { display:none }
+    #chat-form #send-shortcut { font: .75rem var(--mono); color:var(--muted); margin-right:1rem }
+    @media(max-width:640px){#chat-form #send-shortcut{display:none}}
+    :root[data-lw-surface=paper] lw-press {
+      --press-base:#fffdf8; --press-ink:#151413; --press-fire:#c90644;
+    }
+    #chat-form .composer-actions { padding-inline:.8rem }
+    #chat-form #prompt { color:var(--text); border-radius:28px 0 0 28px }
+    #chat-form #prompt::placeholder { color:var(--muted) }
   </style>
 </head>
 <body>
@@ -963,18 +979,18 @@
         </div>
       </dl>
       <form id="chat-form" aria-label="Send a message">
-        <label><span class="sr-only">Message</span><textarea id="prompt" rows="2" required placeholder="Message…"></textarea></label>
-        <div id="composer-thinking"></div>
+        <lw-press>
+          <textarea slot="field" id="prompt" aria-label="Message" rows="1" required placeholder="Message K2…"></textarea>
+          <div id="composer-thinking" slot="details"></div>
+          <button id="stop-chat" type="button" title="Stop" disabled>Stop</button>
+          <button type="submit" title="Send">Send</button>
+        </lw-press>
         <div class="actions composer-actions">
           <div id="chat-feedback"><div class="work-feedback">
               <p id="status" role="status"></p>
               <div class="transfer-meter"><progress id="download-progress" aria-label="Download progress" max="100" hidden></progress><span class="transfer-ink" aria-hidden="true"></span></div>
           </div></div>
-          <div class="actions send-actions">
-            <kbd id="send-shortcut">Ctrl Enter</kbd>
-            <button id="stop-chat" class="quiet" type="button" disabled>Stop</button>
-            <button class="primary" type="submit">Send <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4m-5 5 5-5 5 5"/></svg></button>
-          </div>
+          <kbd id="send-shortcut">Ctrl Enter</kbd>
         </div>
       </form>
 

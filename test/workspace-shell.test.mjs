@@ -93,7 +93,7 @@ test('Paper adopts first paint and updates even when saving is denied', t => {
   const attributes = new Map();
   button.setAttribute = (name, value) => attributes.set(name, value);
   const root = { dataset: { lwSurface: 'paper' } };
-  const meta = { content: '#080808' };
+  const meta = { content: '#000000' };
   const saved = new Map();
   const storage = { setItem: (key, value) => saved.set(key, value) };
   let denied = false;
@@ -107,11 +107,11 @@ test('Paper adopts first paint and updates even when saving is denied', t => {
   }
   assert.deepEqual(state(), ['paper', 'true', '#f2ecdd']);
   button.dispatchEvent(new Event('click'));
-  assert.deepEqual(state(), ['ink', 'false', '#080808']);
+  assert.deepEqual(state(), ['ink', 'false', '#000000']);
   assert.equal(saved.get('k2-paper'), '0');
   button.dispatchEvent(new Event('click'));
   assert.equal(saved.get('k2-paper'), '1');
   denied = true;
   button.dispatchEvent(new Event('click'));
-  assert.deepEqual(state(), ['ink', 'false', '#080808']);
+  assert.deepEqual(state(), ['ink', 'false', '#000000']);
 });
