@@ -34,6 +34,9 @@ import {openGuestTerminal} from './guest-terminal-transport.js';
 import {
   restoreRuntime, runtimeBackendName, runtimeCapabilities, supportedRuntime,
 } from './components/runtime-picker-options.ts';
+import {
+  backendUpdate, isOnnxBackend,
+} from './components/backend-update.ts';
 
 bindONNXSourceControls();
 bindWorkspace(document, navigator.platform);
@@ -326,7 +329,7 @@ function generationProgress(data) {
 
 const modelPreferenceKey = 'k2-horizon-model-v1';
 const browserCapabilities = runtimeCapabilities(navigator);
-const isONNX = device => device === 'webnn' || device === 'onnx-cpu';
+const isONNX = isOnnxBackend;
 const modelHint = document.querySelector('#onnx-model');
 const runtimeFallback = document.querySelector('#runtime-fallback');
 const onnxSourcePanel = document.querySelector('#onnx-source-panel');
@@ -453,26 +456,25 @@ function updateTerminalEligibility() {
 }
 
 function updateBackend(selection, changed) {
-  const { model: id, backend: device } = selection;
-  const entry = models.find(model => model.id === id);
-  runtime = { model: entry, backend: device };
+  const update = backendUpdate(models, selection, changed);
+  if (!update) return;
+  runtime = { model: update.entry, backend: selection.backend };
   // ONNX generation samples greedily and takes no temp/top_p, so the
   // live controls would silently do nothing there; disable them.
   for (const input of [generationTemperature, generationTopP,
       generationMaxTokens]) {
-    input.disabled = isONNX(device);
+    input.disabled = update.generationDisabled;
   }
   runtimePicker.preference = selection;
-  onnxSourcePanel.hidden = !isONNX(device);
+  onnxSourcePanel.hidden = update.onnxPanelHidden;
   updateInt4SourcePanel();
-  document.querySelector('#runtime-summary').textContent =
-    entry.name + ' · ' + runtimeBackendName(device);
+  document.querySelector('#runtime-summary').textContent = update.summary;
   updateReceipt();
   updateTerminalEligibility();
-  if (changed) {
+  if (update.preference !== undefined) {
     runtimeFallback.hidden = true;
     preparation.clear();
-    try { localStorage.setItem(modelPreferenceKey, JSON.stringify({ model: entry.id, backend: device })); } catch {}
+    try { localStorage.setItem(modelPreferenceKey, update.preference); } catch {}
   }
 }
 runtimePicker.addEventListener('runtime-picker-change', event => {
