@@ -180,6 +180,17 @@ export function mulberry32(seed) {
   };
 }
 
+// Names of gates that failed. Gate values are either a bare boolean
+// (gateSynthetic's return) or a {pass, ...diagnostics} object; a gate
+// that was never recorded (e.g. an ungenerated real gate, noted as a
+// gap instead) is not a failure.
+export function failedGates(gates) {
+  return Object.entries(gates ?? {})
+    .filter(([, value]) => value === false ||
+      (value !== null && typeof value === 'object' && value.pass === false))
+    .map(([name]) => name);
+}
+
 // Preregistered-style gate: every element within atol + rtol*|expected|,
 // and the argmax identical. Returns diagnostics either way.
 export function compareOutputs(actual, expected, {atol = 0.05, rtol = 0.01} = {}) {

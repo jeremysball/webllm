@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   argmax,
   compareOutputs,
+  failedGates,
   halfToFloat,
   matVecF16,
   matVecInt4,
@@ -124,6 +125,20 @@ test('argmax returns the first maximum, like the production scan', () => {
   assert.equal(argmax(new Float32Array([1, 5, 5, 2])), 1);
   assert.equal(argmax(new Float32Array([-3])), 0);
   assert.equal(argmax(new Float16Array([0, -1, 7, 7])), 2);
+});
+
+test('failedGates names boolean-false and pass:false gates only', () => {
+  assert.deepEqual(failedGates({}), []);
+  assert.deepEqual(failedGates({
+    smallInt4: {pass: true}, smallFp16: {pass: true},
+    layerRepeatCap64: {pass: true, diffs: {output: 0}},
+  }), []);
+  assert.deepEqual(failedGates({smallInt4: {pass: false}}), ['smallInt4']);
+  assert.deepEqual(failedGates({smallFp16: false}), ['smallFp16']);
+  assert.deepEqual(failedGates({
+    smallInt4: {pass: true}, realGate: {pass: false},
+    headRepeat: {pass: false},
+  }), ['realGate', 'headRepeat']);
 });
 
 test('summarize reports median and nearest-rank p95', () => {

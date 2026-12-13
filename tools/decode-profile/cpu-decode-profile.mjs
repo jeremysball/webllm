@@ -26,8 +26,8 @@ import {fileURLToPath} from 'node:url';
 import {hostname, cpus} from 'node:os';
 import * as ort from 'onnxruntime-web/all';
 import {
-  argmax, compareOutputs, matVecF16, matVecInt4, mulberry32, splitPacked,
-  summarize,
+  argmax, compareOutputs, failedGates, matVecF16, matVecInt4, mulberry32,
+  splitPacked, summarize,
 } from './int4-reference.mjs';
 import {
   createInt4Inputs, fillInt4Inputs,
@@ -259,6 +259,15 @@ async function main() {
     gaps.push('real packed-projection gate not generated (gen-fixtures.py --from-q4); JS unpack verified only against synthetic packing + quantize.py cross-check');
   }
 
+  // Enforce the gates before any timing: a failed correctness gate
+  // means timings from this harness must not be reported or trusted
+  // (main().catch turns this throw into a nonzero exit).
+  const failedEarly = failedGates(gates);
+  if (failedEarly.length) {
+    throw new Error(`correctness gate(s) failed: ${failedEarly.join(', ')}; ` +
+      'timings not reported');
+  }
+
   // -- real layer graph ---------------------------------------------------
   for (const requiredFile of ['model.model.layers.0.mlp.gate_proj.weight.q4',
     'model.model.norm.weight', 'model.lm_head.weight.q4']) {
@@ -412,6 +421,14 @@ async function main() {
     entry.session.release();
   }
   await headSession.release();
+
+  // Determinism gates recorded during the timing runs (bit-exact
+  // repeat) are enforced too: no full report on a failed gate.
+  const failedLate = failedGates(gates);
+  if (failedLate.length) {
+    throw new Error(`correctness gate(s) failed: ${failedLate.join(', ')}; ` +
+      'timings not reported');
+  }
 
   const report = {
     meta: {
