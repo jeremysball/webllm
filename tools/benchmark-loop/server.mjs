@@ -100,6 +100,9 @@ export function createCollectorServer({queue, token, allowedOrigins = []} = {}) 
       const renew = /^\/jobs\/([^/]+)\/lease\/renew$/.exec(path);
       if (request.method === 'POST' && renew) {
         const body = await readJson(request);
+        if (typeof body?.leaseId !== "string") {
+          return sendJson(response, 400, {ok: false, code: "invalid-lease-id"});
+        }
         const out = queue.renewLease(decodeURIComponent(renew[1]),
           body.leaseId, auth);
         if (!out.ok) {

@@ -168,6 +168,10 @@ test('HTTP collector: auth failure, enqueue -> lease -> result -> next preset', 
       body: JSON.stringify({schema: SCHEMA, presetId: 'ping', params: {}})})).json();
     const lease1 = await (await fetch(base + '/jobs/next', {headers: auth})).json();
     assert.equal(lease1.job.id, en1.id);
+    const malformed = await fetch(base + '/jobs/' + en1.id + '/lease/renew', {
+      method: 'POST', headers: auth, body: 'null',
+    });
+    assert.equal(malformed.status, 400);
     const sub = await fetch(base + '/results', {method: 'POST', headers: auth,
       body: JSON.stringify({schema: SCHEMA, resultId: 'http-r1', jobId: en1.id,
         leaseId: lease1.job.leaseId,
