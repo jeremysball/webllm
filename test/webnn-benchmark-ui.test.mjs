@@ -22,7 +22,7 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
    plugins:[{name:'fake-backend',setup(b){
      b.onResolve({filter:/^onnxruntime-web\/all$/},()=>({path:'ort',namespace:'stub'}));
      b.onResolve({filter:/^@huggingface\/tokenizers$/},()=>({path:'tok',namespace:'stub'}));
-     b.onLoad({filter:/^tok$/,namespace:'stub'},()=>({contents:"export class Tokenizer {encode(){return {ids:[101,102,103]}} decode(){return '</ifm|think_faster> fixture answer'}}"}));
+     b.onLoad({filter:/^tok$/,namespace:'stub'},()=>({contents:"export class Tokenizer {encode(){return {ids:Array(fixture.length).fill(101)}} decode(){return '</ifm|think_faster> fixture answer'}}"}));
      b.onLoad({filter:/^ort$/,namespace:'stub'},()=>({contents:`
        export const env={wasm:{}};
        export class Tensor {constructor(type,data){this.data=data;this.location='cpu'} dispose(){} static fromMLTensor(t,opts){return {mlTensor:t,location:'ml-tensor',dispose:opts.dispose};}}
@@ -68,7 +68,7 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
  const shell=(await readFile('public/index.bundled.html','utf8')).replace(/<script type="module" src="[^"]+"><\/script>/g,'');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  t.after(()=>browser.close());
- for(const variant of ['pass','missing','positive','stop','unsupported','int4-packed','int4-legacy','int4-incomplete','int4-positive','ordinary-packed','ordinary-legacy','ordinary-incomplete','ordinary-prepare','cpu-pass','cpu-positive',
+ for(const variant of ['pass','missing','positive','stop','unsupported','int4-packed','int4-limited','int4-legacy','int4-incomplete','int4-positive','ordinary-packed','ordinary-legacy','ordinary-incomplete','ordinary-prepare','cpu-pass','cpu-positive',
    'cpu-chat','cpu-missing','cpu-block-int4','cpu-oom','cpu-stop','kv']){
    const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
    const cpu=variant.startsWith('cpu-')&&variant!=='cpu-block-int4';
@@ -77,7 +77,13 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
    page.setDefaultTimeout(10000);
    await page.addInitScript(({variant,cpu,int4,ordinary})=>{
      window.fixture={steps:0,bad:variant.endsWith('positive'),pause:variant.endsWith('stop'),handoff:false,int4,ordinary,cpu,heads:0,contexts:0,releases:0,oom:variant==='cpu-oom'};
-     Object.defineProperty(navigator,'ml',{value:cpu?undefined:{createContext:async()=>{fixture.contexts++; return {dispatch(){},createTensor:async()=>({destroy(){}}),writeTensor(){},destroy(){}}}}});
+     fixture.length = variant === 'ordinary-packed' ? 37 : 3;
+     fixture.limit = variant === 'int4-limited';
+     Object.defineProperty(navigator,'ml',{value:cpu?undefined:{createContext:async()=>{fixture.contexts++; return {dispatch(){},createTensor:async({shape})=>{
+       if (fixture.limit && shape.length === 2)
+         throw Error('Only one-dimensional masks are available');
+       return {destroy(){}};
+     },writeTensor(){},destroy(){}}}}});
      document.addEventListener('webllm:diagnostic-handoff',()=>window.fixture.handoff=true,{once:true});
    },{variant,cpu,int4,ordinary});
    let closed=false;
@@ -144,6 +150,11 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
          await page.waitForFunction(()=>!document.querySelector('#chat-form button[type=submit]').disabled);
          assert.match(await page.locator('#conversation').textContent(),/fixture answer/, await page.locator('#status').textContent());
          assert.equal(await page.evaluate(()=>fixture.heads),2);
+         if (int4) {
+           const chunks = variant === 'ordinary-packed' ? 2 : 1;
+           const runs = (chunks + 1) * 28 + 2;
+           assert.equal(await page.evaluate(() => fixture.steps), runs);
+         }
          if(cpu) assert.equal(await page.evaluate(()=>fixture.contexts),0);
        }
      }
@@ -184,17 +195,27 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
      await page.waitForFunction(()=>fixture.steps>=1);
      await page.locator('#stop-webnn-benchmark').click();
    }
-   const match={pass:'Benchmark complete',missing:'Prepare model',positive:'did not complete',stop:'Benchmark stopped',unsupported:'Choose K2 Horizon','int4-packed':'Benchmark complete','int4-legacy':'Benchmark complete','int4-incomplete':'Prepare model','int4-positive':'did not complete','cpu-pass':'Benchmark complete',
+   const match={pass:'Benchmark complete',missing:'Prepare model',positive:'did not complete',stop:'Benchmark stopped',unsupported:'Choose K2 Horizon','int4-packed':'Benchmark complete','int4-limited':'Benchmark complete','int4-legacy':'Benchmark complete','int4-incomplete':'Prepare model','int4-positive':'did not complete','cpu-pass':'Benchmark complete',
    'cpu-positive':'did not complete','cpu-missing':'Prepare model',
    'cpu-oom':'ran out of runtime memory','cpu-stop':'Benchmark stopped'}[variant];
    await page.waitForFunction(text=>document.querySelector('#webnn-benchmark-status').textContent.includes(text),match);
-   if(['pass','positive','stop','int4-packed','int4-legacy','int4-positive','cpu-pass','cpu-positive','cpu-oom','cpu-stop'].includes(variant)){
+   if(['pass','positive','stop','int4-packed','int4-limited','int4-legacy','int4-positive','cpu-pass','cpu-positive','cpu-oom','cpu-stop'].includes(variant)){
      const event=page.waitForEvent('download');
      await page.locator('#save-webnn-benchmark').click();
      const report=JSON.parse(await readFile(await (await event).path(),'utf8'));
      assert.equal(report.preset,int4?'k2-onnx-int4':'k2-onnx');
      if(int4 && variant!=='int4-positive'){
-       assert.equal(report.runs.find(r=>r.stage==='Prefill').capacity,1024);
+       const prompt = report.runs.find(r => r.stage === 'Prefill');
+       assert.equal(prompt.capacity, 1024);
+       const batches = variant === 'int4-limited' ? 32 : 1;
+       assert.equal(prompt.calls, batches * 28 + 1);
+       assert.equal(prompt.sessionRuns, batches * 28 + 1);
+       assert.equal(prompt.layerRuns, batches * 28);
+       assert.equal(prompt.headRuns, 1);
+       assert.equal(prompt.promptBatchSize, 32 / batches);
+       if (variant === 'int4-limited') {
+         assert.equal(await page.evaluate(() => fixture.releases), 57);
+       }
        const rows=report.runs.filter(r=>r.stage==='Decode');
        assert.equal(rows.length,8);
        assert.deepEqual(rows.map(r=>r.pastTokens),[32,33,34,35,36,37,38,39]);
@@ -256,7 +277,7 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
    }
    if(variant.endsWith('positive')) assert.deepEqual(after,['/wllama/negative-control']);
    else assert.deepEqual(after,[]);
-   assert.equal(before.filter(p=>p.endsWith('.jsep.wasm')).length, ['pass','positive','stop','int4-packed','int4-legacy','int4-positive','cpu-pass','cpu-positive','cpu-oom','cpu-stop'].includes(variant)?1:0);
+   assert.equal(before.filter(p=>p.endsWith('.jsep.wasm')).length, ['pass','positive','stop','int4-packed','int4-limited','int4-legacy','int4-positive','cpu-pass','cpu-positive','cpu-oom','cpu-stop'].includes(variant)?1:0);
    if(['missing','unsupported','int4-incomplete','cpu-missing'].includes(variant)) assert.ok(await page.locator('#webnn-benchmark-export').isHidden());
    assert.ok(!before.some(path=>path.includes('/onnx-int4/manifest') || path.includes('/onnx-int4/k2-')));
    await page.close();
