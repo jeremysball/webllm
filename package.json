@@ -13,6 +13,7 @@
     "v86": "0.5.494"
   },
   "scripts": {
+    "lab:matvec": "tsc -p lab/inference && node --test lab/inference/matvec.test.ts",
     "build": "npm run check:ui && node build.mjs",
     "start": "node server.mjs",
     "prepare:browser-omp": "node scripts/prepare-browser-omp.mjs",
