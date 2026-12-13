@@ -27,6 +27,29 @@ device.
 and separately provided runtime/model fixtures. Use `SOURCE_DATE_EPOCH` in
 Unix seconds to make the build timestamp reproducible.
 
+## Try Ink and Glass in Chat
+
+With Node.js 22.13+ and Git installed, run `npm ci` and then `npm run trial`.
+Open [Chat](http://127.0.0.1:18774/wllama/) and choose **Ink** next to
+**New chat**. Play the sample without downloading a model. Try Edge, Cut
+and Bloom at the same point in the reply. Change the glass shape or turn
+off **Show reply trace** to keep the text effect alone.
+
+After generating a response, drag the trace or choose **Inspect reply**
+to replay the latest turn. Timing follows text updates from the browser
+runtime, which can contain multiple tokens. The trace stays in memory
+and never enters chat history or model context.
+
+The trial loads private components from the design system at
+`64b3e7646bcfed4d94e2ba42d084f2069de70ce2` on `study/ink-glass`.
+It looks for a sibling `../design-system` checkout with the components,
+then tries a temporary fetch via GitHub SSH. To use another checkout,
+run `LUSTREWARE_DIR=/path/to/design-system npm run trial`. Set
+`LUSTREWARE_REMOTE` to use a different Git remote for the fetch.
+The build checks the source hashes. Keep the resulting bundle local.
+The standard build above offers Edge, Cut, Vivid and Off without private
+components or glass.
+
 ## Optional local assets
 
 - **Terminal:** Open **Menu → Settings → Terminal packages** to download the
@@ -40,9 +63,9 @@ Unix seconds to make the build timestamp reproducible.
   files, and external weight files together. WebNN features also need browser
   support. The optional browser INT4 conversion uses its own layout inputs.
   Model export inputs and notice text are included; model weights are not.
-- **Appearance:** This source edition uses system fonts. It does not include
-  the custom typefaces, deployment-specific styles, or private links from
-  other WebLLM deployments.
+- **Appearance:** Chat defaults to Lexica Ultralegible for reading. Saved
+  font choices still apply. See [font provenance](vendor/fonts/PROVENANCE.txt)
+  for the bundled faces and licenses.
 
 Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 No project software license has been selected.

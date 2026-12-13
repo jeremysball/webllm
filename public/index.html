@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <base href="/wllama/">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#080808">
+  <meta name="theme-color" content="#000000">
   <script>try { if (localStorage.getItem('k2-paper') === '1') document.documentElement.dataset.lwSurface = 'paper'; } catch {}</script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
@@ -44,21 +44,58 @@
       font-weight: 700;
       font-display: swap;
     }
+    @font-face {
+      font-family: "Lexica Ultralegible";
+      src: url("./fonts/lexica-1.0/LexicaUltralegible-Regular.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Lexica Ultralegible";
+      src: url("./fonts/lexica-1.0/LexicaUltralegible-Italic.woff2") format("woff2");
+      font-weight: 400;
+      font-style: italic;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Lexica Ultralegible";
+      src: url("./fonts/lexica-1.0/LexicaUltralegible-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Lexica Ultralegible";
+      src: url("./fonts/lexica-1.0/LexicaUltralegible-BoldItalic.woff2") format("woff2");
+      font-weight: 700;
+      font-style: italic;
+      font-display: swap;
+    }
+    :root[data-reading-font=lexica] .reading-prose {
+      font-family: "Lexica Ultralegible", var(--reading);
+    }
     :root[data-reading-font=public-sans] .reading-prose {
       font-family: "Public Sans", var(--reading);
     }
     :root {
       --page: var(--lw-canvas);
-      --surface: #111110;
+      --surface: var(--lw-panel);
+      --lw-work: var(--surface);
+      --lw-ink: var(--text);
+      --lw-ui: "IBM Plex Sans", var(--reading);
+      --lw-hover: #2a2926;
+      --lw-selected: #393732;
+      --field: #121211;
       --text: var(--lw-fg);
       --muted: var(--lw-muted);
       --line: var(--lw-rule);
-      --control-fill: #1b1a18;
-      --control-edge: #050505;
+      --control-fill: var(--lw-raised);
+      --control-edge: transparent;
       --control-inset: inset 0 1px 2px rgb(0 0 0 / 45%),
         inset 0 -1px 0 rgb(255 255 255 / 5%);
-      --send-fill: #dedbd4;
-      --send-text: #181715;
+      --send-fill: var(--text);
+      --send-text: var(--page);
       --lw-focus: var(--lw-spectrum-violet);
       --lw-focus-on-active: #6625af;
       --accent: var(--lw-focus);
@@ -86,11 +123,14 @@
       --mono: ui-monospace, monospace;
       --reading: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
       --gutter: clamp(.875rem, 4vw, 2.5rem);
-      font: 100%/1.5 var(--reading);
+      font: 100%/1.5 var(--lw-ui);
       accent-color: var(--accent);
     }
     :root[data-lw-surface=paper] {
       --surface: var(--lw-panel);
+      --field: #eee7d8;
+      --lw-hover: #dcd3bd;
+      --lw-selected: #d3c8af;
       --control-fill: var(--lw-raised);
       --control-edge: var(--line);
       --control-inset: inset 0 1px 2px rgb(0 0 0 / 18%),
@@ -286,7 +326,7 @@
     #empty-chat { padding-block: .625rem 1rem }
     #empty-chat p { color: var(--muted); font-size: 1rem; line-height: 1.45 }
     #conversation article, #output:not(:empty) { padding-block: .875rem; border-bottom: 1px solid var(--line) }
-    #output:not(:empty) { font: inherit; padding-block-start: .375rem }
+    #output:not(:empty) { font-size: 1.0625rem; line-height: 1.56; padding-block-start: .375rem }
     #streamed-label { display: none; margin-block-start: .875rem }
     #streamed-label:has(+ #output:not(:empty)) { display: block }
     .history:has(#empty-chat[hidden]) { margin-block: .5rem .75rem }
@@ -299,7 +339,7 @@
       border: 1px solid var(--control-edge);
     }
     :root:not([data-lw-surface=paper]) #chat-form {
-      background: #181817;
+      background: var(--field);
     }
     #chat-form:has(textarea:focus) {
       border-color: var(--accent)
@@ -379,6 +419,8 @@
     .app-feedback { margin-top: .5rem }
     .settings-panel { border-top: 1px solid var(--line) }
     .settings-panel > summary { font: 400 1.0625rem/1.4 var(--lw-font-copy) }
+    .settings-panel > summary:hover { background: var(--lw-hover) }
+    .settings-panel[open] > summary { color: var(--text) }
     webllm-reading-font {
       display: grid;
       gap: .5rem;
@@ -436,7 +478,7 @@
     #settings-close::part(button) {
       min-height: 2.75rem;
       padding-inline: .75rem;
-      border: 1px solid var(--line);
+      border: 1px solid var(--control-edge);
       border-radius: 0;
       background: var(--control-fill);
       color: var(--text);
@@ -549,7 +591,7 @@
       --terminal-selection: #dbc6f4;
     }
 
-    .message-prose { max-width: 70ch; white-space: pre-wrap }
+    .message-prose { font-size: 1.0625rem; line-height: 1.56; max-width: 70ch; white-space: pre-wrap }
     .reading-prose > :first-child { margin-top: 0 }
     .reading-prose p { margin: 0 0 .75em }
     .reading-prose p:last-child, .reading-prose ul:last-child,
@@ -619,6 +661,65 @@
     @media (max-height: 31rem) {
       .history { max-block-size: 42dvh }
     }
+    .topbar h1 {font: 400 1.2rem/1.25 var(--lw-font-display); letter-spacing: -.01em; text-transform: uppercase}
+    .state-strip {border: 0; background: var(--surface); padding: .8rem 1rem;grid-template-columns: minmax(0,1fr)}
+    .state-strip > div {display:flex; align-items:baseline; gap:1rem; min-width:0}
+    .state-strip dd {margin:0; overflow-wrap:anywhere}
+    .state-strip dt, .message-label {font: 400 .875rem/1.5 var(--lw-ui);color: var(--muted)}
+    .message-label {font-weight:700}
+    #chat-form {padding:.55rem .65rem; background: var(--field)}
+    #prompt {box-shadow:none}
+    .history .message-label {z-index:1}
+    .history #output {font-family:var(--reading);overflow-wrap:anywhere}
+    .turn-thinking summary:focus-visible {outline-color:var(--text)}
+    .ink-preview {max-height:7.8em; overflow:auto}
+    .ink-foot input {accent-color:var(--text)}
+    .ink-options button:disabled {opacity:.55}
+    #ink-toggle {display:inline-flex;align-items:center;gap:.4rem;color:var(--muted)}
+    #ink-toggle[aria-expanded=true] {box-shadow: inset 0 -2px currentColor;color:var(--text)}
+    #new-chat, #ink-toggle {font-size:.9375rem; padding-inline:.75rem}
+    @media(hover:hover){
+      #new-chat:hover, #ink-toggle:hover, .topbar button:hover, .ink-options button:hover {background:var(--lw-hover);color:var(--text)}
+    }
+    #ink-panel {margin:.65rem 0 1rem; padding:clamp(.75rem,2vw,1.35rem);background:var(--surface)}
+    .ink-preview {min-height:4.68em; margin:.625rem 0; font-size:1.0625rem;line-height:1.56;white-space:pre-wrap;overflow-wrap:anywhere}
+    .ink-toolbar {display:flex;align-items:center;gap:.6rem;justify-content:space-between;flex-wrap:wrap}
+    .ink-toolbar small, .ink-caption {color:var(--muted);font: .8125rem/1.5 var(--mono)}
+    .ink-toolbar button {min-width:5rem; font-size:.9375rem}
+    .ink-options {display:grid;align-items:center;gap:.5rem;grid-template-columns:6rem minmax(0,1fr);margin-top:.375rem}
+    .ink-options > span {color:var(--muted);font-size:.9375rem}
+    .ink-options [role=group] {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px}
+    .ink-options button {color:var(--muted);background:transparent;padding:.25rem;border:0;font:.9375rem/1.2 var(--lw-ui)}
+    .ink-options button[aria-pressed=true] {color:var(--text);background:var(--lw-selected);box-shadow:inset 0 -2px currentColor}
+    #ink-panel wa-button[data-lw-button][aria-pressed=true]::part(base) {background:var(--lw-selected)}
+    .ink-options i {display:inline-block;width:1.3rem;height:.4rem;vertical-align:middle;margin-inline-end:.45rem}
+    .ink-foot {margin-top:.75rem;display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+    .ink-foot label {display:flex;align-items:center;min-height:2.75rem;cursor:pointer}
+    .ink-foot input {width:1.1rem;height:1.1rem;box-shadow:none}
+    .ink-foot button {text-decoration:underline;text-underline-offset:.22em;font-size:.9375rem}
+    #ink-panel lw-ink-trace {--lw-trace-height:clamp(90px,14vh,138px)}
+    #ink-live {background:var(--surface);padding:.25rem .75rem .375rem;margin:0 0 .5rem}
+    #ink-live lw-ink-trace {--lw-trace-height:72px}
+    #ink-live button {font-size:.875rem}
+    .ink-excerpt {white-space:pre-wrap;overflow-wrap:anywhere;max-height:4.7em;overflow:auto;padding-bottom:.375rem}
+    @media(max-width:42rem){
+      .topbar h1 {font-size:1.03rem}
+      .topbar nav button {padding-inline:.4rem}
+      .ink-foot {font-size:.875rem;gap:.25rem}
+      .ink-foot .hint {flex:1 0 100%;order:3}
+      .ink-preview {min-height:4.68em}
+    }
+    .ink-range {width:100%;min-height:44px;box-shadow:none;cursor:ew-resize}
+    @media(max-width:42rem) {
+      .ink-options {grid-template-columns:minmax(0,1fr); gap:.15rem}
+      .ink-options [role=group].ink-modes {grid-auto-flow:row;grid-template-columns:repeat(4,1fr)}
+      .ink-options i {display:block;width:1.6rem;height:4px;margin:.125rem auto .25rem}
+      .ink-preview {min-height:4.68em}
+      #ink-panel {padding:.65rem}
+      .ink-options > span {font-size:.875rem}
+      .ink-options button {font-size:.875rem}
+    }
+    @media(forced-colors:active){.ink-options button[aria-pressed=true]{text-decoration:underline}}
   </style>
 </head>
 <body>
@@ -676,14 +777,22 @@
     <section class="chat" aria-labelledby="chat-heading">
       <div class="section-head">
         <h2 id="chat-heading">Chat</h2>
-        <button id="new-chat" type="button" class="quiet">New chat</button>
+        <div class="actions" id="chat-actions">
+          <button type="button" id="ink-toggle" class="quiet" aria-expanded="false" aria-controls="ink-panel" hidden>
+            <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9v2m4-6v10M10 2v16m4-12v8m4-6v4"/></svg>
+            Ink
+          </button>
+          <button id="new-chat" type="button" class="quiet">New chat</button>
+        </div>
       </div>
+      <section id="ink-panel" aria-label="Reply appearance" hidden></section>
       <div class="history">
-        <div id="empty-chat"><p>What would you like to talk about?</p></div>
+        <div id="empty-chat"><p class="reading-prose">What would you like to talk about?</p></div>
         <div id="conversation" role="log" aria-label="Conversation" aria-relevant="additions"></div>
         <span id="streamed-label" class="message-label" aria-hidden="true">Model</span>
-        <pre id="output" aria-label="Model output"></pre>
+        <pre id="output" class="reading-prose" aria-label="Model output"></pre>
       </div>
+      <div id="ink-live" hidden></div>
       <section id="terminal-panel" aria-labelledby="chat-heading" hidden>
         <fieldset id="terminal-mode">
           <legend class="sr-only">Terminal mode</legend>

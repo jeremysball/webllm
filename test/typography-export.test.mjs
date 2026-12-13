@@ -134,7 +134,7 @@ test('Offhand opt-in is independent of Reading and Code / Terminal', t => {
     }
   });
   assert.equal(readOffhandFont(), 'regular');
-  assert.equal(readReadingFont(), 'system');
+  assert.equal(readReadingFont(), 'lexica');
   assert.equal(readMonoFont(), 'system');
   saveReadingFont('newsreader');
   saveMonoFont('jetbrains-mono');
@@ -155,7 +155,7 @@ test('Offhand opt-in is independent of Reading and Code / Terminal', t => {
 
 test('Reading and Code / Terminal keep their existing choices', () => {
   assert.deepEqual(Object.keys(readingFonts), [
-    'system', 'ibm-plex-sans', 'source-sans-3', 'atkinson-next',
+    'lexica', 'system', 'ibm-plex-sans', 'source-sans-3', 'atkinson-next',
     'public-sans', 'lexend', 'newsreader',
   ]);
   assert.deepEqual(Object.keys(monoFamilies), [

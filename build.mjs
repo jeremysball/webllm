@@ -8,6 +8,9 @@ import { build } from 'esbuild';
 import { shellFiles } from './shell-files.mjs';
 import {terminalDefines} from './scripts/terminal-loader.mjs';
 
+import {trialBuild} from './scripts/ink-trial.mjs';
+
+const trial = await trialBuild();
 const builtAt = new Date().toISOString();
 const buildTimestamp = '<time datetime="' + builtAt + '">' + builtAt.slice(0, 19).replace('T', ' ') + ' UTC</time>';
 
@@ -135,7 +138,7 @@ const { outputFiles, metafile } = await build({
   legalComments: 'inline',
   metafile: true,
   write: false,
-  plugins: [optionalLayout],
+  plugins: [optionalLayout, ...trial.plugins],
 });
 
 async function publish(url, content) {
@@ -174,7 +177,7 @@ for (const [reference, local] of [
   foundations = foundations.replace(reference, 'data:font/woff2;base64,' + font.toString('base64'));
 }
 const terminalCSS = await readFile(new URL('./vendor/xterm/xterm.css', import.meta.url), 'utf8');
-const html = template.replace('<!-- lustreware-foundations -->', () => '<style>' + foundations + '\n' + terminalCSS + '</style>')
+const html = template.replace('<!-- lustreware-foundations -->', () => '<style>' + foundations + '\n' + terminalCSS + '\n' + trial.css + '</style>')
   .replace('<!-- build-timestamp -->', () => buildTimestamp)
   .replace('<!-- app-scripts -->', () => scripts);
 const worker = await readFile(new URL('sw.js', publicDirectory), 'utf8');
@@ -205,6 +208,7 @@ const release = hash.digest('hex');
 const wasmHash = fileInfo['runtime/ort-wasm-simd-threaded.jsep.wasm'].hash;
 await publish(new URL('index.bundled.html', publicDirectory),
   html.replace('<head>', `<head>
+  ${trial.css ? '<meta name="local-ink-trial" content="private">' : ''}
   <meta name="offline-release" content="${release}">
   <meta name="gguf-runtime-version" content="${fileInfo['runtime/wasm/wllama.wasm'].hash}">
   <meta name="onnx-runtime-version" content="${wasmHash}">`));

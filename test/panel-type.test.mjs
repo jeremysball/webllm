@@ -54,7 +54,7 @@ test('matching panel headings use the loaded Offhand face on desktop and mobile'
   for (const actual of Object.values(evidence)) {
     assert.equal(actual.loaded, true);
     assert.deepEqual(actual.headings.map(([label])=>label), [
-      'Model settings', 'Prepacked INT4 source', 'Reading font',
+      'Model settings', 'Prepacked INT4 source', 'Generation', 'Reading font',
       'Terminal packages', 'App status', 'Device diagnostics',
     ]);
     for (const [label,family,size,weight,line] of actual.headings) {
@@ -128,6 +128,10 @@ test('matching panel headings use the loaded Offhand face on desktop and mobile'
   assert.deepEqual(await typography(prose), optedIn);
   await choose(reading, 'System');
   await optedInRoot.waitFor({state: 'detached'});
+  const system = await typography(prose);
+  assert.doesNotMatch(system[0][0], /Lexica/);
+  assert.match(baseline[0][0], /Lexica/);
+  await choose(reading, 'Lexica Ultralegible');
   assert.deepEqual(await typography(prose), baseline);
   assert.deepEqual(await typography(sample), sampleBaseline);
 

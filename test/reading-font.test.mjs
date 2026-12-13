@@ -17,10 +17,10 @@ test('reading and mono preferences restore only their own saved choices', t => {
     getItem: key => saved.get(key) ?? null,
     setItem: (key, value) => { saved.set(key, value); },
   }));
-  assert.equal(readReadingFont(), 'system');
+  assert.equal(readReadingFont(), 'lexica');
   assert.equal(readMonoFont(), 'system');
   saveMonoFont('jetbrains-mono');
-  for (const choice of ['public-sans', 'ibm-plex-sans', 'source-sans-3',
+  for (const choice of ['lexica', 'system', 'public-sans', 'ibm-plex-sans', 'source-sans-3',
     'atkinson-next']) {
     saveReadingFont(choice);
     assert.equal(readReadingFont(), choice);
@@ -31,7 +31,7 @@ test('reading and mono preferences restore only their own saved choices', t => {
   assert.equal(readReadingFont(), 'atkinson-next');
   saved.set('webllm-reading-font', 'jetbrains-mono');
   saved.set('webllm-mono-font', 'ibm-plex-sans');
-  assert.equal(readReadingFont(), 'system');
+  assert.equal(readReadingFont(), 'lexica');
   assert.equal(readMonoFont(), 'system');
   saveReadingFont('public-sans');
   saveMonoFont('ibm-plex-mono');
@@ -43,11 +43,11 @@ test('reading and mono preferences restore only their own saved choices', t => {
   function readingAndMono() { return [readReadingFont(), readMonoFont()]; }
 });
 
-test('blocked browser storage falls back to System', t => {
+test('blocked storage keeps Lexica for prose and System for code', t => {
   t.mock.getter(globalThis, 'localStorage', () => {
     throw new DOMException('Storage is blocked', 'SecurityError');
   });
-  assert.equal(readReadingFont(), 'system');
+  assert.equal(readReadingFont(), 'lexica');
   assert.equal(readMonoFont(), 'system');
 });
 
@@ -108,6 +108,7 @@ test('an updated shell serves the opt-in faces and licenses offline',
     offline = true;
     const paths = [
       ...['Regular', 'Bold', 'Italic', 'BoldItalic'].flatMap(face => [
+        `lexica-1.0/LexicaUltralegible-${face}.woff2`,
         `public-sans-2.001/PublicSans-${face}.woff2`,
         `ibm-plex-sans-1.3.6/IBMPlexSans-${face}-Latin1.woff2`,
       ]),
@@ -117,7 +118,7 @@ test('an updated shell serves the opt-in faces and licenses offline',
       ]),
       'source-sans-3-3.052R/SourceSans3-Regular.ttf.woff2',
       'atkinson-next-7925f50/AtkinsonHyperlegibleNext-Regular.woff2',
-      ...['public-sans-2.001', 'ibm-plex-sans-1.3.6',
+      ...['lexica-1.0', 'public-sans-2.001', 'ibm-plex-sans-1.3.6',
         'ibm-plex-mono-2.5.0', 'jetbrains-mono-2.304',
         'source-sans-3-3.052R', 'atkinson-next-7925f50']
         .map(directory => `${directory}/OFL.txt`),

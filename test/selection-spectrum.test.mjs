@@ -175,7 +175,9 @@ test('Spectrum follows mouse hover, not selection, keyboard, or touch',
       }
 
       await openSettings(page);
-      const backend = page.locator('#backend');
+      // The runtime picker uses wa-select. Toys retains a native backend menu.
+      const toys = page.locator('#settings-toys-tab');
+      const backend = page.locator('#photo-backend');
       const radio = page.locator('wa-radio[value=small-hint]');
       const regular = page.locator('wa-radio[value=regular]');
       const reading = page.locator('wa-select[label=Reading]');
@@ -206,6 +208,7 @@ test('Spectrum follows mouse hover, not selection, keyboard, or touch',
         await keyboardFocus(t, waOption, 'WA option', true);
         await capture(page, 'forced-wa-option-focus');
         await page.keyboard.press('Escape');
+        await toys.click();
         await backend.selectOption('cpu');
         assert.equal(await backend.inputValue(), 'cpu');
         return;
@@ -226,11 +229,12 @@ test('Spectrum follows mouse hover, not selection, keyboard, or touch',
         await display.tap();
         await waOption.waitFor({state: 'hidden'});
         await fontSettings.tap();
+        await toys.tap();
         await backend.tap();
         await backend.locator('option[value=cpu]').tap();
         assert.equal(await backend.inputValue(), 'cpu');
         await backend.tap();
-        await page.locator('#backend:open').waitFor();
+        await page.locator('#photo-backend:open').waitFor();
         await quiet(backend.locator('option:checked'));
         await capture(page, `${name}-native-committed`);
         assert.ok(await page.evaluate(() =>
@@ -275,10 +279,11 @@ test('Spectrum follows mouse hover, not selection, keyboard, or touch',
       await waOption.waitFor({state: 'hidden'});
       await fontSettings.press('Space');
 
+      await toys.click();
       await backend.press('Space');
-      const checked = backend.locator('option[value=webnn]');
-      const nativeOption = backend.locator('option[value=onnx-cpu]');
-      await page.locator('#backend:open').waitFor();
+      const checked = backend.locator('option[value=npu]');
+      const nativeOption = backend.locator('option[value=cpu]');
+      await page.locator('#photo-backend:open').waitFor();
       await quiet(nativeOption);
       await edge(t, nativeOption, 'native option', reduced);
       await quiet(checked);
@@ -288,12 +293,12 @@ test('Spectrum follows mouse hover, not selection, keyboard, or touch',
       await nativeOption.hover();
       await page.keyboard.press('End');
       await keyboardFocus(t, nativeOption, 'native option');
-      assert.equal(await backend.inputValue(), 'webnn');
+      assert.equal(await backend.inputValue(), 'npu');
       await capture(page, `${name}-native-keyboard`);
       await page.keyboard.press('Enter');
-      assert.equal(await backend.inputValue(), 'onnx-cpu');
+      assert.equal(await backend.inputValue(), 'cpu');
       await backend.press('Space');
-      await page.locator('#backend:open').waitFor();
+      await page.locator('#photo-backend:open').waitFor();
       await page.keyboard.press('Home');
       await committed(t, backend.locator('option:checked'), 'native option');
       await capture(page, `${name}-native-committed`);

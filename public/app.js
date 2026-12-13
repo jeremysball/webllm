@@ -1,6 +1,7 @@
 import { createWebNNReport } from './webnn-benchmark-report.js';
 import { completeChat, trackGeneration } from './generation.js';
 import { Wllama } from '@wllama/wllama';
+import { bindReplyInk } from './reply-ink.js';
 import { renderMessage, renderThinking } from './transcript.js';
 import { models, modelSize } from './model-catalog.js';
 import {bindWorkspace} from './components/workspace.ts';
@@ -52,6 +53,7 @@ try {
 } catch {}
 const status = document.querySelector('#status');
 const output = document.querySelector('#output');
+const ink = bindReplyInk(output);
 const progress = document.querySelector('#download-progress');
 const button = form.querySelector('button[type="submit"]');
 const terminalTab = document.querySelector('#terminal-tab');
@@ -219,6 +221,7 @@ stop.addEventListener('click', stopModelWork);
 newChat.addEventListener('click', () => {
   messages = [];
   entries = [];
+  ink.reset();
   transcript.replaceChildren();
   thinkingMount.replaceChildren();
   emptyChat.hidden = false;
@@ -318,9 +321,9 @@ function generationProgress(data) {
   if (request?.signal.aborted) return;
   tracking?.update(data);
   if (data.phase && status.textContent !== data.phase) status.textContent = data.phase;
-  if (typeof data.text !== 'string' || data.text === output.textContent) return;
+  if (typeof data.text !== 'string' || data.text === ink.text) return;
   const follow = followingTranscript();
-  output.textContent = data.text;
+  ink.push(data.text);
   if (follow) historyView.scrollTop = historyView.scrollHeight;
 }
 
@@ -828,6 +831,7 @@ async function startBrowserOmp() {
 
 function selectTerminal(show) {
   terminalVisible = show;
+  ink.terminal(show);
   terminalTab.setAttribute('aria-expanded', String(show));
   terminalTab.textContent = show ? 'Back to chat' : 'Terminal';
   terminalPanel.hidden = !show;
@@ -1033,6 +1037,7 @@ form.addEventListener('submit', async (event) => {
   appendMessage({ role: 'user', content: text });
   prompt.value = '';
   output.textContent = '';
+  ink.begin();
   // Old agent history stays on disk and visible, but only chat text goes to the model.
   const context = [];
   for (const message of messages) {
@@ -1058,7 +1063,7 @@ form.addEventListener('submit', async (event) => {
       messages: context, abortSignal: request.signal, seed: 42,
       ...generationOptions(),
     }, generationProgress);
-    output.textContent = result.choices[0].message.content ?? '';
+    ink.push(result.choices[0].message.content ?? '');
     const limited = result.choices[0].finish_reason === 'length';
     setStatus(limited ? 'Generation reached the output limit.' : 'Generation complete.', false, limited ? undefined : 'done');
   } catch (error) {
@@ -1072,10 +1077,11 @@ form.addEventListener('submit', async (event) => {
     tracking.finish(status.textContent);
     tracking = undefined;
     const follow = followingTranscript();
-    if (output.textContent) {
-      messages.push({ role: 'assistant', content: output.textContent });
-      reply = appendMessage({ role: 'assistant', author: entry.name, content: output.textContent });
+    if (ink.text) {
+      messages.push({ role: 'assistant', content: ink.text });
+      reply = appendMessage({ role: 'assistant', author: entry.name, content: ink.text });
     }
+    ink.finish();
     output.textContent = '';
     thinking.finish(reply, request.signal.aborted ? 'Stopped' : failed ? 'Interrupted' : '');
     if (follow) historyView.scrollTop = historyView.scrollHeight;

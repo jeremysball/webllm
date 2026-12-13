@@ -41,7 +41,7 @@ export const streamingModel = {
 };
 
 export async function serveBrowserEntry(t, {
-  capabilities = null, offline = true, plugins = [streamingModel],
+  capabilities = null, offline = true, plugins = [streamingModel], extraCSS = '',
 } = {}) {
   const [bundle, template, foundations, terminalCSS, worker, offhand, press] =
     await Promise.all([
@@ -83,7 +83,7 @@ export async function serveBrowserEntry(t, {
     files.set(path, [await read('public/' + path), type]);
   }
   const html = template
-    .replace('<!-- lustreware-foundations -->', () => `<style>${css}\n${terminalCSS}</style>`)
+    .replace('<!-- lustreware-foundations -->', () => `<style>${css}\n${terminalCSS}\n${extraCSS}</style>`)
     .replace('<!-- app-scripts -->', () => scripts.join('\n'));
   if (offline) {
     const shellAssets = [...files.keys()];
