@@ -59,9 +59,22 @@ export function createCollectorServer({queue, token, allowedOrigins = []} = {}) 
       return sendJson(response, 200, {schema: SCHEMA, enabled: true});
     }
     const origin = request.headers.origin;
-    if (origin !== undefined && allowedOrigins.length &&
+    if (origin !== undefined &&
         !allowedOrigins.includes(origin)) {
       return sendJson(response, 403, {ok: false, code: 'forbidden-origin'});
+    }
+    // The token remains mandatory for data requests, including local CLI
+    // clients without an Origin. Browser preflights never carry the token.
+    if (origin !== undefined) {
+      response.setHeader('Access-Control-Allow-Origin', origin);
+      response.setHeader('Vary', 'Origin');
+      if (request.method === 'OPTIONS') {
+        response.writeHead(204, {
+          'Access-Control-Allow-Methods': 'GET, POST',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        });
+        return response.end();
+      }
     }
     const authorization = request.headers.authorization ?? '';
     const presented = authorization.startsWith('Bearer ')

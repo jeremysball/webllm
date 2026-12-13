@@ -46,7 +46,7 @@ export function createQueue({
   const results = new Map(); // resultId -> {hash, result}
 
   function authorize({token: presented, origin} = {}) {
-    if (origin !== undefined && allowedOrigins.length &&
+    if (origin !== undefined &&
         !allowedOrigins.includes(origin)) {
       return {ok: false, code: 'forbidden-origin'};
     }

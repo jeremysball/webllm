@@ -173,3 +173,14 @@ test('webnn silent fallback is blocked, never a pass', () => {
   assert.equal(ab.webnnFallbackBlock({
     backend: 'linux-wasm', dispatchCalls: 0, outputLocations: []}), null);
 });
+
+test('timing requires matching WASM acceptance for both shapes and a negative control', () => {
+  const rows = ['fp16deq', 'int4', 'int4corrupt'].flatMap(kind =>
+    ['raw','norm'].map(variant => ({version:'stable',backend:'wasm',kind,variant,
+      verdict: kind === 'int4corrupt' ? 'EXPECTED-FAIL (corrupt control)' : 'PASS'})));
+  assert.equal(ab.canTime('stable', rows), true);
+  assert.equal(ab.canTime('dev', rows), false);
+  assert.equal(ab.canTime('stable', rows.slice(1)), false);
+  rows[0].verdict = 'FAIL';
+  assert.equal(ab.canTime('stable', rows), false);
+});

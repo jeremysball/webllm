@@ -89,3 +89,8 @@ export function summarizeArm(runs) {
     exactPasses: runs.filter(r => r.exactPass).length,
   };
 }
+
+export function validComparison(detected, rows) {
+  return detected === true && rows.length > 0 &&
+    rows.every(r => r.exactPass === true && Number.isFinite(r.totalMs));
+}

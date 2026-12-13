@@ -13,7 +13,7 @@
 //          --out summary.json
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {corruptControlOk, p95} from './ort-ab.mjs';
+import {canTime, corruptControlOk, p95} from './ort-ab.mjs';
 import {median} from './reference.mjs';
 
 const args = process.argv.slice(2);
@@ -138,7 +138,7 @@ for (const file of await readdir(evidenceDir)) {
         variant: row.variant, repeat: row.repeat,
       });
       rec.blocked.push(row.error);
-    } else if (kind === 'VPROBE_TIMING') {
+    } else if (kind === "VPROBE_TIMING" && backend === "wasm") {
       const tkey = `${label}|${row.rows}`;
       if (!timing.has(tkey)) {
         timing.set(tkey, {version: label, rows: row.rows,
@@ -174,7 +174,7 @@ for (const rec of cases.values()) {
 }
 verdicts.sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
 
-const timingStats = [...timing.values()].map(t => {
+const timingStats = [...timing.values()].filter(t => canTime(t.version, verdicts)).map(t => {
   const deltas = t.int4Ms.map((v, i) => v - t.fp16deqMs[i]);
   return {
     ...t,

@@ -25,7 +25,7 @@
 import * as ort from 'onnxruntime-web/all';
 import {
   PAYLOADS, makePayload, corruptCopy, exactCompare,
-  pairedDeltasMs, pairOrderFor, summarizeArm,
+  pairedDeltasMs, pairOrderFor, summarizeArm, validComparison,
 } from './core.mjs';
 
 const now = () => performance.now();
@@ -566,6 +566,11 @@ if (typeof window !== 'undefined') window.runInterop = async params => {
           status: 'warmup-exact-failed', warmupExactPass: false});
         continue;
       }
+      const detected = negativeControls.at(-1)?.detected;
+      if (!detected) {
+        summaries.push({family, payload: payload.name, status: 'negative-control-failed'});
+        continue;
+      }
       const timedByArm = {shared: [], host: [], independent: []};
       for (let p = 0; p < pairs; p++) {
         for (const arm of pairOrderFor(p, armNames)) {
@@ -573,6 +578,10 @@ if (typeof window !== 'undefined') window.runInterop = async params => {
           const row = await runArm(arm, 'timed', p, expected, expected);
           timedByArm[arm]?.push(row);
         }
+      }
+      if (!validComparison(detected, Object.values(timedByArm).flat())) {
+        summaries.push({family, payload: payload.name, status: 'timed-exact-failed'});
+        continue;
       }
       for (const arm of armNames) {
         const runs = timedByArm[arm] ?? [];

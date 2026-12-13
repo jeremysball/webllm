@@ -128,3 +128,12 @@ export function webnnFallbackBlock(
   }
   return null;
 }
+
+export function canTime(version, cases) {
+  const rows = cases.filter(c => c.version === version && c.backend === 'wasm');
+  return corruptControlOk(rows) && ['int4','fp16deq'].every(kind =>
+    ['raw','norm'].every(variant => {
+      const matching = rows.filter(c => c.kind === kind && c.variant === variant);
+      return matching.length > 0 && matching.every(c => c.verdict === 'PASS');
+    }));
+}

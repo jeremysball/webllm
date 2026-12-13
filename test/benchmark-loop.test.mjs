@@ -454,3 +454,18 @@ test('production app shell does not auto-load the collector client', async () =>
   assert.ok(!app.includes('/jobs/next'), 'app.js must not poll the collector eagerly');
   assert.ok(!app.includes('8797'), 'app.js must not hardcode a collector endpoint');
 });
+
+test('browser origins require opt-in and preflight reflects only an allowed origin', async () => {
+  const origin = 'http://127.0.0.1:18774';
+  const q = createQueue({token:TOKEN});
+  assert.equal(q.enqueue({presetId:'ping', params:{}}, {token:TOKEN,origin}).code,'forbidden-origin');
+  const server = createCollectorServer({queue:q,token:TOKEN,allowedOrigins:[origin]});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  try {
+    const url = 'http://127.0.0.1:' + server.address().port + '/jobs/next';
+    const ok = await fetch(url,{method:'OPTIONS',headers:{origin}});
+    assert.equal(ok.status,204);
+    assert.equal(ok.headers.get('access-control-allow-origin'),origin);
+    assert.equal((await fetch(url,{method:'OPTIONS',headers:{origin:'https://example.org'}})).status,403);
+  } finally {server.close();}
+});

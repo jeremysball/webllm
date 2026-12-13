@@ -147,3 +147,11 @@ test('identity graphs load in ORT WASM and reproduce payloads exactly', async t 
     await session.release();
   }
 });
+
+test('a missed control or incorrect timed row blocks the entire comparison', async () => {
+  const {validComparison} = await import('../tools/interop-probe/core.mjs');
+  const runs = [{exactPass:true,totalMs:1}];
+  assert.equal(validComparison(true, runs), true);
+  assert.equal(validComparison(false, runs), false);
+  assert.equal(validComparison(true, [...runs, {exactPass:false,totalMs:2}]), false);
+});
