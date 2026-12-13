@@ -7,6 +7,9 @@ import {bindWorkspace} from './components/workspace.ts';
 import {
   GENERATION_OPTION_KEY, readGenerationOptions, savedGenerationOptions,
 } from './components/generation-options.ts';
+import {
+  browserAvailabilityText, linuxAvailabilityText,
+} from './components/terminal-availability.ts';
 import { isProjectEntry, projectExclusions } from './components/project-entry.ts';
 import { paintCheckpoint } from './ui-checkpoint.js';
 import { bindONNXSourceControls, onnxCacheKey } from './onnx-source.js';
@@ -437,32 +440,17 @@ function updateTerminalEligibility() {
   terminalStart.disabled = Boolean(request || openingFolder || modelController);
   terminalPrepare.disabled = terminalDevice.disabled =
     Boolean(ompModel || modelController || (browser && request));
-  const browserAvailability = canUse
-    ? 'Run OMP with K2 in a temporary copy of a project folder.'
-    : !browserOmpWorkerVersion ? 'Browser OMP is not included in this release.'
-      : 'Browser OMP needs a secure, cross-origin isolated browser with ' +
-        'WebAssembly Memory64, service workers, and local folder access.';
-  const availability = browser ? browserAvailability : linuxAvailability();
+  const availability = browser ? browserAvailabilityText({
+    canUse,
+    hasWorkerVersion: Boolean(browserOmpWorkerVersion),
+  }) : linuxAvailabilityText({
+    supported: terminalSupported,
+    published: terminalPublished,
+    packageState,
+  });
   if (terminalAvailability.textContent !== availability) {
     terminalAvailability.textContent = availability;
   }
-}
-
-function linuxAvailability() {
-  if (!terminalSupported) {
-    return 'Linux needs a secure desktop browser with local folder access ' +
-      'and compression. Chat is still available.';
-  }
-  if (!terminalPublished) {
-    return 'This saved app build does not list Terminal support. ' +
-      'Chat is still available.';
-  }
-  return {
-    checking: 'Checking the local Linux package…',
-    error: 'Could not check local storage. Switch back to Linux to retry.',
-    missing: 'Install the Linux package to use a local shell.',
-    ready: 'Your local Linux shell runs without a model.',
-  }[packageState];
 }
 
 function updateBackend(selection, changed) {
