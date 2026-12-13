@@ -32,6 +32,10 @@ import { bindONNXSourceControls, onnxCacheKey } from './onnx-source.js';
 import { hasSavedInt4Pack } from './components/int4-pack-cache.ts';
 import { preparationSource } from './components/model-receipt.ts';
 import {formatFP16KVProgress} from './components/webnn-pair-progress.ts';
+import {
+  classifyDiagnosticFailure, createDiagnosticStore,
+  sanitizeDiagnosticReport,
+} from './components/webnn-diagnostic-recovery.ts';
 import {bindModelPreparation} from './components/model-prepare-controls.ts';
 import {
   acquireGGUF, getModelOrDownloadLocked, prepareGGUF,
@@ -590,6 +594,26 @@ const benchmarkStop = document.querySelector('#stop-webnn-benchmark');
 const benchmarkStatus = document.querySelector('#webnn-benchmark-status');
 const benchmarkExport = document.querySelector('#webnn-benchmark-export');
 let benchmarkJSON = '';
+// Interrupted paired diagnostics persist a sanitized partial report so a
+// reload still offers the export; raw error text never enters storage.
+const diagnosticStore = createDiagnosticStore((() => {
+  try { return localStorage; } catch {
+    return {getItem: () => null, setItem: () => {}, removeItem: () => {}};
+  }
+})());
+const recoveredDiagnostic = diagnosticStore.load();
+if (recoveredDiagnostic) {
+  benchmarkJSON = JSON.stringify(recoveredDiagnostic, null, 2);
+  if (benchmarkExport) benchmarkExport.hidden = false;
+  if (benchmarkStatus) {
+    const stage = recoveredDiagnostic.lastStartedStage ?? 'unknown';
+    const outcome = recoveredDiagnostic.outcome ?? 'unknown';
+    const arms = recoveredDiagnostic.completedArms.length;
+    benchmarkStatus.textContent =
+      `Recovered an earlier diagnostic (stage: ${stage}, outcome: ${outcome}, ` +
+      `completed arms: ${arms.toString()}). Download JSON has the saved results.`;
+  }
+}
 benchmarkStop?.addEventListener('click', () => {
   stopModelWork();
   if (stopPairedBenchmark) return;
@@ -628,6 +652,9 @@ benchmarkRun?.addEventListener('click', async () => {
       benchmarkStatus.textContent = text;
       pairText = text;
     }
+    try {
+      diagnosticStore.save({...kv, outcome: 'running', mode, preset});
+    } catch { /* recovery state is best-effort */ }
   };
   stopPairedBenchmark = paired ? () => {
     updatePair({phase:'stopping'});
@@ -651,7 +678,18 @@ benchmarkRun?.addEventListener('click', async () => {
     deviceBasis:'Dispatch graph devices only; absent evidence is unknown.'};
   const update = message => { if(!signal.aborted) benchmarkStatus.textContent = message; };
   try {
-    if (paired) updatePair({phase:'preflight'});
+    if (paired) {
+      updatePair({phase:'preflight'});
+      const check = await (onnx ??= await import('./onnx.js'))
+        .preflightFP16KV(signal);
+      kv.preflight = check;
+      diagnosticStore.save({...kv, outcome: 'running', mode, preset});
+      const failedStage = check.stages.find(stage => stage.status === 'fail');
+      if (failedStage) {
+        throw new Error(`Preflight failed at ${failedStage.id} ` +
+          `(${failedStage.code}).`);
+      }
+    }
     else update('Checking saved model files and runtime…');
     onnx ??= await import('./onnx.js');
     await engine?.exit();
@@ -686,6 +724,9 @@ benchmarkRun?.addEventListener('click', async () => {
     if (paired) {
       kv.error = typeof error?.message === 'string' ?
         error.message : String(error);
+      kv.errorCode ??= classifyDiagnosticFailure(error,
+        {aborted: signal.aborted}).errorCode;
+      if (kv.errorCode === 'unsupported') outcome = 'unsupported';
       updatePair(signal.aborted ? {phase:'stopped'} :
         {phase:'failed', detail:kv.error});
       return;
@@ -702,8 +743,13 @@ benchmarkRun?.addEventListener('click', async () => {
   } finally {
     handoff?.close();
     if (paired || launched) {
-      const data = paired ? {...kv, outcome} : report.toJSON(result,outcome);
-      benchmarkJSON = JSON.stringify(data, null, 2);
+      if (paired) {
+        diagnosticStore.save({...kv, outcome, mode, preset});
+      }
+      const data = paired ?
+        sanitizeDiagnosticReport({...kv, outcome, mode, preset}) :
+        report.toJSON(result, outcome);
+      benchmarkJSON = JSON.stringify(data ?? {...kv, outcome}, null, 2);
       benchmarkExport.hidden = false;
     }
     request = undefined;
@@ -727,6 +773,109 @@ document.querySelector('#save-webnn-benchmark')?.addEventListener('click', () =>
   link.download='webnn-benchmark.json';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+
+// Local benchmark loop: the collector client is imported only when the
+// person explicitly connects, so normal use makes no collector requests.
+const loopStatus = document.querySelector('#loop-status');
+const loopStop = document.querySelector('#loop-stop');
+let loopRunner;
+loopStop?.addEventListener('click', () => {
+  loopRunner?.stop();
+  loopRunner = undefined;
+  loopStop.hidden = true;
+  document.querySelector('#loop-connect').hidden = false;
+  if (loopStatus) loopStatus.textContent = 'Benchmark runner stopped.';
+});
+document.querySelector('#loop-connect')?.addEventListener('click', async () => {
+  if (loopRunner) return;
+  const baseUrl = document.querySelector('#loop-url')?.value.trim();
+  const token = document.querySelector('#loop-token')?.value ?? '';
+  if (!baseUrl || !token) {
+    if (loopStatus) loopStatus.textContent = 'Enter the collector URL and pairing token.';
+    return;
+  }
+  try {
+    const {createRunner} = await import('./benchmark-loop-client.js');
+    const handlers = {
+      ping: async () => ({status: 'complete', metrics: {ok: 1}}),
+      'synthetic-roundtrip': async (params) => {
+        if (!navigator.ml || !globalThis.MLGraphBuilder) {
+          return {status: 'unsupported', errorCode: 'webnn-unavailable', metrics: {}};
+        }
+        const experiment = await import('./webnn-roundtrip-experiment.js');
+        const context = await navigator.ml.createContext({deviceType: 'npu'});
+        try {
+          const synthetic = experiment.createSyntheticWebNNRunner({
+            context, MLGraphBuilder: globalThis.MLGraphBuilder});
+          const iterations = params.iterations ?? 8;
+          const result = await experiment.runPairedExperiment({
+            sizes: params.sizes, repetitions: params.repetitions ?? 5,
+            warmup: params.warmup ?? 2,
+            runHost: size => synthetic.runHost(size, {iterations}),
+            runResident: size => synthetic.runResident(size, {iterations}),
+          });
+          const metrics = {};
+          for (const entry of result.sizes) {
+            const prefix = 's' + entry.size;
+            if (entry.stats.medianHostMs !== null) {
+              metrics[prefix + 'MedianHostMs'] = entry.stats.medianHostMs;
+              metrics[prefix + 'MedianResidentMs'] = entry.stats.medianResidentMs;
+              metrics[prefix + 'MedianDeltaMs'] = entry.stats.medianDeltaMs;
+              metrics[prefix + 'Pairs'] = entry.stats.count;
+            }
+            if (entry.logicalBytesPerRun) {
+              metrics[prefix + 'LogicalBytesPerRun'] = entry.logicalBytesPerRun;
+            }
+          }
+          if (result.decision === 'invalid-output') {
+            return {status: 'failed', errorCode: 'invalid-output', metrics};
+          }
+          if (!result.valid) {
+            return {status: 'unsupported', errorCode: 'unsupported-device-route', metrics};
+          }
+          return {status: 'complete', metrics};
+        } finally { context.destroy?.(); }
+      },
+      'fixed-benchmark': async (_params, {signal}) => {
+        const preset = runtime.model.id;
+        const backend = runtime.backend;
+        if (!['k2-onnx', 'k2-onnx-int4'].includes(preset) || !isONNX(backend)) {
+          return {status: 'failed', errorCode: 'runner-error', metrics: {}};
+        }
+        onnx ??= await import('./onnx.js');
+        const report = createWebNNReport(
+          document.querySelector('meta[name="offline-release"]')?.content,
+          navigator.userAgent, preset, backend);
+        const handoff = await onnx.preflightWebNNBenchmark(preset, signal,
+          () => {}, event => report.record(event), backend);
+        try {
+          const result = await onnx.runWebNNBenchmark(handoff, signal,
+            () => {}, event => report.record(event));
+          const data = report.toJSON(result, 'complete');
+          const decode = [...data.runs].reverse()
+            .find(run => run.steady?.medianMs !== undefined);
+          const metrics = {};
+          if (decode) metrics.decodeMedianMs = decode.steady.medianMs;
+          if (data.instrumentation?.coldMs !== null &&
+              data.instrumentation?.coldMs !== undefined) {
+            metrics.coldMs = data.instrumentation.coldMs;
+          }
+          return {status: 'complete', metrics};
+        } finally { handoff.close(); }
+      },
+    };
+    loopRunner = createRunner({baseUrl, token, handlers,
+      onStatus: text => { if (loopStatus) loopStatus.textContent = text; }});
+    loopRunner.setRecoverConsent(
+      document.querySelector('#loop-recover')?.checked === true);
+    loopStop.hidden = false;
+    document.querySelector('#loop-connect').hidden = true;
+    if (loopStatus) loopStatus.textContent = 'Benchmark runner running…';
+    void loopRunner.start().catch(() => {});
+  } catch (error) {
+    if (loopStatus) loopStatus.textContent = error?.message ?? 'Could not start the benchmark runner.';
+  }
 });
 
 async function loadLocalModel(entry, device, signal) {

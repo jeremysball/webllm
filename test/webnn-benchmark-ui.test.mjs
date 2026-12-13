@@ -47,7 +47,7 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
            if(fixture.oom)
              throw Error('failed to call OrtRun(). ERROR_CODE: 6, ERROR_MESSAGE: std::bad_alloc');
            if(fixture.bad&&fixture.steps===2) await fetch('./negative-control');
-           if(fixture.pause) await new Promise(resolve=>setTimeout(resolve,50));
+           if(fixture.pause) await new Promise(resolve=>setTimeout(resolve,fixture.slow?500:50));
            if(!cpu) options.executionProviders[0].context.dispatch({devices:['cpu']},{},{});
            if(isLayer){
              const ml=()=>({location:'ml-tensor',mlTensor:{},dispose(){}});
@@ -69,14 +69,14 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  t.after(()=>browser.close());
  for(const variant of ['pass','missing','positive','stop','unsupported','int4-packed','int4-legacy','int4-incomplete','int4-positive','ordinary-packed','ordinary-legacy','ordinary-incomplete','ordinary-prepare','cpu-pass','cpu-positive',
-   'cpu-chat','cpu-missing','cpu-block-int4','cpu-oom','cpu-stop','kv']){
+   'cpu-chat','cpu-missing','cpu-block-int4','cpu-oom','cpu-stop','kv','kv-stop']){
    const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
    const cpu=variant.startsWith('cpu-')&&variant!=='cpu-block-int4';
    const ordinary=variant.startsWith('ordinary')||variant==='cpu-chat';
    const int4=variant.startsWith('int4')||variant.startsWith('ordinary');
    page.setDefaultTimeout(10000);
    await page.addInitScript(({variant,cpu,int4,ordinary})=>{
-     window.fixture={steps:0,bad:variant.endsWith('positive'),pause:variant.endsWith('stop'),handoff:false,int4,ordinary,cpu,heads:0,contexts:0,releases:0,oom:variant==='cpu-oom'};
+     window.fixture={steps:0,bad:variant.endsWith('positive'),pause:variant.endsWith('stop'),slow:variant==='kv-stop',handoff:false,int4,ordinary,cpu,heads:0,contexts:0,releases:0,oom:variant==='cpu-oom'};
      Object.defineProperty(navigator,'ml',{value:cpu?undefined:{createContext:async()=>{fixture.contexts++; return {dispatch(){},createTensor:async()=>({destroy(){}}),writeTensor(){},destroy(){}}}}});
      document.addEventListener('webllm:diagnostic-handoff',()=>window.fixture.handoff=true,{once:true});
    },{variant,cpu,int4,ordinary});
@@ -155,7 +155,7 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
    await page.locator('#model-settings > summary').click();
    await page.getByText('Device diagnostics',{exact:true}).click();
    const status=page.locator('#webnn-benchmark-status');
-   if (variant === 'kv') {
+   if (variant === 'kv' || variant === 'kv-stop') {
      await page.evaluate(async () => {
        const version = document.querySelector(
          'meta[name="onnx-runtime-version"]').content;
@@ -167,6 +167,41 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
      assert.deepEqual(await page.evaluate(() =>
        [fixture.contexts,fixture.steps]), [0,0]);
      await page.locator('#run-webnn-benchmark').click();
+     if (variant === 'kv-stop') {
+       await page.waitForFunction(()=>fixture.steps>=1);
+       await page.locator('#stop-webnn-benchmark').click();
+       await page.waitForFunction(()=>
+         document.querySelector('#webnn-benchmark-status').textContent.includes('Stopped'),
+         null, {timeout:10000});
+       await page.locator('#webnn-benchmark-export').waitFor();
+       const stoppedDownload = page.waitForEvent('download');
+       await page.locator('#save-webnn-benchmark').click();
+       const stopped = JSON.parse(
+         await readFile(await (await stoppedDownload).path(),'utf8'));
+       assert.equal(stopped.outcome,'stopped');
+       assert.equal(stopped.errorCode,'cancelled');
+       assert.match(stopped.lastStartedStage,/^(host|resident):(init|prefill|decode|finishing)$/);
+       assert.ok(Array.isArray(stopped.completedArms));
+       assert.equal(stopped.error,undefined);
+       assert.ok(stopped.preflight.stages.length>=4);
+       // Reload: the sanitized partial report is recovered and exportable.
+       closed=false;
+       await page.reload();
+       await page.waitForFunction(()=>
+         document.querySelector('#webnn-benchmark-status').textContent.includes('Recovered an earlier diagnostic'));
+       await openSettings(page);
+       await page.locator('#model-settings > summary').click();
+       await page.getByText('Device diagnostics',{exact:true}).click();
+       const recoveredDownload = page.waitForEvent('download');
+       await page.locator('#save-webnn-benchmark').click();
+       const recovered = JSON.parse(
+         await readFile(await (await recoveredDownload).path(),'utf8'));
+       assert.equal(recovered.outcome,'stopped');
+       assert.equal(recovered.lastStartedStage,stopped.lastStartedStage);
+       assert.deepEqual(after,[]);
+       await page.close();
+       continue;
+     }
      await page.locator('#webnn-benchmark-export').waitFor();
      const download = page.waitForEvent('download');
      await page.locator('#save-webnn-benchmark').click();

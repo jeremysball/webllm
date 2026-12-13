@@ -1,0 +1,60 @@
+{
+  "schema": "webllm-benchmark-loop-sample-v1",
+  "evidenceClass": "simulated",
+  "note": "Sanitized sample produced by tools/benchmark-loop/demo.mjs against in-memory stand-in paths. Mechanics only: no device, speed or NPU claim. Real-device repeats are pending hardware.",
+  "collector": {
+    "schema": "webllm-benchmark-loop-v1",
+    "transport": "loopback http (demo)",
+    "jobCount": 2,
+    "resultCount": 2
+  },
+  "results": [
+    {
+      "presetId": "ping",
+      "status": "complete",
+      "metrics": {"ok": 1}
+    },
+    {
+      "presetId": "synthetic-roundtrip",
+      "status": "complete",
+      "metrics": {
+        "simulated": 1,
+        "s16MedianHostMs": 10,
+        "s16MedianResidentMs": 10,
+        "s16Pairs": 5,
+        "s64MedianHostMs": 10,
+        "s64MedianResidentMs": 10,
+        "s64Pairs": 5
+      }
+    }
+  ],
+  "instrumentationExample": {
+    "evidenceClass": "simulated",
+    "requestedDevice": "npu",
+    "observedDevice": "unknown",
+    "fallback": false,
+    "coldMs": null,
+    "warmFirstTokenMs": null,
+    "steady": {"count": 0, "medianMs": null, "p95Ms": null},
+    "phases": {
+      "compile": {"count": 0, "totalMs": 0, "submitMs": 0, "waitMs": 0},
+      "prefill": {"count": 0, "totalMs": 0, "submitMs": 0, "waitMs": 0},
+      "decode": {"count": 0, "totalMs": 0, "submitMs": 0, "waitMs": 0},
+      "sampling": {"count": 0, "totalMs": 0, "submitMs": 0, "waitMs": 0}
+    },
+    "byPurpose": {
+      "kv": {"calls": 0, "bytes": 0, "dispatches": 0, "reads": 0, "writes": 0},
+      "activation": {"calls": 0, "bytes": 0, "dispatches": 0, "reads": 0, "writes": 0},
+      "logits": {"calls": 0, "bytes": 0, "dispatches": 0, "reads": 0, "writes": 0},
+      "input": {"calls": 0, "bytes": 0, "dispatches": 0, "reads": 0, "writes": 0},
+      "other": {"calls": 0, "bytes": 0, "dispatches": 0, "reads": 0, "writes": 0}
+    },
+    "logicalBytesTotal": 0,
+    "note": "observedDevice stays unknown until a browser reports graph devices; requesting NPU is not evidence."
+  },
+  "pending": [
+    "Real WebNN synthetic round-trip paired runs (at least 5 pairs per size, alternating order) on a verified device.",
+    "Model KV host-versus-resident A/B on a verified NPU (existing FP16 KV probe).",
+    "Work-laptop NPU verification; earlier runs reported CPU despite requesting NPU."
+  ]
+}

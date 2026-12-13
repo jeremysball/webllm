@@ -8,6 +8,14 @@ import { createDecodeTimings } from './webnn-timing.js';
 import { createInt4Model } from './onnx-int4.js';
 import { cachedInt4 } from './onnx-int4-source.js';
 import {runPinnedKV} from './components/webnn-kv-probe.ts';
+import {evaluateDiagnosticPreflight}
+  from './components/webnn-diagnostic-recovery.ts';
+import {createBenchmarkCounters, classifyTensorPurpose}
+  from './webnn-instrumentation.js';
+
+// Opt-in benchmark counters are disabled unless a benchmark run supplies
+// enabled counters; the shared disabled instance records nothing.
+const DISABLED_COUNTERS = createBenchmarkCounters();
 
 const modelFiles = __ONNX_FILES__;
 const contextLimit = 4096;
@@ -160,7 +168,7 @@ export function classifyONNXFailure(error) {
 }
 
 
-async function generate(tokens, limit, onStatus, onToken, signal, preset, synthetic = false, preparedTurn, backend = 'webnn') {
+async function generate(tokens, limit, onStatus, onToken, signal, preset, synthetic = false, preparedTurn, backend = 'webnn', counters = DISABLED_COUNTERS) {
   signal.throwIfAborted();
 
   const promptLength = tokens.length;
@@ -168,6 +176,7 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
   const initStart = performance.now();
   const turn = preparedTurn ?? await int4?.begin(promptLength + limit, signal, onStatus);
   const cpu = backend === 'onnx-cpu';
+  counters.setRequestedDevice(cpu ? 'cpu' : 'npu');
   const contextInfo = { preset,
     requestedDevice: cpu ? 'cpu' : 'npu',
     executionProvider: cpu ? 'wasm' : 'webnn',
@@ -194,7 +203,8 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
       try {
         if (turn) {
           for (let j = 0; j < tokens.length; j++) {
-            logits = await turn.step(tokens[j], j === tokens.length - 1, signal);
+            logits = (await counters.timed(stage === 'Prefill' ? 'prefill' : 'decode',
+              () => turn.step(tokens[j], j === tokens.length - 1, signal))).value;
             if (stage === 'Prefill' && j < tokens.length - 1) {
               onToken({ prompt: { total: promptLength, processed: j + 1 }, tokens: 0 });
             }
@@ -204,10 +214,15 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
         } else {
           const feeds = makeInputs(tokens, pastLength, cache);
           let next;
-          const sessionStart = performance.now();
           try {
-            next = await model.run(feeds);
-            run.sessionMs = performance.now() - sessionStart;
+            const timedRun = await counters.timed(
+              stage === 'Prefill' ? 'prefill' : 'decode', () => model.run(feeds));
+            next = timedRun.value;
+            if (timedRun.completionMs !== null) {
+              run.sessionMs = timedRun.completionMs;
+              run.submitMs = timedRun.submitMs;
+              run.waitMs = timedRun.waitMs;
+            }
           }
           finally {
             Object.values(feeds).forEach(tensor => tensor.dispose());
@@ -218,6 +233,14 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
           cache = next;
           run.hostCacheBytes = Object.values(cache).reduce((bytes, tensor) =>
             bytes + (tensor.location === 'cpu' ? tensor.data.byteLength : 0), 0);
+          if (counters.enabled) {
+            counters.observeDevices(dispatches?.report().devices);
+            for (const [name, tensor] of Object.entries(cache)) {
+              counters.recordCall(tensor.location === 'cpu' ? 'read' : 'dispatch',
+                classifyTensorPurpose(name, tensor),
+                tensor.location === 'cpu' ? tensor.data.byteLength : 0);
+            }
+          }
         }
       } catch (error) {
         failed = true;
@@ -226,16 +249,29 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
           ...classifyONNXFailure(error)}});
         throw error;
       }
-      Object.assign(run, {ms:performance.now() - runStart}, dispatches?.report());
+      const dispatchReport = dispatches?.report();
+      Object.assign(run, {ms:performance.now() - runStart}, dispatchReport);
+      if (counters.enabled) {
+        counters.observeDevices(dispatchReport?.devices);
+        if (stage === 'Prefill') counters.noteWarmFirstToken(run.ms);
+      }
       if (cpu) {
         run.devices = ['cpu'];
         run.placementBasis = 'wasm-only-session';
       }
       const values = new Float16Array(logits.data.buffer, logits.data.byteOffset, logits.data.length);
-      let best = 0;
-      for (let j = 1; j < values.length; j++) if (values[j] > values[best]) best = j;
+      const best = (await counters.timed('sampling', () => {
+        let found = 0;
+        for (let j = 1; j < values.length; j++) if (values[j] > values[found]) found = j;
+        return found;
+      })).value;
       logits.dispose();
-      if (stage==='Decode') run.steady=(!synthetic && (best===1 || best===64019)) ? timing.report() : timing.add(performance.now()-runStart);
+      if (stage==='Decode') {
+        const decodeMs = performance.now() - runStart;
+        counters.noteDecode(decodeMs);
+        run.steady = (!synthetic && (best === 1 || best === 64019)) ?
+          timing.report() : timing.add(decodeMs);
+      }
       signal.throwIfAborted();
       if (synthetic) {
         if (stage === 'Decode') run.steady = timing.report();
@@ -340,11 +376,15 @@ export async function preflightWebNNBenchmark(id, signal, onStatus, event, backe
   const previousBinary = ort.env.wasm.wasmBinary;
   let turn;
   try {
+    const counters = createBenchmarkCounters({enabled:true});
+    counters.setRequestedDevice(cpu ? 'cpu' : 'npu');
+    const loadStart = performance.now();
     const reused = Boolean(await loadONNX(onStatus, () => {}, signal, id,
       run=>event({run}), {source, read, wasm}, backend));
     if (quantized) {
       const initStart = performance.now();
-      turn = await int4.begin(int4Slots, signal, onStatus, {exactCapacity:true});
+      turn = (await counters.timed('compile',
+        () => int4.begin(int4Slots, signal, onStatus, {exactCapacity:true}))).value;
       event({run:{stage:turn.rebuilt?'INT4 compiling and preparing KV':'INT4 preparing KV',
         ms:performance.now()-initStart, setup:true, promptTokens: fixedPrompt.length,
         requestedSlots:int4Slots, capacity:turn.capacity}});
@@ -354,7 +394,10 @@ export async function preflightWebNNBenchmark(id, signal, onStatus, event, backe
       requestedDevice: cpu ? 'cpu' : 'npu', preset:id, backend,
       wasmConfiguredThreads: ort.env.wasm.numThreads,
       crossOriginIsolated: globalThis.crossOriginIsolated === true,
+      instrumentation: counters,
     };
+    counters.noteColdLoad(reused && !turn?.rebuilt ? 0 :
+      performance.now() - loadStart);
     return {setup, takeTurn:()=>turn, close(){const active=turn; turn=undefined; active?.dispose();}};
   } catch {
     turn?.dispose();
@@ -373,8 +416,61 @@ export async function runWebNNBenchmark(prepared, signal, onStatus, event) {
   const preset=prepared?.setup.preset, turn=prepared?.takeTurn();
   if (!(model && preset === 'k2-onnx') && !(int4 && turn && preset === 'k2-onnx-int4'))
     throw new Error('WebNN benchmark must complete local preflight before launch.');
-  await generate(fixedPrompt, fixedOutput, onStatus, event, signal, preset, true, turn, prepared.setup.backend);
+  const counters = prepared.setup.instrumentation ??
+    createBenchmarkCounters({enabled:true});
+  counters.setRequestedDevice(prepared.setup.backend === 'onnx-cpu' ? 'cpu' : 'npu');
+  await generate(fixedPrompt, fixedOutput, onStatus, event, signal, preset, true, turn,
+    prepared.setup.backend, counters);
+  prepared.setup.instrumentationSnapshot = counters.snapshot();
   return prepared.setup;
+}
+
+async function savedRuntime() {
+  const url = new URL(wasmURL());
+  const version = document.querySelector('meta[name="onnx-runtime-version"]');
+  if (!version?.content) return null;
+  url.searchParams.set('version', version.content);
+  const scope = new URL('./', document.baseURI).pathname;
+  const runtime = await caches.match(url, {
+    cacheName:'k2-horizon-runtimes:' + scope,
+  });
+  return runtime?.ok ? runtime : null;
+}
+
+// One preflight for the paired FP16 KV diagnostic: browser support, a real
+// WebNN context (probed and destroyed), saved files, the saved runtime, and
+// a capacity/memory estimate — checked before any weights are staged, arms
+// run sequentially. KV bytes are the 1024-slot baseline cache
+// (28 layers × K+V × 8 heads × 1024 slots × 64 channels × 2 bytes).
+export async function preflightFP16KV(signal) {
+  const hasMl = Boolean(navigator.ml);
+  const hasFloat16 = typeof Float16Array !== 'undefined';
+  let files = 'unknown';
+  try {
+    files = await cachedFP16(selectedONNXSource(), signal) ? 'pass' : 'fail';
+  } catch { files = 'fail'; }
+  signal.throwIfAborted();
+  let runtime = 'unknown';
+  try {
+    runtime = await savedRuntime() ? 'pass' : 'fail';
+  } catch { runtime = 'fail'; }
+  signal.throwIfAborted();
+  let context = 'unknown';
+  if (hasMl) {
+    try {
+      const probe = await navigator.ml.createContext({deviceType: 'npu'});
+      probe?.destroy?.();
+      context = 'pass';
+    } catch { context = 'fail'; }
+  }
+  signal.throwIfAborted();
+  const stagingBytes = modelFiles.reduce(
+    (sum, file) => sum + (Number.isFinite(file.bytes) ? file.bytes : 0), 0);
+  return evaluateDiagnosticPreflight({
+    ml: hasMl, float16: hasFloat16, context, files, runtime,
+    capacityTokens: 1024, stagingBytes,
+    kvBytes: 28 * 2 * 8 * 1024 * 64 * 2,
+  });
 }
 
 export async function runFP16KV(reverse, signal, progress, handoff, report) {
@@ -382,18 +478,21 @@ export async function runFP16KV(reverse, signal, progress, handoff, report) {
     throw new Error('FP16 WebNN is unavailable.');
   }
   const source = selectedONNXSource();
-  const read = await cachedFP16(source, signal);
+  const saved = await cachedFP16(source, signal);
   signal.throwIfAborted();
-  if (!read) throw new Error('Prepare this FP16 source before running.');
-  const url = new URL(wasmURL());
-  const version = document.querySelector('meta[name="onnx-runtime-version"]');
-  if (!version?.content) throw new Error('Missing saved runtime version.');
-  url.searchParams.set('version', version.content);
-  const scope = new URL('./', document.baseURI).pathname;
-  const runtime = await caches.match(url, {
-    cacheName:'k2-horizon-runtimes:' + scope,
-  });
-  if (!runtime?.ok) throw new Error('Saved WebNN runtime is missing.');
+  if (!saved) throw new Error('Prepare this FP16 source before running.');
+  // Fresh cache match per read: each arm stages its own copy, and a consumed
+  // Response body cannot be read a second time.
+  const cache = await caches.open('k2-onnx-export-v1');
+  const read = async path => {
+    signal.throwIfAborted();
+    const file = modelFiles.find(entry => entry.path === path) ?? {path};
+    const response = await cache.match(onnxCacheKey(source.id, file));
+    if (!response) throw new Error('Prepare model and retry.');
+    return response;
+  };
+  const runtime = await savedRuntime();
+  if (!runtime) throw new Error('Saved WebNN runtime is missing.');
   signal.throwIfAborted();
   await releaseONNX();
   await paintCheckpoint(signal);
