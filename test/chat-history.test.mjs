@@ -48,3 +48,14 @@ test('chat entries filter array-shaped history by role', () => {
     chatEntries({ messages, entries: undefined }),
     messages.slice(0, 4));
 });
+
+test('chat entries reject prototype keys as roles', () => {
+  const messages = [
+    { role: 'toString', content: 'a' },
+    { role: 'constructor', content: 'b' },
+    { role: 'user', content: 'c' },
+  ];
+  assert.deepEqual(
+    chatEntries({ messages, entries: undefined }),
+    [{ role: 'user', content: 'c' }]);
+});

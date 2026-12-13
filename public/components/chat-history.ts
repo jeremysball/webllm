@@ -30,5 +30,6 @@ export function chatEntries(saved: SavedChat): unknown[] {
   if (saved.entries !== undefined) return saved.entries;
   return saved.messages.filter(entry =>
     typeof entry === 'object' && entry !== null && 'role' in entry &&
-    typeof entry.role === 'string' && entry.role in ENTRY_ROLES);
+    typeof entry.role === 'string' &&
+    Object.hasOwn(ENTRY_ROLES, entry.role));
 }
