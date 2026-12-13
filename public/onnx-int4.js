@@ -1,4 +1,5 @@
 import * as ort from 'onnxruntime-web/all';
+import {runSingleRowSpan} from './components/onnx-span.ts';
 import { layout } from './onnx-int4-source.js';
 import { inputCheckpoint, paintCheckpoint } from './ui-checkpoint.js';
 
@@ -85,7 +86,6 @@ export function createInt4Model(context, read, onStatus) {
     const past = [];
     const shared = {};
     let position = 0;
-    let layersMs = 0, headMs = 0;
     function dispose() {
       for (const outputs of past.splice(0)) {
         outputs?.present_key.dispose();
@@ -104,7 +104,7 @@ export function createInt4Model(context, read, onStatus) {
 
     const mask = new Float16Array(capacity).fill(-65504);
     const cos = new Float16Array(channels), sin = new Float16Array(channels);
-    async function step(id, wantLogits, signal) {
+    async function step(id, wantLogits, signal, cost) {
       signal.throwIfAborted();
       if (position >= capacity) throw new Error('INT4 context capacity exceeded.');
       mask[capacity - position - 1] = 0;
@@ -118,13 +118,13 @@ export function createInt4Model(context, read, onStatus) {
       context.writeTensor(shared.sin.mlTensor, sin);
       let hidden = new ort.Tensor('float16', embeddings.subarray(id * hiddenSize, (id + 1) * hiddenSize), [1, hiddenSize]);
       try {
-        layersMs = headMs = 0;
         const layerStart = performance.now();
         for (let layer = 0; layer < blocks.length; layer++) {
           signal.throwIfAborted();
           const previous = past[layer];
           const next = await blocks[layer].run({ hidden, cos: shared.cos, sin: shared.sin, mask: shared.mask,
             past_key: previous?.present_key ?? shared.zero, past_value: previous?.present_value ?? shared.zero });
+          cost.layerRuns++;
           hidden.dispose();
           hidden = next.output;
           previous?.present_key.dispose();
@@ -134,17 +134,23 @@ export function createInt4Model(context, read, onStatus) {
             throw new Error('This runtime returned the KV cache in host memory. Select the FP16 model for compatibility.');
           }
         }
-        layersMs = performance.now()-layerStart;
+        cost.layersMs += performance.now()-layerStart;
         position++;
         if (wantLogits) {
           const headStart = performance.now();
           const result = await head.run({ hidden });
-          headMs = performance.now()-headStart;
+          cost.headRuns++;
+          cost.headMs += performance.now()-headStart;
           return result[head.outputNames[0]];
         }
       } finally { hidden.dispose(); }
     }
-    return { step, dispose, capacity, rebuilt, cost:()=>({layersMs,headMs,layerRuns:blocks.length}), deviceCacheBytes: layers * 2 * heads * capacity * channels * 2 };
+    return {
+      run: (tokens, signal, progress) =>
+        runSingleRowSpan(tokens, signal, step, progress),
+      dispose, capacity, rebuilt,
+      deviceCacheBytes: layers * 2 * heads * capacity * channels * 2,
+    };
   }
   return { begin, release };
 }

@@ -193,20 +193,18 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
       let logits;
       try {
         if (turn) {
-          for (let j = 0; j < tokens.length; j++) {
-            logits = await turn.step(tokens[j], j === tokens.length - 1, signal);
-            if (stage === 'Prefill' && j < tokens.length - 1) {
-              onToken({ prompt: { total: promptLength, processed: j + 1 }, tokens: 0 });
-            }
-          }
+          const result = await turn.run(tokens, signal, processed =>
+            onToken({prompt: {total: promptLength, processed}, tokens: 0}));
+          logits = result.logits;
           run.deviceCacheBytes = turn.deviceCacheBytes;
-          if(stage==='Decode') Object.assign(run, turn.cost());
+          Object.assign(run, result.cost);
         } else {
           const feeds = makeInputs(tokens, pastLength, cache);
           let next;
           const sessionStart = performance.now();
           try {
             next = await model.run(feeds);
+            run.sessionRuns = 1;
             run.sessionMs = performance.now() - sessionStart;
           }
           finally {
