@@ -3,9 +3,9 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 
-const revision = 'ec88f03abfb7cd371a79e77b5cff7c54ff6321da';
+const revision = '80a4581dc8c95c0e5979688530a0c80b4264bfc2';
 const files = {
-  'src/cold-press.mjs': '9da749eea67a71decf7344e819b04dfaf7d8157f2fd1ee10915701a7c5958490',
+  'src/cold-press.mjs': '002a8b299e0334dfb123dbf461a3b5826c8334bdd7e0209276d78d68fae26e4e',
   'src/overdrive.mjs': '317e42d4e6f6293a8b9926701f9c0aef859283eb2aab7c1249181fca13d4eaef',
   'src/activity-glass.mjs': '1b49ac92bbb59f5ed55a61ea9badd279c86135955e126fb768a826d773942194',
   'src/model-finishes.mjs': '8aaf87e0884d2f01264f81a08ed7ba5448dbccd6b2c633770e795ba55836b8b7',
