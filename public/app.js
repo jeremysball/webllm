@@ -33,7 +33,9 @@ import { hasSavedInt4Pack } from './components/int4-pack-cache.ts';
 import { preparationSource } from './components/model-receipt.ts';
 import {formatFP16KVProgress} from './components/webnn-pair-progress.ts';
 import {bindModelPreparation} from './components/model-prepare-controls.ts';
-import { acquireGGUF, prepareGGUF } from './components/prepare-gguf.ts';
+import {
+  acquireGGUF, getModelOrDownloadLocked, prepareGGUF,
+} from './components/prepare-gguf.ts';
 import './components/model-prepare-details.ts';
 import './components/omp-session/trust-notice.ts';
 import {ompK2LoadOptions} from './components/omp-provider/k2.ts';
@@ -909,14 +911,14 @@ terminalPrepare.addEventListener('click', async () => {
       m.validate() === 'valid';
     const saved = (await manager.getModels()).find(compatible);
     signal.throwIfAborted();
-    const cached = saved ?? await manager.getModelOrDownload({url: entry.url},
-      {signal, progressCallback: ({loaded, total}) => {
+    const cached = saved ?? await getModelOrDownloadLocked(manager, entry,
+      signal, ({loaded, total}) => {
         if (signal.aborted || !Number.isFinite(loaded) ||
             !Number.isFinite(total) || total <= 0 || loaded < 0) return;
         terminalModelTransfer.max = total;
         terminalModelTransfer.value = Math.min(loaded, total);
         terminalModelTransfer.hidden = false;
-      }});
+      });
     terminalModelTransfer.hidden = true;
     signal.throwIfAborted();
     if (!compatible(cached)) throw new Error('Invalid local K2 Q4 package.');

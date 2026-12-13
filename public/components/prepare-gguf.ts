@@ -220,6 +220,23 @@ export async function acquireGGUF(
   });
 }
 
+// The terminal Prepare path in app.js keeps its own compatible-cache
+// check (url, catalog size and validity) and progress wiring, but its
+// cache lookup plus download (getModelOrDownload) goes through this
+// wrapper so it serializes on the same per-URL lock as acquireGGUF
+// and prepareGGUF. Without it, a terminal prepare in one tab could
+// download into the same cache entries while a chat prepare in
+// another tab holds a lock this path never requests.
+export async function getModelOrDownloadLocked(
+  manager: Pick<ModelManager, 'getModelOrDownload'>,
+  source: { readonly url: string }, signal: AbortSignal,
+  onProgress: (update: { loaded: number; total: number }) => void,
+): Promise<Model> {
+  return withGGUFLock(source.url, signal, () =>
+    manager.getModelOrDownload({ url: source.url },
+      { signal, progressCallback: onProgress }));
+}
+
 // A read-only look at what browser storage already holds, so diagnostics can
 // say what is saved before anything was prepared this session. It lists only:
 // no download, no removal, no worker. A failed read is rethrown, and the
