@@ -2,6 +2,34 @@ import type { Model, ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
 import type { OwnerRecorder } from './runtime-diagnostics.js';
 
+// Cross-tab guard for the cache lookup plus download sequence in this
+// module. Two tabs preparing the same GGUF could otherwise both miss the
+// cache and download into the same entries at once. The lock name is
+// scoped by the model URL, which is also the key wllama matches saved
+// models on, so different models still prepare in parallel across tabs
+// while the same model is serialized. Entry ids are not available on
+// these paths (prepareGGUF receives only the URL and cacheGGUF only url
+// and bytes), and for cache purposes the URL identifies the model.
+//
+// Environments without navigator.locks (older browsers, insecure
+// contexts, some test runners) run unlocked, exactly as before. The
+// caller's signal goes to locks.request, so aborting while queued
+// rejects promptly and the callback never runs. Browsers that ignore
+// that option still stop at the throwIfAborted check in
+// findPreparedGGUF before any download starts.
+function ggufLockName(url: string): string {
+  return `gguf-download:${url}`;
+}
+
+function withGGUFLock<T>(
+  url: string, signal: AbortSignal, work: () => Promise<T>,
+): Promise<T> {
+  if (!('locks' in navigator)) return work();
+  const locks = navigator.locks;
+  if (typeof locks.request !== 'function') return work();
+  return locks.request(ggufLockName(url), { signal }, () => work());
+}
+
 export class GGUFCatalogSizeMismatch extends Error {
   constructor(expected: number, actual: number, files: readonly string[]) {
     const entries = files.flatMap(name => [name, `__metadata__${name}`]);
@@ -32,7 +60,8 @@ export async function prepareGGUF(
 ): Promise<void> {
   recorder?.startPreparation({ engineLoaded });
   try {
-    await acquire(manager, url, signal, run, recorder, expectedBytes);
+    await withGGUFLock(url, signal, () =>
+      acquire(manager, url, signal, run, recorder, expectedBytes));
   } catch (error) {
     recorder?.fail(error);
     throw error;
@@ -115,6 +144,15 @@ export interface GGUFSource {
 // before downloading, because wllama returns valid same-URL entries
 // unfetched and loadModel would otherwise fail on every retry.
 export async function cacheGGUF(
+  manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
+  source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder | undefined,
+  onProgress: (update: { loaded: number; total: number }) => void,
+): Promise<Model> {
+  return withGGUFLock(source.url, signal, () =>
+    cacheDownload(manager, source, signal, recorder, onProgress));
+}
+
+async function cacheDownload(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
   source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder | undefined,
   onProgress: (update: { loaded: number; total: number }) => void,
