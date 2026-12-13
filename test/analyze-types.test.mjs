@@ -4,6 +4,7 @@ import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 
 test('analyzer rejects any and long lines, not harmless type syntax', () => {
   const dir = mkdtempSync(join(tmpdir(), 'webllm-analyzer-'));
@@ -42,6 +43,34 @@ test('analyzer rejects any and long lines, not harmless type syntax', () => {
     ].join('\n'));
     assert.equal(good.status, 0, good.stderr);
     assert.equal(good.stderr, '');
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('full run inspects a root file first reached through an import', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'webllm-analyzer-roots-'));
+  try {
+    writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler',
+        allowImportingTsExtensions: true, lib: ['DOM', 'ES2022'],
+        types: [], strict: true, noEmit: true,
+      },
+      include: ['*.ts'],
+    }));
+    writeFileSync(join(dir, 'a-main.ts'),
+      "import {leak} from './z-fixture.ts';\nexport const main = leak;\n");
+    writeFileSync(join(dir, 'z-fixture.ts'),
+      'export const leak = JSON.parse("{}");\n');
+    const analyzer = fileURLToPath(
+      new URL('../scripts/analyze-types.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [analyzer],
+      {cwd: dir, encoding: 'utf8'});
+    assert.ifError(result.error);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr,
+      /z-fixture\.ts:1:\d+ declaration resolves to any/);
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }

@@ -23,6 +23,12 @@ interface Manifest {
   files: readonly string[];
 }
 
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+const parseJson: (text: string) => unknown = JSON.parse;
+
 function isPath(path: string): boolean {
   if (!path || path.length > maxPathBytes || path.startsWith('/') ||
       path.includes('\\') || path.includes('?') || path.includes('#') ||
@@ -37,7 +43,7 @@ function parseManifest(value: unknown): Manifest {
   }
   const entry = 'entry' in value ? value.entry : undefined;
   const list = 'files' in value ? value.files : undefined;
-  if (typeof entry !== 'string' || !Array.isArray(list)) {
+  if (typeof entry !== 'string' || !isUnknownArray(list)) {
     throw new Error('The OMP CLI manifest is malformed.');
   }
   if (!isPath(entry) || entry.startsWith('omp/native/')) {
@@ -113,7 +119,7 @@ export async function loadOmpCliAssets({
     manifestResponse, maxManifestBytes, 'The OMP CLI manifest');
   let raw: unknown;
   try {
-    raw = JSON.parse(new TextDecoder().decode(manifestBytes));
+    raw = parseJson(new TextDecoder().decode(manifestBytes));
   } catch {
     throw new Error('The OMP CLI manifest is not JSON.');
   }
