@@ -21,12 +21,26 @@ function ggufLockName(url: string): string {
   return `gguf-download:${url}`;
 }
 
+// The lock host is described structurally so a runtime navigator whose
+// locks is absent, null or undefined (whatever the lib types promise)
+// is handled typed, without a cast.
+interface LockHost {
+  readonly locks?: LockManager | null | undefined;
+}
+
+function requestableLocks(host: LockHost): LockManager | undefined {
+  const locks = host.locks;
+  if (!locks || typeof locks.request !== 'function') return undefined;
+  return locks;
+}
+
 function withGGUFLock<T>(
   url: string, signal: AbortSignal, work: () => Promise<T>,
 ): Promise<T> {
-  if (!('locks' in navigator)) return work();
-  const locks = navigator.locks;
-  if (typeof locks.request !== 'function') return work();
+  const locks = requestableLocks(navigator);
+  if (!locks) return work();
+  // A locks.request that rejects (for example an abort while queued)
+  // propagates: falling back to unlocked work would race the holder.
   return locks.request(ggufLockName(url), { signal }, () => work());
 }
 
