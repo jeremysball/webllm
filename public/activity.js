@@ -52,6 +52,11 @@ export function activity(changed = () => {}) {
   return state;
 }
 
+// A token can arrive after the start timestamp of the pending frame.
+export function pulseEnergy(frameTime, pulseTime) {
+  return Math.min(1, Math.max(0, 1 - (frameTime - pulseTime) / 480));
+}
+
 export function attachActivity(canvas) {
   const g = canvas?.getContext('2d');
   if (!g) return activity();
@@ -63,7 +68,7 @@ export function attachActivity(canvas) {
   let tilt = 0, target = 0;
   function lean(value) {
     if (reduced.matches || state.phase !== 'idle') return;
-    target = value;
+    target = Number.isFinite(value) ? Math.min(1, Math.max(-1, value)) : 0;
     schedule();
   }
   const labels = {
@@ -84,7 +89,7 @@ export function attachActivity(canvas) {
       return;
     }
     last = time;
-    const energy = Math.max(0, 1 - (time - pulse) / 480);
+    const energy = pulseEnergy(time, pulse);
     try {
       tilt = moving ? tilt + (target - tilt)*.28 : target;
       paint({

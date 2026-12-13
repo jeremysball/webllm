@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activity} from '../public/activity.js';
+import {activity, pulseEnergy} from '../public/activity.js';
 import {completeChat} from '../public/components/generation.ts';
 
 test('ONNX loading, prefill and output follow model reports', () => {
@@ -47,4 +47,10 @@ test('wllama deltas without counts drive the same display and stop cleanly', asy
   assert.equal(a.phase,'idle');
   a.begin();
   assert.deepEqual([a.phase, a.pulses, a.fraction], ['loading',0,null]);
+});
+
+test('a token after frame start cannot overdrive or hide the lens', () => {
+  assert.equal(pulseEnergy(90, 100), 1);
+  assert.equal(pulseEnergy(340, 100), .5);
+  assert.equal(pulseEnergy(900, 100), 0);
 });
