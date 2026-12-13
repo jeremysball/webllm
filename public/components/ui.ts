@@ -6,6 +6,7 @@ import './terminal-package-settings';
 import './int4-source-settings';
 import './runtime-picker';
 import './theme-toggle';
+import './web-search';
 
 const root = document.documentElement;
 
