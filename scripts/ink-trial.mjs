@@ -1,4 +1,4 @@
-// Optional private components are read only by this local build. They are
+// The trial resolves its pinned components at build time. They are
 // resolved against the app's Lit and Web Awesome versions, never a CDN.
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -33,7 +33,7 @@ async function sources() {
       const git = args=>execFileSync('git',['-C',temp,...args],{stdio:'inherit'});
       git(['init','-q']);
       git(['fetch','--quiet','--depth=1',process.env.LUSTREWARE_REMOTE ||
-        'git@github.com:jeremysball/design-system.git',revision]);
+        'https://github.com/jeremysball/design-system.git',revision]);
     }
     return execFileSync('git',['-C',temp,'show',revision+':'+path+'/'+file]);
   };

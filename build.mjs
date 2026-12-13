@@ -208,7 +208,7 @@ const release = hash.digest('hex');
 const wasmHash = fileInfo['runtime/ort-wasm-simd-threaded.jsep.wasm'].hash;
 await publish(new URL('index.bundled.html', publicDirectory),
   html.replace('<head>', `<head>
-  ${trial.css ? '<meta name="local-ink-trial" content="private">' : ''}
+  ${trial.css ? '<meta name="ink-glass-trial" content="enabled">' : ''}
   <meta name="offline-release" content="${release}">
   <meta name="gguf-runtime-version" content="${fileInfo['runtime/wasm/wllama.wasm'].hash}">
   <meta name="onnx-runtime-version" content="${wasmHash}">`));

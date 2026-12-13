@@ -7,8 +7,11 @@ import {
 
 const out = process.argv[2] || '_site';
 await mkdir(out); // A stale artifact is an error, not something to publish.
-if ((await readFile('public/index.bundled.html', 'utf8')).includes('name="local-ink-trial"')) {
-  throw Error('Local trial. Run npm run build before packaging Pages.');
+const html = await readFile('public/index.bundled.html', 'utf8');
+const trial = html.includes('name="ink-glass-trial"');
+if (trial !== (process.argv[3] === '--trial-funnel') ||
+    html.includes('name="local-ink-trial"')) {
+  throw Error('Build and target differ. Use npm run build for Pages or npm run trial:funnel.');
 }
 const sw = await readFile('public/sw.bundled.js', 'utf8');
 const array = label => JSON.parse(sw.match(new RegExp(
@@ -78,5 +81,5 @@ for (const [target,source] of copies) {
   await mkdir(dirname(destination),{recursive:true});
   await copyFile(source,destination);
 }
-console.log('Allowlisted Pages artifact',copies.size,'files',
+console.log('Allowlisted static artifact',copies.size,'files',
   (await readdir(out)).join(' '));

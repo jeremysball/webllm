@@ -40,15 +40,24 @@ to replay the latest turn. Timing follows text updates from the browser
 runtime, which can contain multiple tokens. The trace stays in memory
 and never enters chat history or model context.
 
-The trial loads private components from the design system at
+The trial loads components from the design system at
 `64b3e7646bcfed4d94e2ba42d084f2069de70ce2` on `study/ink-glass`.
 It looks for a sibling `../design-system` checkout with the components,
-then tries a temporary fetch via GitHub SSH. To use another checkout,
+then tries a temporary fetch via HTTPS. To use another checkout,
 run `LUSTREWARE_DIR=/path/to/design-system npm run trial`. Set
 `LUSTREWARE_REMOTE` to use a different Git remote for the fetch.
-The build checks the source hashes. Keep the resulting bundle local.
-The standard build above offers Edge, Cut, Vivid and Off without private
-components or glass.
+The build checks the source hashes.
+The standard build above offers Edge, Cut, Vivid and Off without the glass library.
+
+### Share this trial with Tailscale Funnel
+
+Run `npm run trial:funnel` on the host after `npm ci`. This makes the trial
+public on HTTPS port 8443. Open the URL printed by Tailscale. The root
+redirects to `/wllama/`. Leave the process running and stop it with Ctrl+C.
+It refuses to use an occupied port. It only serves the generated static
+app and public runtime files. Model downloads run in the visitor's browser.
+Search, host files and locally prepared model exports are excluded.
+The regular Pages package stays separate.
 
 ## Optional local assets
 
