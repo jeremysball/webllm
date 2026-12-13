@@ -22,6 +22,10 @@ import {
 import {
   downloadProgressLabel,
 } from './components/app-download-progress.ts';
+import {
+  localModelDecision, localModelLoadOptions, missingChatTemplateError,
+  webgpuAdapterError,
+} from './components/local-model-load.ts';
 import { isProjectEntry, projectExclusions } from './components/project-entry.ts';
 import { paintCheckpoint } from './ui-checkpoint.js';
 import { bindONNXSourceControls, onnxCacheKey } from './onnx-source.js';
@@ -724,15 +728,15 @@ document.querySelector('#save-webnn-benchmark')?.addEventListener('click', () =>
 });
 
 async function loadLocalModel(entry, device, signal) {
-  const modelKey = `${device}/${entry.id}`;
-  setStatus(loadedModel === modelKey ? 'Starting the local run…' : 'Checking model cache…');
+  const decision = localModelDecision(loadedModel, device, entry.id);
+  setStatus(decision.statusText);
   await onnx?.releaseONNX();
-  if (device === 'gpu' && !(await navigator.gpu?.requestAdapter())) {
-    throw new Error('No WebGPU adapter is available. Select CPU (Wasm).');
-  }
+  const adapterError = webgpuAdapterError(device,
+    device !== 'gpu' || Boolean(await navigator.gpu?.requestAdapter()));
+  if (adapterError !== null) throw new Error(adapterError);
 
-  if (loadedModel !== modelKey) {
-    if (loadedModel) {
+  if (decision.needsLoad) {
+    if (decision.needsEviction) {
       await engine.exit();
       engine = undefined;
       loadedModel = undefined;
@@ -742,21 +746,16 @@ async function loadLocalModel(entry, device, signal) {
     signal.throwIfAborted();
     await showModelPhase('Initializing local model…', signal);
     try {
-      await instance.loadModel(cached, {
-        n_ctx: entry.contextTokens,
-        jinja: true,
-        ...(entry.name.startsWith('K2 Horizon') ? { default_template_kwargs: { reasoning_effort: 'low' } } : {}),
-        ...(device === 'cpu' ? { n_gpu_layers: 0 } : {}),
-      });
-      if (!instance.getChatTemplate()) {
-        throw new Error(`${entry.name} has no embedded chat template. Select another model.`);
-      }
+      await instance.loadModel(cached, localModelLoadOptions(entry, device));
+      const templateError = missingChatTemplateError(
+        entry.name, instance.getChatTemplate());
+      if (templateError !== null) throw new Error(templateError);
     } catch (error) {
       engine = undefined;
       await instance.exit();
       throw error;
     }
-    loadedModel = modelKey;
+    loadedModel = decision.modelKey;
     signal.throwIfAborted();
   }
 
