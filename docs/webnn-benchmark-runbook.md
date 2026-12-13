@@ -150,8 +150,10 @@ Keep these separate in every report:
   collector may hit mixed-content blocking. A future run should terminate
   HTTPS at the collector with a locally trusted certificate (for example
   mkcert with its CA installed in the OS/browser trust store) and pass an
-  `https://` base URL; the runner accepts HTTPS base URLs and still
-  refuses non-loopback HTTP. Verify the exact mixed-content behaviour on
+  `https://` loopback base URL; the runner accepts only loopback hosts
+  (127.0.0.1, localhost, ::1) over either scheme and refuses every
+  non-loopback base URL, so the pairing token cannot be sent off-machine.
+  Verify the exact mixed-content behaviour on
   the target browser before relying on it.
 - WebNN needs the browser's WebNN feature enabled for the origin
   (Chrome/Edge settings or flags such as `WebNNFromJS`, depending on

@@ -17,7 +17,7 @@ export const RETRYABLE_ERROR_CODES = ['timeout', 'runner-error'];
 
 const JOB_FIELDS = new Set(['schema', 'presetId', 'params']);
 const RESULT_FIELDS = new Set(['schema', 'resultId', 'jobId', 'presetId', 'status',
-  'startedAt', 'finishedAt', 'metrics', 'errorCode', 'attempt']);
+  'startedAt', 'finishedAt', 'metrics', 'errorCode', 'attempt', 'leaseId']);
 const METRIC_KEY = /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/;
 const FORBIDDEN_METRIC_KEYS = new Set([
   'useragent', 'prompt', 'prompts', 'token', 'tokens', 'tokenid', 'tokenids',
@@ -126,6 +126,11 @@ export function validateResult(result) {
   }
   if (typeof result.jobId !== 'string' || !result.jobId || result.jobId.length > 128) {
     return {ok: false, code: 'invalid-result', field: 'jobId'};
+  }
+  if (result.leaseId !== undefined &&
+      (typeof result.leaseId !== 'string' || !result.leaseId ||
+       result.leaseId.length > 128)) {
+    return {ok: false, code: 'invalid-result', field: 'leaseId'};
   }
   if (!PRESET_IDS.includes(result.presetId)) {
     return {ok: false, code: 'unknown-preset', field: 'presetId'};

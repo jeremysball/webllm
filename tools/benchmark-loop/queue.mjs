@@ -31,6 +31,12 @@ function publicJob(job) {
   return {...job, params: structuredClone(job.params)};
 }
 
+// A lease must outlive the job it covers: jobs may declare timeoutMs up to
+// 120000, far beyond the default lease. The lease is therefore at least
+// timeoutMs plus a grace window, and holders may renew it (heartbeat)
+// while work continues past even that.
+const LEASE_GRACE_MS = 30000;
+
 export function createQueue({
   now = () => Date.now(), token, allowedOrigins = [],
   leaseMs = 30000, jobTtlMs = 300000, maxRetries = 3, backoffMs = 250,
@@ -46,6 +52,13 @@ export function createQueue({
     }
     if (!tokenMatches(presented, token)) return {ok: false, code: 'unauthorized'};
     return {ok: true};
+  }
+
+  function leaseDurationMs(job) {
+    const timeoutMs = job.params?.timeoutMs;
+    const coveredMs = Number.isInteger(timeoutMs) && timeoutMs > 0
+      ? timeoutMs + LEASE_GRACE_MS : 0;
+    return Math.max(leaseMs, coveredMs);
   }
 
   function sweep() {
@@ -88,9 +101,28 @@ export function createQueue({
       if (!next) return null;
       next.status = 'leased';
       next.leaseId = randomUUID();
-      next.leasedUntil = at + leaseMs;
+      next.leasedUntil = at + leaseDurationMs(next);
       next.attempts++;
       return {ok: true, job: publicJob(next)};
+    },
+    // Heartbeat: the current lease holder extends its lease. Only the
+    // holder of the live lease may renew; a stale holder (the job was
+    // re-leased after its lease lapsed) is rejected and cannot extend
+    // or later submit over the new holder's job.
+    renewLease(jobId, leaseId, auth) {
+      const gate = authorize(auth);
+      if (!gate.ok) return gate;
+      sweep();
+      const job = jobs.get(jobId);
+      if (!job) return {ok: false, code: 'unknown-job'};
+      if (job.status === 'cancelled') return {ok: false, code: 'job-cancelled'};
+      if (job.status === 'expired') return {ok: false, code: 'job-expired'};
+      if (job.status !== 'leased') return {ok: false, code: 'job-not-leased'};
+      if (!leaseId || leaseId !== job.leaseId) {
+        return {ok: false, code: 'lease-mismatch'};
+      }
+      job.leasedUntil = now() + leaseDurationMs(job);
+      return {ok: true, job: publicJob(job)};
     },
     submitResult(result, auth) {
       const gate = authorize(auth);
@@ -114,6 +146,14 @@ export function createQueue({
       }
       if (job.status !== 'leased') return {ok: false, code: 'job-not-leased'};
       if (job.presetId !== result.presetId) return {ok: false, code: 'preset-mismatch'};
+      // Ownership: only the current lease holder's result counts. A
+      // result from a previous holder (or with no lease identity) must
+      // not complete a job now leased to someone else. Exact-duplicate
+      // retries were already handled above, so offline resubmission of
+      // an accepted result stays idempotent.
+      if (!result.leaseId || result.leaseId !== job.leaseId) {
+        return {ok: false, code: 'lease-mismatch'};
+      }
       results.set(result.resultId, {hash, result: structuredClone(result)});
       if (result.status === 'failed' &&
           RETRYABLE_ERROR_CODES.includes(result.errorCode) &&

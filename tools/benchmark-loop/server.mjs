@@ -84,6 +84,20 @@ export function createCollectorServer({queue, token, allowedOrigins = []} = {}) 
         if (!out) { response.writeHead(204); return response.end(); }
         return sendJson(response, 200, {job: out.job});
       }
+      const renew = /^\/jobs\/([^/]+)\/lease\/renew$/.exec(path);
+      if (request.method === 'POST' && renew) {
+        const body = await readJson(request);
+        const out = queue.renewLease(decodeURIComponent(renew[1]),
+          body.leaseId, auth);
+        if (!out.ok) {
+          return sendJson(response,
+            out.code === 'unknown-job' ? 404 :
+            out.code === 'lease-mismatch' || out.code === 'job-not-leased' ? 409 :
+            out.code === 'unauthorized' ? 401 :
+            out.code === 'forbidden-origin' ? 403 : 400, out);
+        }
+        return sendJson(response, 200, out);
+      }
       if (request.method === 'POST' && path === '/results') {
         const out = queue.submitResult(await readJson(request), auth);
         if (!out.ok) {
