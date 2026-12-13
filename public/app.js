@@ -10,6 +10,9 @@ import {
 import {
   browserAvailabilityText, linuxAvailabilityText,
 } from './components/terminal-availability.ts';
+import {
+  chatEntries, savedChatFromValue,
+} from './components/chat-history.ts';
 import { isProjectEntry, projectExclusions } from './components/project-entry.ts';
 import { paintCheckpoint } from './ui-checkpoint.js';
 import { bindONNXSourceControls, onnxCacheKey } from './onnx-source.js';
@@ -159,18 +162,15 @@ let request;
 let stopPairedBenchmark;
 let projectDirectory;
 let openingFolder = false;
-let messages = [];
-let entries;
+let savedChat;
 try {
-  const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-  if (Array.isArray(saved)) messages = saved;
-  else if (Array.isArray(saved?.messages) && Array.isArray(saved.entries)) {
-    ({ messages, entries } = saved);
-  }
-} catch {}
-
-entries ??= messages.filter(entry => entry &&
-  ['user', 'assistant', 'tool', 'edit'].includes(entry.role));
+  savedChat = savedChatFromValue(
+    JSON.parse(localStorage.getItem(storageKey) || '[]'));
+} catch {
+  savedChat = { messages: [], entries: undefined };
+}
+let messages = savedChat.messages;
+let entries = chatEntries(savedChat);
 
 const historyView = transcript.parentElement;
 function followingTranscript() {
