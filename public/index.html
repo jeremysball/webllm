@@ -264,13 +264,21 @@
     #theme-toggle[aria-pressed=true] { color: var(--text); background: var(--control-fill) }
     main { padding-block: clamp(.75rem, 2.5vw, 2rem) 2.5rem }
 
+    .model-line {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: .5rem;
+      border-block: 1px solid var(--line);
+    }
+    #model-activity { width: 3rem; height: 3rem }
+    @media (forced-colors: active) { #model-activity { display: none } }
     .state-strip {
       position: relative;
       display: grid;
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      grid-template-columns: minmax(0, 1fr);
       gap: .5rem 1.5rem;
       padding-block: .75rem;
-      border-block: 1px solid var(--line);
     }
     .state-strip dt { color: var(--muted); font-size: .8125rem; font-weight: 600 }
     .state-strip dd { font: .8125rem/1.45 var(--mono); margin-top: .25rem }
@@ -639,9 +647,13 @@
     </div>
   </header>
   <main class="frame">
+    <div class="model-line">
     <dl class="state-strip" aria-label="Workbench state">
       <div><dt>Model</dt><dd id="runtime-summary"></dd></div>
     </dl>
+    <canvas width="96" height="96" id="model-activity"
+      role="img" aria-label="Model activity: Idle"></canvas>
+    </div>
     <div class="app-feedback">
       <div id="app-notice-home">
         <div class="app-notices" id="app-notices">

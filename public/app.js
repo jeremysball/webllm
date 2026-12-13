@@ -1,3 +1,4 @@
+import {attachActivity} from './activity.js';
 import { createWebNNReport } from './webnn-benchmark-report.js';
 import { completeChat, trackGeneration } from './generation.js';
 import { Wllama } from '@wllama/wllama';
@@ -67,6 +68,7 @@ try {
 } catch {}
 const status = document.querySelector('#status');
 const output = document.querySelector('#output');
+const modelGlass = attachActivity(document.querySelector('#model-activity'));
 const progress = document.querySelector('#download-progress');
 const button = form.querySelector('button[type="submit"]');
 const terminalTab = document.querySelector('#terminal-tab');
@@ -302,6 +304,7 @@ function renderDownload(label, bar, action, { loaded = 0, total = 0 }) {
 }
 function showDownload(event, action) {
   if (request?.signal.aborted) return;
+  modelGlass.transfer(event);
   const rail = progress.parentElement;
   const previous = !progress.hidden && progress.hasAttribute('value') ? progress.value : null;
   delete status.dataset.receipt;
@@ -331,6 +334,7 @@ function showGuestProgress(detail) {
 }
 function generationProgress(data) {
   if (request?.signal.aborted) return;
+  modelGlass.update(data);
   tracking?.update(data);
   if (data.phase && status.textContent !== data.phase) status.textContent = data.phase;
   if (typeof data.text !== 'string' || data.text === output.textContent) return;
@@ -546,7 +550,11 @@ const preparation = bindModelPreparation(document, {
   release(owner) {
     if (request === owner) request = undefined;
   },
-  setBusy: setModelBusy,
+  setBusy(busy) {
+    if (busy) modelGlass.begin();
+    else modelGlass.reset();
+    setModelBusy(busy);
+  },
   select() {
     const { model: entry, backend: device } = runtime;
     const useONNX = isONNX(device);
@@ -1053,6 +1061,7 @@ form.addEventListener('submit', async (event) => {
   tracking = trackGeneration(entry.name + ' · ' + runtimeBackendName(device),
     metrics, activity, { showThinking: thinking.update });
   setModelBusy(true);
+  modelGlass.begin();
   request = new AbortController();
   messages.push({ role: 'user', content: text });
   appendMessage({ role: 'user', content: text });
@@ -1078,6 +1087,7 @@ form.addEventListener('submit', async (event) => {
     }
     await loadLocalModel(entry, device, request.signal);
 
+    modelGlass.process();
     setStatus('Generating…');
     const result = await completeChat(engine, {
       messages: context, abortSignal: request.signal, seed: 42,
@@ -1094,6 +1104,7 @@ form.addEventListener('submit', async (event) => {
       setStatus('ONNX CPU ran out of runtime memory. No fallback ran.', true);
     } else modelFailure(error, request.signal);
   } finally {
+    modelGlass.end(!failed && !request.signal.aborted);
     tracking.finish(status.textContent);
     tracking = undefined;
     const follow = followingTranscript();

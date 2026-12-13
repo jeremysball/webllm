@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {activity} from '../public/activity.js';
+import {completeChat} from '../public/components/generation.ts';
+
+test('ONNX loading, prefill and output follow model reports', () => {
+  const a = activity();
+  assert.equal(a.phase, 'idle');
+  a.begin();
+  a.transfer({loaded: 8, total: 32});
+  assert.deepEqual([a.phase, a.fraction], ['loading', 0.25]);
+  a.update({run: {setup: true}});
+  assert.equal(a.phase, 'loading');
+  a.update({prompt: {processed: 4, total: 16}, tokens: 0});
+  assert.equal(a.phase, 'processing');
+  a.update({tokens: 1, reasoning: 'a'});
+  assert.deepEqual([a.phase, a.pulses], ['generating', 1]);
+  a.update({tokens: 1, text: ''});
+  assert.equal(a.pulses, 1);
+  a.update({tokens: 5, text: 'Yes'});
+  assert.equal(a.pulses, 5);
+  a.end(true);
+  assert.equal(a.phase, 'complete');
+  a.update({tokens: 7});
+  assert.equal(a.phase, 'complete');
+  a.reset();
+  assert.equal(a.phase, 'idle');
+});
+
+test('wllama deltas without counts drive the same display and stop cleanly', async () => {
+  const a = activity();
+  a.begin();
+  const phases = [];
+  const engine = {createChatCompletion({onData}) {
+    onData({prompt_progress: {processed:1,total:4}});
+    onData({choices:[{delta:{reasoning_content:'x'}}]});
+    onData({choices:[{delta:{content:'yes'}}]});
+    onData({choices:[{finish_reason:'stop'}]});
+  }};
+  await completeChat(engine, {messages:[]}, data => {
+    a.update(data);
+    phases.push([a.phase,a.pulses]);
+  });
+  assert.deepEqual(phases, [['processing',0],['generating',1],
+    ['generating',2],['generating',2],['generating',2]]);
+  a.end(false);
+  assert.equal(a.phase,'idle');
+  a.begin();
+  assert.deepEqual([a.phase, a.pulses, a.fraction], ['loading',0,null]);
+});
