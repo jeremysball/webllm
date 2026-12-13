@@ -32,7 +32,9 @@ test('Chat keeps streamed thinking with the answer and retains partial text on S
       send({ content: 'Fixture done.' }, 'stop');
     };
   });
-  await page.goto(url);
+  await page.goto(url+'#glass=echo');
+  await page.getByRole('button',{name:'Tune glass'}).click();
+  await page.getByText('Preview reply').click();
   const prompt = page.locator('#prompt');
   const activity = page.locator('#generation-activity');
   async function submit(text) { await prompt.fill(text); await prompt.press('Control+Enter'); }
@@ -41,6 +43,7 @@ test('Chat keeps streamed thinking with the answer and retains partial text on S
   await thinking.waitFor({state:'visible'});
   const glass = page.locator('#model-activity');
   assert.equal(await glass.getAttribute('data-phase'), 'generating');
+  assert.equal(await page.getByText('Stop preview').count(),0);
   assert.ok((await glass.boundingBox()).width <= 60);
   assert.ok(await page.locator('#chat-form #status').isVisible());
   assert.ok(await page.locator('#generation-metrics').isHidden());

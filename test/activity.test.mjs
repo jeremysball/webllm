@@ -54,3 +54,25 @@ test('a token after frame start cannot overdrive or hide the lens', () => {
   assert.equal(pulseEnergy(340, 100), .5);
   assert.equal(pulseEnergy(900, 100), 0);
 });
+
+import {glassSettings,previewFrame} from '../public/glass-settings.js';
+test('glass deep links override valid saved choices and recover corrupt data', () => {
+  assert.deepEqual(glassSettings(null,''),{
+    finish:'original', bloom:100, motion:100, intensity:100,
+  });
+  assert.deepEqual(glassSettings({
+    finish:'echo', bloom:500, motion:-23, intensity:NaN,
+  },'#glass=eclipse'),{
+    finish:'eclipse', bloom:150, motion:0, intensity:100,
+  });
+  assert.equal(glassSettings({finish:'constructor'},'#glass=0').finish,
+    'original');
+});
+test('preview reports phase and pulse ages without opening a model run', () => {
+  const state=activity();
+  assert.equal(previewFrame(1000).phase,'processing');
+  assert.deepEqual(previewFrame(1190).ages,[.09,0]);
+  assert.equal(previewFrame(1990).phase,'generating');
+  assert.equal(previewFrame(3700).phase,'complete');
+  assert.equal(state.phase,'idle');
+});

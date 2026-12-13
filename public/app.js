@@ -1,3 +1,4 @@
+import './components/model-glass-picker.ts';
 import {attachActivity} from './activity.js';
 import { createWebNNReport } from './webnn-benchmark-report.js';
 import { completeChat, trackGeneration } from './generation.js';

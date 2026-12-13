@@ -55,3 +55,48 @@ test('Paper and native composer controls work in the built shell',
   assert.equal(await paper.getAttribute('aria-pressed'),'false');
   assert.deepEqual(errors,[]);
 });
+
+test('switching and tuning glass preserves chat input and respects motion',
+  {timeout: 18000}, async t=>{
+    const url=await serveBrowserEntry(t,{offline:false});
+    const browser=await chromium.launch({
+      executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+      args:['--no-sandbox'],
+    });
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:680},
+      serviceWorkers:'block',reducedMotion:'reduce'});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(url+'#glass=undertow');
+    const picker=page.locator('lw-model-glass');
+    const lens=page.locator('#model-activity');
+    const prompt=page.locator('#prompt');
+    await picker.locator('input[value=undertow]:checked').waitFor();
+    await prompt.fill('Draft');
+    const images=new Set();
+    for(const name of ['undertow','echo','eclipse','original']) {
+      await picker.locator('input[value='+name+']').check();
+      await page.evaluate(()=>new Promise(resolve=>
+        requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      assert.ok(await lens.isVisible());
+      images.add(await lens.evaluate(c=>c.toDataURL()));
+    }
+    assert.equal(images.size,4);
+    await picker.locator('input[value=original]').press('ArrowRight');
+    await picker.locator('input[value=undertow]:checked').waitFor();
+    await picker.getByRole('button',{name:'Tune glass'}).click();
+    await picker.getByRole('slider',{name:'bloom'}).press('Home');
+    await picker.getByText('Preview reply').click();
+    await picker.getByText('Stop preview').waitFor();
+    assert.equal(await lens.getAttribute('data-phase'),'idle');
+    assert.equal(await prompt.inputValue(),'Draft');
+    await picker.getByText('Stop preview').click();
+    assert.equal(await page.evaluate(()=>document.body.scrollWidth),320);
+    await page.goto(url+'#glass=echo');
+    await picker.locator('input[value=echo]:checked').waitFor();
+    await page.reload();
+    await picker.getByRole('button',{name:'Tune glass'}).click();
+    assert.equal(await picker.getByRole('slider',{name:'bloom'}).inputValue(),'0');
+    assert.deepEqual(errors,[]);
+  });

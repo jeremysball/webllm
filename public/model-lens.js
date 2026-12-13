@@ -1,6 +1,8 @@
 // The canvas fits the model control. The idle scene redraws only on input.
 import {createActivityGlass, p7} from './activity-glass.mjs';
 
+import {createModelFinish} from './model-finishes.mjs';
+
 const {sin, cos, PI, min, max, exp} = Math;
 const tau = 2 * PI;
 function halo(g, x, y, w, h, color, power) {
@@ -11,7 +13,7 @@ function halo(g, x, y, w, h, color, power) {
   p.addColorStop(0,color);
   p.addColorStop(.24,color+'92');
   p.addColorStop(1,color+'00');
-  g.globalAlpha *= power;
+  g.globalAlpha *= min(1,power);
   g.fillStyle = p;
   g.fillRect(-1,-1,2,2);
   g.restore();
@@ -43,7 +45,7 @@ function ribbons(g, half, r, t, intensity, inside, paper) {
       g.lineTo(x,inside ? .76*y-.12*r*(1-dx*dx) : y);
     }
     g.lineWidth = max(.7,r*.008);
-    g.globalAlpha = intensity*((inside?.1:.21) + .52*exp(-k*.35));
+    g.globalAlpha = min(1,intensity*((inside?.1:.21) + .52*exp(-k*.35)));
     g.strokeStyle = paint;
     g.stroke();
   }
@@ -59,7 +61,9 @@ function glint(g,x,y,s,color,power) {
 
 export function modelLens(g) {
   const face = createActivityGlass();
-  return ({phase, time, progress, energy, tilt, paper}) => {
+  const renderFinish = createModelFinish();
+  return ({phase, time, progress, energy, tilt, paper, finish='original',
+    bloom=1, intensity=1, ages=[]}) => {
     const {width:w,height:h} = g.canvas;
     const wide = w > 1.45*h;
     const r = min(w,h)*(wide?.377:.424);
@@ -67,6 +71,11 @@ export function modelLens(g) {
     const cool = phase==='processing' ? '#00c8ff' : '#4652ff';
     const hot = phase==='processing' ? '#ff5712' : '#ff1263';
     g.clearRect(0,0,w,h);
+    if (finish!=='original') {
+      renderFinish(g,{finish,phase,time,progress,energy,tilt,paper,
+        x:w/2,y:h/2,radius:r,small:!wide,bloom,intensity,ages});
+      return;
+    }
     g.save();
     try {
       g.translate(w/2,h/2);
@@ -75,12 +84,12 @@ export function modelLens(g) {
         g.globalCompositeOperation = paper?'source-over':'lighter';
         for(const side of [-1,1]) {
           const c = side===1?hot:cool;
-          const gain = paper?.25:.85;
+          const gain = (paper?.25:.85)*bloom;
           halo(g,side*r*.86,0,w*.36,r*1.14,c,gain*.44);
           halo(g,side*r*.91,side*r*.12,r*1.2,r*.58,c,gain*.74);
         }
         g.restore();
-        ribbons(g,w/2,r,t,paper?.43:1,false,paper);
+        ribbons(g,w/2,r,t,(paper?.43:1)*intensity,false,paper);
       }
       g.beginPath();g.arc(0,0,r,0,tau);
       g.fillStyle = '#020208';
@@ -90,7 +99,7 @@ export function modelLens(g) {
       g.globalCompositeOperation = 'lighter';
       if(phase==='idle'){
         // A dark center, with transmitted light confined to the bevel.
-        if (wide) ribbons(g,w/2,r,t,.72,true,false);
+        if (wide) ribbons(g,w/2,r,t,.72*intensity,true,false);
         halo(g,-r*.6,-r*.6,r*1.19,r*.92,cool,.37);
         halo(g,r*.86,r*.34,r*.83,r*.73,hot,.3);
       }
@@ -123,8 +132,8 @@ export function modelLens(g) {
       }
       g.globalAlpha = 1;
       g.rotate(-angle*2);
-      glint(g,-r,0,r,cool,1);
-      glint(g,r,0,r,hot,1);
+      glint(g,-r,0,r,cool,bloom);
+      glint(g,r,0,r,hot,bloom);
       if(wide) {
         g.globalCompositeOperation = 'destination-in';
         g.rotate(angle);

@@ -1,3 +1,4 @@
+import {bindGlass,previewFrame} from './glass-settings.js';
 import {modelLens} from './model-lens.js';
 
 // Keep only counters. Some backends send cumulative counts, others deltas.
@@ -58,8 +59,12 @@ export function pulseEnergy(frameTime, pulseTime) {
 }
 
 export function attachActivity(canvas) {
+  const picker = document.querySelector('lw-model-glass');
   const g = canvas?.getContext('2d');
-  if (!g) return activity();
+  if (!g) {
+    if (picker) picker.hidden = true;
+    return activity();
+  }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const contrast = matchMedia('(forced-colors: active)');
   const paint = modelLens(g);
@@ -77,11 +82,30 @@ export function attachActivity(canvas) {
   };
   let frame = 0, delay, last = -Infinity, pulse = 0, seen = 0;
   let rest = 0, broken = false;
+  let visible = true, preview = null, stopTimer;
+  const pulsesAt = [];
+  const settings = bindGlass(picker,schedule);
+  function stopPreview() {
+    clearTimeout(stopTimer);
+    preview = null;
+    if (picker) picker.preview = false;
+    schedule();
+  }
+  picker?.addEventListener('lw-glass-preview',()=>{
+    if (state.phase!=='idle') return;
+    if (preview!==null) return stopPreview();
+    preview = performance.now();
+    picker.preview = true;
+    stopTimer = setTimeout(stopPreview,4100);
+    schedule();
+  });
   function draw(time) {
     frame = 0;
-    if (broken || document.hidden || contrast.matches) return;
-    const still = reduced.matches;
-    const phase = state.phase;
+    if (!visible || broken || document.hidden || contrast.matches) return;
+    const motion = reduced.matches ? 0 : settings.motion/100;
+    const still = !motion;
+    const sample = preview===null ? null : previewFrame(Math.max(0,time-preview));
+    const phase = sample?.phase ?? state.phase;
     const moving = !still && Math.abs(target - tilt) > .008;
     const animated = !still && (phase !== 'idle' || moving);
     if (animated && time - last < 50) {
@@ -89,28 +113,45 @@ export function attachActivity(canvas) {
       return;
     }
     last = time;
-    const energy = pulseEnergy(time, pulse);
+    const energy = sample?.energy ?? pulseEnergy(time, pulse);
+    const ages = sample?.ages ?? pulsesAt.map(at=>Math.max(0,time-at)/1000);
+    const clock = sample?.time ?? (phase==='generating' ? rest : time/1000);
     try {
       tilt = moving ? tilt + (target - tilt)*.28 : target;
       paint({
-        phase, tilt: still ? 0 : tilt, paper: root.dataset.lwSurface === 'paper',
-        time: still ? 0 : phase === 'generating' ? rest : time / 1000,
+        phase, tilt: motion*tilt, paper: root.dataset.lwSurface === 'paper',
+        time: clock*motion, ages: still ? [] : ages,
+        finish:settings.finish, bloom:settings.bloom/100,
+        intensity:settings.intensity/100,
         progress: state.fraction, energy: still ? 0 : energy,
       });
     } catch {
       // A graphics failure must never interrupt inference or hide status.
       broken = true;
       canvas.hidden = true;
+      if (picker) picker.hidden = true;
       return;
     }
-    if (animated && (phase !== 'generating' || energy > 0)) schedule();
+    const echo = settings.finish==='echo' && ages.some(age=>age<1);
+    if (preview!==null && still) {
+      clearTimeout(stopTimer);
+      const ms = performance.now()-preview;
+      if (ms>=4100) return stopPreview();
+      const next = ms<1100 ? 1100 : ms<3500 ? 3500 : 4100;
+      stopTimer = setTimeout(schedule,next-ms+20);
+    } else if (preview!==null && time-preview>=4100) stopPreview();
+    else if (animated && (sample || phase!=='generating' || energy>0 || echo))
+      schedule();
   }
   function schedule() {
-    if (!frame && !document.hidden && !broken && !contrast.matches)
+    if (visible && !frame && !document.hidden && !broken && !contrast.matches)
       frame = requestAnimationFrame(draw);
   }
   const state = activity(({phase, pulses}) => {
+    if (picker) picker.busy = phase!=='idle';
     if (phase === 'loading' || phase === 'idle') {
+      if (preview!==null) stopPreview();
+      pulsesAt.length=0;
       clearTimeout(delay);
       target = 0;
       rest = seen = 0;
@@ -123,6 +164,8 @@ export function attachActivity(canvas) {
       rest += Math.min(5, pulses - seen) * 0.19;
       seen = pulses;
       pulse = performance.now();
+      pulsesAt.push(pulse);
+      if (pulsesAt.length>8) pulsesAt.shift();
     }
     if (canvas.dataset.phase !== phase) {
       canvas.dataset.phase = phase;
@@ -130,6 +173,11 @@ export function attachActivity(canvas) {
     }
     schedule();
   });
+  new IntersectionObserver(([entry])=>{
+    visible = entry.isIntersecting;
+    if (visible) schedule();
+    else if (preview!==null) stopPreview();
+  }).observe(canvas);
   new ResizeObserver(([entry]) => {
     const {width,height} = entry.contentRect;
     if (!width || !height) return;

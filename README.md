@@ -61,3 +61,13 @@ The selected GGUF model downloads from its named Hugging Face source when
 you choose Prepare, and inference runs in the browser where supported.
 Pages runs on a different origin from any previous install, with separate
 browser storage and saved models. No account data is migrated.
+
+### Afterlight trial
+
+Use #glass=undertow, #glass=eclipse, #glass=echo or #glass=original.
+Tune glass adjusts bloom, motion and intensity. Preview reply runs a
+local four-second sample. Real loading always takes precedence.
+The glass itself still opens model settings. Run
+`node scripts/check-model-glass.mjs` to check the bundled component
+and renderers. Pass a checkout of Lustreware Glass as the argument to
+compare both copies. Update the revision and hashes together.

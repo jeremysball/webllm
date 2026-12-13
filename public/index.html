@@ -793,7 +793,14 @@
       .chat:has(#empty-chat:not([hidden])) #model-activity { width: 4.25rem; height: 4.25rem }
       .chat:has(#empty-chat:not([hidden])) .model-name { font-size: 1.3125rem }
     }
-    @media(forced-colors:active) { #model-activity { display: none } }
+    .state-strip lw-model-glass { margin-block: -.45rem .75rem }
+    .chat:has(#empty-chat:not([hidden])) #model-switch {
+      margin-bottom: .85rem;
+    }
+    .chat:has(#empty-chat[hidden]) lw-model-glass { margin-left: 0 }
+    @media(forced-colors:active) {
+      #model-activity, lw-model-glass { display: none }
+    }
     @media(prefers-reduced-motion:reduce) { .model-name .icon { transition: none } }
   </style>
 </head>
@@ -951,6 +958,7 @@
                 <span id="model-runtime"></span>
               </span>
             </button>
+            <lw-model-glass></lw-model-glass>
           </dd>
         </div>
       </dl>
