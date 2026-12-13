@@ -799,7 +799,7 @@ document.querySelector('#loop-connect')?.addEventListener('click', async () => {
     const {createRunner} = await import('./benchmark-loop-client.js');
     const handlers = {
       ping: async () => ({status: 'complete', metrics: {ok: 1}}),
-      'synthetic-roundtrip': async (params) => {
+      'synthetic-roundtrip': async (params, {signal} = {}) => {
         if (!navigator.ml || !globalThis.MLGraphBuilder) {
           return {status: 'unsupported', errorCode: 'webnn-unavailable', metrics: {}};
         }
@@ -811,10 +811,15 @@ document.querySelector('#loop-connect')?.addEventListener('click', async () => {
           const iterations = params.iterations ?? 8;
           const result = await experiment.runPairedExperiment({
             sizes: params.sizes, repetitions: params.repetitions ?? 5,
-            warmup: params.warmup ?? 2,
+            warmup: params.warmup ?? 2, signal,
             runHost: size => synthetic.runHost(size, {iterations}),
             runResident: size => synthetic.runResident(size, {iterations}),
           });
+          if (signal?.aborted) {
+            const error = new Error('synthetic roundtrip aborted');
+            error.name = 'AbortError';
+            throw error;
+          }
           const metrics = {};
           for (const entry of result.sizes) {
             const prefix = 's' + entry.size;
