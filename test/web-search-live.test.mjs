@@ -35,12 +35,6 @@ async function searchOnce(browser, localOrigin, viewport, shotName) {
   const href = await firstLink.getAttribute('href') ?? '';
   assert.match(href, /^https?:\/\//);
   assert.match(await firstLink.innerText(), /\S/);
-  const acao = await page.evaluate(async (worker) => {
-    const response = await fetch(
-      worker + '/api/search?provider=you&query=MDN');
-    return response.headers.get('access-control-allow-origin');
-  }, WORKER);
-  assert.equal(acao, PAGES);
   if (process.env.CAPTURE_DIR) {
     await page.screenshot({
       path: process.env.CAPTURE_DIR + '/' + shotName,
@@ -62,6 +56,11 @@ test('live worker search renders real results at Pages origin',
     await searchOnce(
       browser, localOrigin, { width: 1280, height: 800 },
       'web-search-desktop.png');
+    const acaoResponse = await fetch(
+      WORKER + '/api/search?provider=you&query=MDN',
+      { headers: { Origin: PAGES } });
+    assert.equal(
+      acaoResponse.headers.get('access-control-allow-origin'), PAGES);
     await searchOnce(
       browser, localOrigin, { width: 390, height: 844 },
       'web-search-mobile.png');
