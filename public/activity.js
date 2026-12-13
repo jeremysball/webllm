@@ -1,4 +1,5 @@
 import {bindGlass,previewFrame} from './glass-settings.js';
+import {MOTION} from './overdrive.mjs';
 import {modelLens} from './model-lens.js';
 
 // Keep only counters. Some backends send cumulative counts, others deltas.
@@ -82,6 +83,7 @@ export function attachActivity(canvas) {
   };
   let frame = 0, delay, last = -Infinity, pulse = 0, seen = 0;
   let rest = 0, broken = false;
+  let spin = 0;
   let visible = true, preview = null, stopTimer;
   const pulsesAt = [];
   const settings = bindGlass(picker,schedule);
@@ -107,11 +109,13 @@ export function attachActivity(canvas) {
     const sample = preview===null ? null : previewFrame(Math.max(0,time-preview));
     const phase = sample?.phase ?? state.phase;
     const moving = !still && Math.abs(target - tilt) > .008;
-    const animated = !still && (phase !== 'idle' || moving);
-    if (animated && time - last < 50) {
+    const racing = !still && (settings.drive & MOTION)!==0;
+    const animated = !still && (racing || phase !== 'idle' || moving);
+    if (animated && time - last < (racing ? 31 : 50)) {
       frame = requestAnimationFrame(draw);
       return;
     }
+    if (racing) spin += Math.min(80,Math.max(0,time-last))*.001*motion;
     last = time;
     const energy = sample?.energy ?? pulseEnergy(time, pulse);
     const ages = sample?.ages ?? pulsesAt.map(at=>Math.max(0,time-at)/1000);
@@ -119,6 +123,7 @@ export function attachActivity(canvas) {
     try {
       tilt = moving ? tilt + (target - tilt)*.28 : target;
       paint({
+        drive:settings.drive, spin:racing?spin:0,
         phase, tilt: motion*tilt, paper: root.dataset.lwSurface === 'paper',
         time: clock*motion, ages: still ? [] : ages,
         finish:settings.finish, bloom:settings.bloom/100,
@@ -140,7 +145,7 @@ export function attachActivity(canvas) {
       const next = ms<1100 ? 1100 : ms<3500 ? 3500 : 4100;
       stopTimer = setTimeout(schedule,next-ms+20);
     } else if (preview!==null && time-preview>=4100) stopPreview();
-    else if (animated && (sample || phase!=='generating' || energy>0 || echo))
+    else if (animated && (racing || sample || phase!=='generating' || energy>0 || echo))
       schedule();
   }
   function schedule() {

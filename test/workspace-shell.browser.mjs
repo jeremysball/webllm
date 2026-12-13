@@ -86,6 +86,30 @@ test('switching and tuning glass preserves chat input and respects motion',
     await picker.locator('input[value=original]').press('ArrowRight');
     await picker.locator('input[value=undertow]:checked').waitFor();
     await picker.getByRole('button',{name:'Tune glass'}).click();
+    const boost=picker.getByRole('group',{name:'Overdrive'});
+    const option=name=>boost.getByRole('button',{name,exact:true});
+    const pressed=name=>option(name).getAttribute('aria-pressed');
+    await option('All').click();
+    for(const name of ['Motion','Color','Glass','All']) {
+      assert.equal(await pressed(name),'true');
+    }
+    const render=async()=>{
+      await page.evaluate(()=>new Promise(resolve=>
+        requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      assert.ok(await lens.isVisible());
+      return lens.evaluate(c=>c.toDataURL());
+    };
+    const combined=await render();
+    assert.equal(await render(),combined);
+    await option('Motion').press('Space');
+    assert.equal(await pressed('All'),'false');
+    assert.equal(await pressed('Glass'),'true');
+    assert.notEqual(await render(),combined);
+    await picker.getByText('Reset',{exact:true}).click();
+    for(const name of ['Motion','Color','Glass']) {
+      assert.equal(await pressed(name),'false');
+    }
+    await option('Color').click();
     await picker.getByRole('slider',{name:'bloom'}).press('Home');
     await picker.getByText('Preview reply').click();
     await picker.getByText('Stop preview').waitFor();
@@ -98,5 +122,6 @@ test('switching and tuning glass preserves chat input and respects motion',
     await page.reload();
     await picker.getByRole('button',{name:'Tune glass'}).click();
     assert.equal(await picker.getByRole('slider',{name:'bloom'}).inputValue(),'0');
+    assert.equal(await pressed('Color'),'true');
     assert.deepEqual(errors,[]);
   });

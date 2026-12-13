@@ -1,6 +1,7 @@
 // The canvas fits the model control. The idle scene redraws only on input.
 import {createActivityGlass, p7} from './activity-glass.mjs';
 
+import {createOverdrive} from './overdrive.mjs';
 import {createModelFinish} from './model-finishes.mjs';
 
 const {sin, cos, PI, min, max, exp} = Math;
@@ -60,20 +61,29 @@ function glint(g,x,y,s,color,power) {
 }
 
 export function modelLens(g) {
+  const overdrive = createOverdrive();
+  const palettes = {
+    original:['#3148ff','#ff0062'],undertow:['#1745ff','#00ffcb'],
+    eclipse:['#ff1237','#ff8100'],echo:['#8b00ff','#00ff86'],
+  };
   const face = createActivityGlass();
   const renderFinish = createModelFinish();
   return ({phase, time, progress, energy, tilt, paper, finish='original',
-    bloom=1, intensity=1, ages=[]}) => {
+    bloom=1, intensity=1, ages=[], drive=0, spin=0}) => {
     const {width:w,height:h} = g.canvas;
     const wide = w > 1.45*h;
     const r = min(w,h)*(wide?.377:.424);
-    const t = phase==='idle' ? .41+tilt : time;
+    const t = phase==='idle' ? .41+tilt+spin*2 : time;
+    const finishPass = ()=>overdrive(g,{mode:drive,x:w/2,y:h/2,radius:r,
+      span:Math.min(3.9,w/(2*r)),small:!wide,paper,energy,tilt,
+      pair:palettes[finish],time:spin,bloom:bloom*intensity});
     const cool = phase==='processing' ? '#00c8ff' : '#4652ff';
     const hot = phase==='processing' ? '#ff5712' : '#ff1263';
     g.clearRect(0,0,w,h);
     if (finish!=='original') {
-      renderFinish(g,{finish,phase,time,progress,energy,tilt,paper,
+      renderFinish(g,{finish,phase,time,progress,energy,tilt,paper,spin,
         x:w/2,y:h/2,radius:r,small:!wide,bloom,intensity,ages});
+      finishPass();
       return;
     }
     g.save();
@@ -144,5 +154,6 @@ export function modelLens(g) {
         g.fillRect(-w/2,-h/2,w,h);
       }
     } finally { g.restore(); }
+    finishPass();
   };
 }

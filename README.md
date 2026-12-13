@@ -71,3 +71,10 @@ The glass itself still opens model settings. Run
 `node scripts/check-model-glass.mjs` to check the bundled component
 and renderers. Pass a checkout of Lustreware Glass as the argument to
 compare both copies. Update the revision and hashes together.
+
+Under Tune glass, Overdrive offers independent Motion, Color and Glass.
+Use All to switch the whole set on or off. Reset clears overdrive and
+restores the sliders while retaining the chosen finish. Try
+`#glass=undertow&drive=all` or `#glass=eclipse&drive=color,glass`.
+Motion stops when the lens is hidden, when the motion slider is zero or
+when reduced motion is requested. A still orbit remains in the latter cases.

@@ -200,13 +200,13 @@ const finishes={undertow:tide,eclipse,echo};
 export function createModelFinish() {
   const glass=createActivityGlass();
   return (g, {finish,x,y,radius:r,time=0,tilt=0,phase='idle',progress=null,
-    energy=0,bloom=1,intensity=1,ages=[],paper=false,small=false}) => {
+    energy=0,bloom=1,intensity=1,ages=[],paper=false,small=false,spin=0}) => {
     if (!Object.hasOwn(finishes,finish) || r<=0 ||
       ![x,y,r,time,tilt,energy,bloom,intensity].every(Number.isFinite))
       throw new RangeError('Invalid model finish');
     const [cool,hot]=colors[finish];
     const complete=phase==='complete';
-    const t=phase==='idle'?tilt*1.62:time;
+    const t=(phase==='idle'?tilt*1.62:time)+spin*1.84;
     const glow=min(1.6,max(0,bloom*intensity));
     g.save();
     try {

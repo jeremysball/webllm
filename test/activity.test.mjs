@@ -58,12 +58,12 @@ test('a token after frame start cannot overdrive or hide the lens', () => {
 import {glassSettings,previewFrame} from '../public/glass-settings.js';
 test('glass deep links override valid saved choices and recover corrupt data', () => {
   assert.deepEqual(glassSettings(null,''),{
-    finish:'original', bloom:100, motion:100, intensity:100,
+    drive:0, finish:'original', bloom:100, motion:100, intensity:100,
   });
   assert.deepEqual(glassSettings({
     finish:'echo', bloom:500, motion:-23, intensity:NaN,
   },'#glass=eclipse'),{
-    finish:'eclipse', bloom:150, motion:0, intensity:100,
+    drive:0, finish:'eclipse', bloom:150, motion:0, intensity:100,
   });
   assert.equal(glassSettings({finish:'constructor'},'#glass=0').finish,
     'original');
@@ -75,4 +75,12 @@ test('preview reports phase and pulse ages without opening a model run', () => {
   assert.equal(previewFrame(1990).phase,'generating');
   assert.equal(previewFrame(3700).phase,'complete');
   assert.equal(state.phase,'idle');
+});
+
+test('overdrive works with new links, old preferences and explicit off',()=>{
+  assert.equal(glassSettings({motion:75},'').drive,0);
+  assert.equal(glassSettings({},'#glass=echo&drive=all').drive,7);
+  assert.equal(glassSettings({drive:7},'#drive=off').drive,0);
+  assert.equal(glassSettings({drive:5},'').drive,5);
+  assert.equal(glassSettings({},'#drive=color,glass').drive,6);
 });

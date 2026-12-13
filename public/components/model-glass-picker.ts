@@ -5,7 +5,8 @@ import '@awesome.me/webawesome/dist/components/button/button.js';
 const finishes = ['original', 'undertow', 'eclipse', 'echo'];
 const levels = ['bloom', 'motion', 'intensity'] as const;
 type Level = typeof levels[number];
-const defaults = { bloom: 100, motion: 100, intensity: 100 };
+const boosts = ['Motion', 'Color', 'Glass', 'All'];
+const defaults = { drive: 0, bloom: 100, motion: 100, intensity: 100 };
 
 export class ModelGlassPicker extends LitElement {
   static override properties = {
@@ -17,7 +18,7 @@ export class ModelGlassPicker extends LitElement {
   declare preview: boolean;
   declare busy: boolean;
   declare expanded: boolean;
-  declare tuning: Record<Level, number>;
+  declare tuning: Record<Level | 'drive', number>;
 
   constructor() {
     super();
@@ -49,6 +50,15 @@ export class ModelGlassPicker extends LitElement {
     output {text-align:right; font: .8rem var(--mono, monospace)}
     input[type=range] {width:95%; min-width:0; accent-color:var(--text,#fff)}
     .actions {padding:0 .26rem}
+    .boost {display:flex; align-items:center; gap:2px; padding:.2rem 0}
+    .boost span {margin-right:auto; padding-left:.2rem}
+    .boost button {width:auto; flex:auto; padding:0 .3rem}
+    .boost [aria-pressed=true] {background:var(--text,#fff);
+      color:var(--page,#080808)}
+    .boost [aria-pressed=true]:focus-visible {outline-color:var(--text,#fff)}
+    .boost button:focus-visible {outline-offset:2px}
+    .still {display:none; margin:.4rem 0}
+    @media(prefers-reduced-motion:reduce) {.still {display:block}}
     @media(max-width:360px) {
       :host {font-size:.8125rem}
       label {padding-inline:.18rem}
@@ -103,6 +113,24 @@ export class ModelGlassPicker extends LitElement {
         </button>
       </div>
       <div id="tune" ?hidden=${!this.expanded}>
+        <div class="boost" role="group" aria-label="Overdrive">
+          <span>Overdrive</span>
+          ${boosts.map((name,i) => {
+            const bit = name === 'All' ? 7 : 1 << i;
+            const active = (this.tuning.drive & bit) === bit;
+            return html`<button type="button"
+              aria-pressed=${String(active)}
+              @click=${() => {
+                const drive = bit === 7 ? (active ? 0 : 7)
+                  : this.tuning.drive ^ bit;
+                this.tuning = {...this.tuning, drive};
+                this.signal();
+              }}>${name}</button>`;
+          })}
+        </div>
+        ${this.tuning.drive & 1 ? html`<div class="still">
+          Reduced motion keeps the trails still.
+        </div>` : ''}
         ${levels.map(key=>this.slider(key))}
         <div class="actions">
           <wa-button type="button" appearance="plain" .disabled=${this.busy}
