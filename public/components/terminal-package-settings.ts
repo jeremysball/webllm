@@ -160,17 +160,32 @@ export class WebllmTerminalPackages extends LitElement {
     });
   }
 
-  private downloadPackage(): void {
+  private downloadPackage(release?: TerminalReleaseInfo): void {
     const url = terminalArchiveUrl;
     if (!url) return;
+    const selected = release ?? terminalReleases.find(
+      entry => entry.version === terminalRelease.version);
+    // Only the pinned release has a PackagePin, part hashes and an
+    // approved distribution directory, so only it may download. A
+    // future release needs its own pin before it can be downloadable.
+    const selectedVersion = selected?.version ?? '';
+    const focusId = selectedVersion === terminalRelease.version
+      ? 'download'
+      : /^[A-Za-z0-9-]+$/.test(selectedVersion)
+        ? `download-${selectedVersion}` : 'download';
     void this.run('Downloading Terminal ZIP', 'Download or install failed',
       async () => {
+        if (!selected || selected.version !== terminalRelease.version ||
+            selected.archiveBytes !== terminalRelease.archiveBytes ||
+            !selected.downloadable) {
+          throw new Error('Terminal release is not an approved download.');
+        }
         const controller = new AbortController();
         this.downloadPercent = 0;
         this.downloadController = controller;
         let archive: Blob;
         try {
-          const total = terminalRelease.archiveBytes;
+          const total = selected.archiveBytes;
           archive = await downloadTerminalArchive(url, total, controller.signal,
             received => { this.downloadPercent = Math.floor(
               received / total * 100,
@@ -183,7 +198,7 @@ export class WebllmTerminalPackages extends LitElement {
         }
         this.message = 'Verifying and installing Terminal ZIP…';
         return this.install(archive);
-      }, 'download');
+      }, focusId);
   }
 
   private removePackage(): void {
@@ -215,7 +230,7 @@ export class WebllmTerminalPackages extends LitElement {
         ${release.downloadable && terminalArchiveUrl ? html`
           <wa-button id=${downloadId} class="primary"
             ?disabled=${this.pending}
-            @click=${() => { this.downloadPackage(); }}>
+            @click=${() => { this.downloadPackage(release); }}>
             Download and install ${release.version} from GitHub
           </wa-button>` : nothing}
       </li>`;
