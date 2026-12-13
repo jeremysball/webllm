@@ -21,12 +21,26 @@ function ggufLockName(url: string): string {
   return `gguf-download:${url}`;
 }
 
+// The lock host is described structurally so a runtime navigator whose
+// locks is absent, null or undefined (whatever the lib types promise)
+// is handled typed, without a cast.
+interface LockHost {
+  readonly locks?: LockManager | null | undefined;
+}
+
+function requestableLocks(host: LockHost): LockManager | undefined {
+  const locks = host.locks;
+  if (!locks || typeof locks.request !== 'function') return undefined;
+  return locks;
+}
+
 function withGGUFLock<T>(
   url: string, signal: AbortSignal, work: () => Promise<T>,
 ): Promise<T> {
-  if (!('locks' in navigator)) return work();
-  const locks = navigator.locks;
-  if (typeof locks.request !== 'function') return work();
+  const locks = requestableLocks(navigator);
+  if (!locks) return work();
+  // A locks.request that rejects (for example an abort while queued)
+  // propagates: falling back to unlocked work would race the holder.
   return locks.request(ggufLockName(url), { signal }, () => work());
 }
 
@@ -204,6 +218,23 @@ export async function acquireGGUF(
   return cacheGGUF(manager, source, signal, undefined, ({ loaded }) => {
     onProgress(loaded);
   });
+}
+
+// The terminal Prepare path in app.js keeps its own compatible-cache
+// check (url, catalog size and validity) and progress wiring, but its
+// cache lookup plus download (getModelOrDownload) goes through this
+// wrapper so it serializes on the same per-URL lock as acquireGGUF
+// and prepareGGUF. Without it, a terminal prepare in one tab could
+// download into the same cache entries while a chat prepare in
+// another tab holds a lock this path never requests.
+export async function getModelOrDownloadLocked(
+  manager: Pick<ModelManager, 'getModelOrDownload'>,
+  source: { readonly url: string }, signal: AbortSignal,
+  onProgress: (update: { loaded: number; total: number }) => void,
+): Promise<Model> {
+  return withGGUFLock(source.url, signal, () =>
+    manager.getModelOrDownload({ url: source.url },
+      { signal, progressCallback: onProgress }));
 }
 
 // A read-only look at what browser storage already holds, so diagnostics can
