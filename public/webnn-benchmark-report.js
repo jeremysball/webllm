@@ -1,5 +1,39 @@
 const stages = new Set(['Saved files ready','FP16 session initialization','WebNN context and tokenizer','INT4 compiling and preparing KV','INT4 preparing KV','Prefill','Decode','Prefill failed','Decode failed']);
-const numeric = ['ms','sessionMs','capacity','promptTokens','requestedSlots','pastTokens','calls','callsWithDevices','cacheReads','hostCacheBytes','deviceCacheBytes','wasmConfiguredThreads','layerRuns','layersMs','headMs','ortErrorCode'];
+const numeric = ['ms','sessionMs','submitMs','waitMs','capacity','promptTokens','requestedSlots','pastTokens','calls','callsWithDevices','cacheReads','hostCacheBytes','deviceCacheBytes','wasmConfiguredThreads','layerRuns','layersMs','headMs','ortErrorCode'];
+function finiteOrNull(value) {
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+function sanitizeCounters(value) {
+  if (!value || typeof value !== 'object') return undefined;
+  const phases = {};
+  for (const name of ['compile','prefill','decode','sampling','load']) {
+    const phase = value.phases?.[name];
+    if (phase && Number.isFinite(phase.count)) {
+      phases[name] = {count: phase.count, totalMs: finiteOrNull(phase.totalMs),
+        submitMs: finiteOrNull(phase.submitMs), waitMs: finiteOrNull(phase.waitMs)};
+    }
+  }
+  const byPurpose = {};
+  for (const name of ['kv','activation','logits','input','other']) {
+    const entry = value.byPurpose?.[name];
+    if (entry && Number.isFinite(entry.calls)) {
+      byPurpose[name] = {calls: entry.calls, bytes: finiteOrNull(entry.bytes),
+        dispatches: entry.dispatches ?? 0, reads: entry.reads ?? 0,
+        writes: entry.writes ?? 0};
+    }
+  }
+  const device = (candidate) => ['cpu','gpu','npu','mixed','unknown'].includes(candidate) ?
+    candidate : 'unknown';
+  return {
+    coldMs: finiteOrNull(value.coldMs), warmFirstTokenMs: finiteOrNull(value.warmFirstTokenMs),
+    requestedDevice: device(value.requestedDevice), observedDevice: device(value.observedDevice),
+    fallback: value.fallback === true,
+    steady: value.steady && Number.isFinite(value.steady.count) ? {
+      count: value.steady.count, medianMs: finiteOrNull(value.steady.medianMs),
+      p95Ms: finiteOrNull(value.steady.p95Ms)} : {count: 0, medianMs: null, p95Ms: null},
+    phases, byPurpose, logicalBytesTotal: finiteOrNull(value.logicalBytesTotal),
+  };
+}
 const device = new Set(['cpu','gpu','npu']);
 const stableBuild = /^[a-f0-9]{64}$/;
 export function createWebNNReport(build, userAgent, preset, backend) {
@@ -38,6 +72,8 @@ export function createWebNNReport(build, userAgent, preset, backend) {
           ? {crossOriginIsolated:result.crossOriginIsolated} : {}),
         ...(cpu && runs.some(run=>run.placementBasis==='wasm-only-session')
           ? {observedDevice:'cpu',placementBasis:'wasm-only-session'} : {}),
+        ...(sanitizeCounters(result?.instrumentationSnapshot) ?
+          {instrumentation: sanitizeCounters(result.instrumentationSnapshot)} : {}),
         modelFiles:'existing local cache',runnerCache:result?.runnerCache==='reused'?'reused':result?.runnerCache==='initialized'?'initialized':'unknown',
         input:'fixed synthetic token IDs', promptTokens:32, maxDecodeSteps:8, ...(int4?{requestedSlots:544}:{}), runs:[...runs]};
     }

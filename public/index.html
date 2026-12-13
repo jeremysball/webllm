@@ -927,6 +927,23 @@
               <button id="save-webnn-benchmark" type="button">Download JSON</button>
             </div>
           </section>
+          <section aria-labelledby="benchmark-loop-heading">
+            <h3 id="benchmark-loop-heading">Local benchmark loop (opt-in)</h3>
+            <p class="hint">Off by default. Connecting polls a collector on
+              this machine and runs only allowlisted presets with synthetic
+              data. Nothing is sent anywhere else.</p>
+            <label>Collector URL <input id="loop-url" type="url"
+              value="http://127.0.0.1:8797" autocomplete="off"></label>
+            <label>Pairing token <input id="loop-token" type="password"
+              autocomplete="off"></label>
+            <label><input id="loop-recover" type="checkbox">
+              Allow resubmitting a pending result after reload</label>
+            <div class="actions">
+              <button id="loop-connect" type="button">Connect and start</button>
+              <button id="loop-stop" type="button" hidden>Stop and disconnect</button>
+            </div>
+            <p id="loop-status" role="status"></p>
+          </section>
         </div>
       </details>
     </wa-tab-panel>
