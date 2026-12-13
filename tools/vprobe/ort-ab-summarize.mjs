@@ -13,7 +13,7 @@
 //          --out summary.json
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {p95} from './ort-ab.mjs';
+import {corruptControlOk, p95} from './ort-ab.mjs';
 import {median} from './reference.mjs';
 
 const args = process.argv.slice(2);
@@ -192,9 +192,7 @@ const summary = {
   artifactLogs,
   cases: verdicts,
   timing: timingStats,
-  corruptControlOk: verdicts
-    .filter(c => c.kind === 'int4corrupt' && c.verdict !== 'BLOCKED')
-    .every(c => c.verdict === 'EXPECTED-FAIL (corrupt control)'),
+  corruptControlOk: corruptControlOk(verdicts),
 };
 await writeFile(out, JSON.stringify(summary, null, 1));
 

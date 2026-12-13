@@ -17,7 +17,8 @@
 import * as ort from 'onnxruntime-web/all';
 import {buildRefs, firstDivergent, runArm, TAP_ORDER} from './matrix.mjs';
 import {
-  expectedOrtVersion, runtimeVersionOk, webnnFallbackBlock,
+  expectedOrtVersion, runtimeVersionOk, timingOrderForPair,
+  webnnFallbackBlock,
 } from './ort-ab.mjs';
 import {median, seededHiddenBits} from './reference.mjs';
 
@@ -257,7 +258,7 @@ if (typeof window !== 'undefined') window.run = async params => {
             for (let w = 0; w < 2; w++) await sessions[kind].run(feedsFor());
           }
           for (let pair = 0; pair < 5; pair++) {
-            for (const kind of ['fp16deq', 'int4']) {
+            for (const kind of timingOrderForPair(pair)) {
               const start = performance.now();
               const out = await sessions[kind].run(feedsFor());
               const ready = out.y.data[0]; // host tensor: ready on await

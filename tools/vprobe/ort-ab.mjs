@@ -93,6 +93,22 @@ export function p95(values) {
   return sorted[rank - 1];
 }
 
+// The int4corrupt control certifies the probe only when a corrupt arm
+// actually ran and failed EXPECTED-FAIL. No corrupt case, or every
+// corrupt case BLOCKED, is never a pass (the empty-array .every trap).
+export function corruptControlOk(verdicts) {
+  const corrupt = (verdicts ?? []).filter(c => c.kind === 'int4corrupt');
+  return corrupt.length > 0 &&
+    corrupt.every(c => c.verdict === 'EXPECTED-FAIL (corrupt control)');
+}
+
+// Timing pairs alternate which arm runs first so paired deltas are not
+// confounded by a systematic second-mover (cache/thermal) advantage.
+export function timingOrderForPair(pairIndex) {
+  return pairIndex % 2 === 0
+    ? ['fp16deq', 'int4'] : ['int4', 'fp16deq'];
+}
+
 // Silent-fallback gate for requested WebNN sessions. Returns a block
 // reason string, or null when the run may be judged on its numbers.
 // A requested-WebNN arm with zero MLContext dispatches, or any output
