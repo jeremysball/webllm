@@ -53,8 +53,23 @@ test('WebNN model source keeps validated assets across reload and does not requi
     else if (request.url === '/model/model.embed.weight') response.end(weight);
     else response.writeHead(404).end();
   });
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] });
-  t.after(() => browser.close());
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    timeout: 30_000,
+  });
+  // A hung close must not pin the file process: node --test waits for
+  // exit, so an unbounded close froze the whole unit gate in CI. The
+  // timer is unref'd so a fast close never keeps the process alive.
+  t.after(async () => {
+    await Promise.race([
+      browser.close().catch(() => {}),
+      new Promise(resolve => {
+        const timer = setTimeout(resolve, 10_000);
+        timer.unref();
+      }),
+    ]);
+  });
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(`${app}/wllama/`);
