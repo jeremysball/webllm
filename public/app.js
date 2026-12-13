@@ -13,6 +13,9 @@ import {
 import {
   chatEntries, savedChatFromValue,
 } from './components/chat-history.ts';
+import {
+  downloadProgressLabel,
+} from './components/app-download-progress.ts';
 import { isProjectEntry, projectExclusions } from './components/project-entry.ts';
 import { paintCheckpoint } from './ui-checkpoint.js';
 import { bindONNXSourceControls, onnxCacheKey } from './onnx-source.js';
@@ -277,13 +280,9 @@ async function showModelPhase(message, signal) {
 
 function renderDownload(label, bar, action, { loaded = 0, total = 0 }) {
   bar.hidden = false;
-  const mib = (bytes) => (bytes / 1024 ** 2).toFixed(1) + ' MiB';
-  let detail = mib(loaded);
-  if (total > 0) {
-    bar.value = Math.min(100, Math.floor(100 * loaded / total));
-    detail = bar.value + '% · ' + detail + ' / ' + mib(total);
-  } else bar.removeAttribute('value');
-  const text = action + ' · ' + detail;
+  const { percent, text } = downloadProgressLabel(action, loaded, total);
+  if (percent === undefined) bar.removeAttribute('value');
+  else bar.value = percent;
   if (label.textContent !== text) label.textContent = text;
 }
 function showDownload(event, action) {
