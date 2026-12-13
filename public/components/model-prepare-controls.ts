@@ -12,6 +12,7 @@ interface Dependencies {
   release(owner: AbortController): void;
   select(): Action;
   setBusy(busy: boolean): void;
+  transfer?(progress: PreparationSnapshot['transfer']): void;
 }
 
 interface Timer {
@@ -86,6 +87,7 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
       }
     }
     progress.hidden = !transfer;
+    deps.transfer?.(transfer || undefined);
     if (details.open) body.show(view);
   }
 

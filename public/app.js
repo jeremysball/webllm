@@ -68,7 +68,9 @@ try {
 } catch {}
 const status = document.querySelector('#status');
 const output = document.querySelector('#output');
-const modelGlass = attachActivity(document.querySelector('#model-activity'));
+const lens = document.querySelector('#model-activity');
+const modelGlass = attachActivity(lens);
+const rateLabel = document.querySelector('#model-rate');
 const progress = document.querySelector('#download-progress');
 const button = form.querySelector('button[type="submit"]');
 const terminalTab = document.querySelector('#terminal-tab');
@@ -243,7 +245,7 @@ newChat.addEventListener('click', () => {
   persistChat();
   placeFeedback(chatFeedback);
   setStatus('');
-  metrics.textContent = '';
+  metrics.textContent = rateLabel.textContent = '';
   activity.hidden = true;
 });
 
@@ -492,7 +494,10 @@ function updateBackend(selection, changed) {
   runtimePicker.preference = selection;
   onnxSourcePanel.hidden = update.onnxPanelHidden;
   updateInt4SourcePanel();
-  document.querySelector('#runtime-summary').textContent = update.summary;
+  document.querySelector('#model-name').textContent = update.entry.name;
+  document.querySelector('#model-runtime').textContent =
+    runtimeBackendName(selection.backend);
+  prompt.placeholder = 'Message ' + update.entry.name.split(' ')[0] + '…';
   updateReceipt();
   updateTerminalEligibility();
   if (update.preference !== undefined) {
@@ -551,9 +556,17 @@ const preparation = bindModelPreparation(document, {
     if (request === owner) request = undefined;
   },
   setBusy(busy) {
-    if (busy) modelGlass.begin();
-    else modelGlass.reset();
+    if (busy) {
+      document.querySelector('#prepare-feedback .prepare-heading').prepend(lens);
+      modelGlass.begin();
+    } else {
+      document.querySelector('#runtime-summary').before(lens);
+      modelGlass.reset();
+    }
     setModelBusy(busy);
+  },
+  transfer(progress) {
+    modelGlass.transfer(progress ?? {});
   },
   select() {
     const { model: entry, backend: device } = runtime;
@@ -1059,7 +1072,10 @@ form.addEventListener('submit', async (event) => {
   let reply;
   let failed = false;
   tracking = trackGeneration(entry.name + ' · ' + runtimeBackendName(device),
-    metrics, activity, { showThinking: thinking.update });
+    metrics, activity, {
+      showThinking: thinking.update,
+      showRate(value) { rateLabel.textContent = value; },
+    });
   setModelBusy(true);
   modelGlass.begin();
   request = new AbortController();
@@ -1088,7 +1104,7 @@ form.addEventListener('submit', async (event) => {
     await loadLocalModel(entry, device, request.signal);
 
     modelGlass.process();
-    setStatus('Generating…');
+    setStatus('Processing prompt…');
     const result = await completeChat(engine, {
       messages: context, abortSignal: request.signal, seed: 42,
       ...generationOptions(),

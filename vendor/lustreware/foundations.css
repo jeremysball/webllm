@@ -58,14 +58,14 @@
 .lustreware,
 .lustreware [data-lw-surface="ink"] {
   color-scheme: dark;
-  --lw-canvas: #080808;
-  --lw-panel: #151412;
-  --lw-raised: #24221e;
-  --lw-fg: #f5f1e7;
-  --lw-muted: #bdb7aa;
-  --lw-rule: #3e3a32;
+  --lw-canvas: #000000;
+  --lw-panel: #090909;
+  --lw-raised: #1d1c1a;
+  --lw-fg: #f6f4ed;
+  --lw-muted: #b9b6ae;
+  --lw-rule: #2a2926;
   --lw-edge: #837d6f;
-  --lw-active-bg: #f5f1e7;
+  --lw-active-bg: #f6f4ed;
   --lw-active-fg: #211e19;
   --lw-active-hover: #ded6c5;
   --lw-focus: var(--lw-spectrum-cyan);
@@ -86,7 +86,7 @@
   --lw-rule: #bfb39c;
   --lw-edge: #827765;
   --lw-active-bg: #211e19;
-  --lw-active-fg: #f5f1e7;
+  --lw-active-fg: #f6f4ed;
   --lw-active-hover: #3a342a;
   --lw-focus: #005366;
   --lw-focus-on-active: var(--lw-spectrum-cyan);

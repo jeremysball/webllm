@@ -28,7 +28,7 @@ const copies = new Map([
     'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm'],
 ]);
 const allowedFont = new RegExp('^fonts/(?:' +
-  'public-sans-|ibm-plex-|source-sans-|atkinson-next-|jetbrains-mono-|' +
+  'lexica-|public-sans-|ibm-plex-|source-sans-|atkinson-next-|jetbrains-mono-|' +
   'lexend-|newsreader-|inconsolata-|cascadia-mono-' +
   ')[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+(?:\\.woff2|\\.txt)$');
 const allowedOffhand = new Set([

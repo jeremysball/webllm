@@ -17,6 +17,16 @@ test('Paper and native composer controls work in the built shell',
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(url);
+  const selector = page.locator('#model-switch');
+  const lens = page.locator('#model-activity');
+  await lens.waitFor({state:'visible'});
+  assert.equal(await lens.getAttribute('data-phase'), 'idle');
+  assert.ok((await lens.boundingBox()).width > 300);
+  await selector.click();
+  assert.ok(await page.locator('#settings-dialog').isVisible());
+  assert.ok(await page.locator('#model-settings').getAttribute('open') !== null);
+  await page.keyboard.press('Escape');
+  await page.locator('#model-switch:focus').waitFor();
   const paper = page.getByRole('button',{ name: 'Paper theme' });
   const theme = () =>
     page.evaluate(() => document.documentElement.dataset.lwSurface);
@@ -41,7 +51,7 @@ test('Paper and native composer controls work in the built shell',
   await page.setViewportSize({ width: 1280, height: 820 });
   await paper.press('Space');
   assert.equal(await theme(),'ink');
-  assert.equal(await meta.getAttribute('content'),'#080808');
+  assert.equal(await meta.getAttribute('content'),'#000000');
   assert.equal(await paper.getAttribute('aria-pressed'),'false');
   assert.deepEqual(errors,[]);
 });

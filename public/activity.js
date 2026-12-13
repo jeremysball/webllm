@@ -1,4 +1,4 @@
-import {createActivityGlass} from './activity-glass.mjs';
+import {modelLens} from './model-lens.js';
 
 // Keep only counters. Some backends send cumulative counts, others deltas.
 export function activity(changed = () => {}) {
@@ -57,7 +57,15 @@ export function attachActivity(canvas) {
   if (!g) return activity();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const contrast = matchMedia('(forced-colors: active)');
-  const paint = createActivityGlass();
+  const paint = modelLens(g);
+  const prompt = document.getElementById('prompt');
+  const root = document.documentElement;
+  let tilt = 0, target = 0;
+  function lean(value) {
+    if (reduced.matches || state.phase !== 'idle') return;
+    target = value;
+    schedule();
+  }
   const labels = {
     idle: 'Idle', loading: 'Loading', processing: 'Processing',
     generating: 'Generating', complete: 'Complete',
@@ -69,7 +77,8 @@ export function attachActivity(canvas) {
     if (broken || document.hidden || contrast.matches) return;
     const still = reduced.matches;
     const phase = state.phase;
-    const animated = !still && phase !== 'idle';
+    const moving = !still && Math.abs(target - tilt) > .008;
+    const animated = !still && (phase !== 'idle' || moving);
     if (animated && time - last < 50) {
       frame = requestAnimationFrame(draw);
       return;
@@ -77,9 +86,9 @@ export function attachActivity(canvas) {
     last = time;
     const energy = Math.max(0, 1 - (time - pulse) / 480);
     try {
-      g.clearRect(0, 0, 96, 96);
-      paint(g, {
-        x: 48, y: 48, radius: 42, phase,
+      tilt = moving ? tilt + (target - tilt)*.28 : target;
+      paint({
+        phase, tilt: still ? 0 : tilt, paper: root.dataset.lwSurface === 'paper',
         time: still ? 0 : phase === 'generating' ? rest : time / 1000,
         progress: state.fraction, energy: still ? 0 : energy,
       });
@@ -98,6 +107,7 @@ export function attachActivity(canvas) {
   const state = activity(({phase, pulses}) => {
     if (phase === 'loading' || phase === 'idle') {
       clearTimeout(delay);
+      target = 0;
       rest = seen = 0;
     }
     if (phase === 'complete') {
@@ -111,11 +121,25 @@ export function attachActivity(canvas) {
     }
     if (canvas.dataset.phase !== phase) {
       canvas.dataset.phase = phase;
-      canvas.title = labels[phase];
       canvas.setAttribute('aria-label', 'Model activity: ' + labels[phase]);
     }
     schedule();
   });
+  new ResizeObserver(([entry]) => {
+    const {width,height} = entry.contentRect;
+    if (!width || !height) return;
+    const scale = Math.min(2, devicePixelRatio || 1, 1280/width);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    schedule();
+  }).observe(canvas);
+  new MutationObserver(schedule).observe(root, {attributeFilter:['data-lw-surface']});
+  canvas.addEventListener('pointermove', event =>
+    lean(event.offsetX / canvas.clientWidth * 2 - 1));
+  canvas.addEventListener('pointerleave', () => lean(0));
+  prompt?.addEventListener('focus', () => lean(.37));
+  prompt?.addEventListener('blur', () => lean(0));
+  prompt?.addEventListener('input', () => lean(Math.sin(prompt.value.length*.42)*.53));
   document.addEventListener('visibilitychange', schedule);
   reduced.addEventListener('change', schedule);
   contrast.addEventListener('change', schedule);
