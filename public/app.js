@@ -11,6 +11,12 @@ import {
   browserAvailabilityText, linuxAvailabilityText,
 } from './components/terminal-availability.ts';
 import {
+  appendTerminalBootLog, canCheckTerminalPackage,
+  canCloseLinuxTerminal, canStartBrowserTerminal,
+  canStartLinuxTerminal, isCurrentTerminalPackageCheck,
+  terminalModeSwitch, terminalView,
+} from './components/terminal-lifecycle.ts';
+import {
   chatEntries, savedChatFromValue,
 } from './components/chat-history.ts';
 import {
@@ -406,16 +412,19 @@ document.querySelector('#onnx-mirror').addEventListener('input', updateReceipt);
 int4SourcePanel.addEventListener('pack-source-saved', updateReceipt);
 
 async function checkTerminalPackage() {
-  if (!terminalVisible || terminalMode !== 'linux' || !terminalPublished) return;
+  if (!canCheckTerminalPackage({
+    mode: terminalMode, visible: terminalVisible,
+    published: terminalPublished,
+  })) return;
   const check = ++packageCheck;
   packageState = 'checking';
   updateTerminalEligibility();
   try {
     const installed = await terminalInstalled();
-    if (check !== packageCheck) return;
+    if (!isCurrentTerminalPackageCheck(check, packageCheck)) return;
     packageState = installed ? 'ready' : 'missing';
   } catch {
-    if (check !== packageCheck) return;
+    if (!isCurrentTerminalPackageCheck(check, packageCheck)) return;
     packageState = 'error';
   }
   updateTerminalEligibility();
@@ -423,25 +432,30 @@ async function checkTerminalPackage() {
 document.addEventListener('terminal-package-change', checkTerminalPackage);
 
 function updateTerminalEligibility() {
-  const browser = terminalMode === 'omp';
-  const linuxReady = terminalPublished && packageState === 'ready';
-  const canUse = browser ? browserOmpSupported : linuxReady;
-  const idle = terminalStop.hidden;
-  ompTrust.hidden = !browser || !canUse || openingFolder || Boolean(request) ||
-    !projectDirectory || !ompModel;
-  ompStop.hidden = !browser || !ompController;
-  ompHost.hidden = !browser || !ompScreen;
-  terminalLinux.hidden = terminalLinuxHelp.hidden = browser;
-  terminalStart.hidden = !idle || !linuxReady;
-  terminalInstall.hidden = !idle || !terminalPublished ||
-    packageState !== 'missing';
+  const view = terminalView({
+    mode: terminalMode, published: terminalPublished, packageState,
+    browserOmpSupported, idle: terminalStop.hidden, openingFolder,
+    hasRequest: Boolean(request),
+    hasProjectDirectory: Boolean(projectDirectory),
+    hasOmpModel: Boolean(ompModel),
+    hasModelController: Boolean(modelController),
+    hasOmpController: Boolean(ompController),
+    hasOmpScreen: Boolean(ompScreen),
+  });
+  const {browser, canUse} = view;
+  ompTrust.hidden = view.trustHidden;
+  ompStop.hidden = view.ompStopHidden;
+  ompHost.hidden = view.ompHostHidden;
+  terminalLinux.hidden = terminalLinuxHelp.hidden = view.linuxHidden;
+  terminalStart.hidden = view.startHidden;
+  terminalInstall.hidden = view.installHidden;
   terminalInference.hidden = terminalProject.hidden = projectSummary.hidden =
-    !canUse;
-  terminalModes.disabled = Boolean(request || openingFolder || modelController);
-  terminalProject.disabled = Boolean(request || openingFolder);
-  terminalStart.disabled = Boolean(request || openingFolder || modelController);
+    view.inferenceHidden;
+  terminalModes.disabled = view.modesDisabled;
+  terminalProject.disabled = view.projectDisabled;
+  terminalStart.disabled = view.startDisabled;
   terminalPrepare.disabled = terminalDevice.disabled =
-    Boolean(ompModel || modelController || (browser && request));
+    view.prepareDisabled;
   const availability = browser ? browserAvailabilityText({
     canUse,
     hasWorkerVersion: Boolean(browserOmpWorkerVersion),
@@ -770,10 +784,9 @@ function clearTerminalRun() {
 }
 
 function selectTerminalMode(mode) {
-  if (terminalMode !== mode) {
-    clearBrowserTerminal();
-    releaseTerminalModel();
-  }
+  const transition = terminalModeSwitch(terminalMode, mode);
+  if (transition.clearBrowserTerminal) clearBrowserTerminal();
+  if (transition.releaseTerminalModel) releaseTerminalModel();
   terminalMode = mode;
   terminalModes.querySelector(`#terminal-mode-${mode}`).checked = true;
   terminalInference.open = mode === 'omp';
@@ -781,7 +794,7 @@ function selectTerminalMode(mode) {
     ? 'K2 Horizon Q4' : 'Optional OMP model';
   clearTerminalRun();
   updateTerminalEligibility();
-  if (mode === 'linux') void checkTerminalPackage();
+  if (transition.checkPackage) void checkTerminalPackage();
 }
 
 terminalModes.addEventListener('change', event => {
@@ -793,7 +806,10 @@ ompTrust.addEventListener('omp-start', () => void startBrowserOmp());
 ompStop.addEventListener('click', () => ompController?.abort());
 
 async function startBrowserOmp() {
-  if (!terminalVisible || terminalMode !== 'omp' || ompTrust.hidden) return;
+  if (!canStartBrowserTerminal({
+    mode: terminalMode, visible: terminalVisible,
+    trustHidden: ompTrust.hidden,
+  })) return;
   const controller = ompController = request = new AbortController();
   const {signal} = controller;
   let session;
@@ -940,7 +956,10 @@ window.addEventListener('pagehide', () => {
 
 function closeTerminal(label, error = false) {
   const controller = terminalController;
-  if (!controller || controller.signal.aborted) return;
+  if (!canCloseLinuxTerminal({
+    hasController: Boolean(controller),
+    aborted: controller?.signal.aborted ?? false,
+  })) return;
   controller.abort();
   const session = terminalSession;
   terminalSession = undefined;
@@ -960,9 +979,12 @@ function closeTerminal(label, error = false) {
   });
 }
 terminalStart.addEventListener('click', () => {
-  if (request || openingFolder || modelController || !terminalVisible ||
-      terminalMode !== 'linux' || !terminalPublished ||
-      packageState !== 'ready') return;
+  if (!canStartLinuxTerminal({
+    mode: terminalMode, visible: terminalVisible,
+    published: terminalPublished, packageState, openingFolder,
+    hasRequest: Boolean(request),
+    hasModelController: Boolean(modelController),
+  })) return;
   terminalBoot = startTerminal();
 });
 async function startTerminal() {
@@ -991,8 +1013,8 @@ async function startTerminal() {
       getModel: () => ompModel, directory: projectDirectory, assets, signal,
       onBoot(text) {
         if (signal.aborted) return;
-        const next = terminalBootLog.textContent + text;
-        terminalBootLog.textContent = next.slice(-65536);
+        terminalBootLog.textContent = appendTerminalBootLog(
+          terminalBootLog.textContent, text);
       },
       onData(data) { if (!signal.aborted) terminalScreen.output(data); },
       onState(state) {
