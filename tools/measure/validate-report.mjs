@@ -9,7 +9,7 @@
 // never read whole into memory; each unique path is hashed once and the
 // validator's synchronous verifyFile reads from that cache. Run and
 // attribution records are NDJSON, parsed from the chunks used to hash them.
-// Only small JSON artifacts are buffered for whole-file parsing.
+// Only referenced JSON artifacts are buffered, up to the local byte budget.
 import {createHash} from 'node:crypto';
 import {createReadStream, readFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
@@ -34,7 +34,14 @@ try {
   process.exit(2);
 }
 
-const MAX_ARTIFACT_BYTES = 64 * 1024;
+const budgetSetting = process.env.TABRUN_MEASURE_ARTIFACT_BYTES;
+const artifactBudget = budgetSetting === undefined ? 16 * 1024 * 1024 : Number(budgetSetting);
+if (!Number.isSafeInteger(artifactBudget) || artifactBudget <= 0) {
+  console.log(JSON.stringify({ok: false, issues: [
+    {code: 'invalid-artifact-budget', field: 'TABRUN_MEASURE_ARTIFACT_BYTES'},
+  ]}));
+  process.exit(2);
+}
 const preregistration = report?.design?.confirmation?.preregistration;
 
 async function verifyFileStreaming(fullPath, readRecords, readArtifact) {
@@ -45,7 +52,12 @@ async function verifyFileStreaming(fullPath, readRecords, readArtifact) {
   let pending = '';
   let artifactChunks = readArtifact ? [] : null;
   function indexRecord(line) {
-    if (!records || !line.trim()) return;
+    if (!records) return;
+    if (line.length > artifactBudget) {
+      records = null;
+      return;
+    }
+    if (!line.trim()) return;
     try {
       const record = JSON.parse(line);
       const id = record?.sourceRecordId;
@@ -64,13 +76,17 @@ async function verifyFileStreaming(fullPath, readRecords, readArtifact) {
       bytes += chunk.length;
       hash.update(chunk);
       if (artifactChunks) {
-        if (bytes <= MAX_ARTIFACT_BYTES) artifactChunks.push(chunk);
+        if (bytes <= artifactBudget) artifactChunks.push(chunk);
         else artifactChunks = null;
       }
       if (records) {
         const lines = (pending + decoder.write(chunk)).split('\n');
         pending = lines.pop();
         for (const line of lines) indexRecord(line);
+        if (pending.length > artifactBudget) {
+          records = null;
+          pending = '';
+        }
       }
     }
     if (records) indexRecord(pending + decoder.end());
@@ -119,10 +135,10 @@ const artifactPaths = new Set(provenance.filter(ref => artifactShas.has(ref?.sha
 artifactPaths.add(preregistration?.artifactRef);
 artifactPaths.add(freeze?.artifactRef);
 const verifiedCache = new Map();
-await Promise.all(uniquePaths.map(async (relPath) => {
+for (const relPath of uniquePaths) {
   verifiedCache.set(relPath, await verifyFileStreaming(
     join(baseDir, relPath), recordPaths.has(relPath), artifactPaths.has(relPath)));
-}));
+}
 const verifyFile = (relPath) => verifiedCache.get(relPath) ?? null;
 
 const result = validateMeasureReport(report, {verifyFile});

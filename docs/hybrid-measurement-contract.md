@@ -104,7 +104,7 @@ Top-level blocks (all required unless marked optional):
 | Block | Contents |
 |---|---|
 | `schema`, `evidenceClass` | `tabrun-measure/v1`; `target` \| `mechanics` \| `simulated` |
-| `host` | `{class: target-265u \| sisyphus \| other \| unknown, label}` |
+| `host` | `{class: target-265u \| sisyphus \| other \| unknown, id, label}`; `id` is a stable, collector-recorded machine identifier (an opaque alias is enough) |
 | `git`, `browser` | `sha` (commit), `buildHash`; browser name/version, `crossOriginIsolated` |
 | `provenance` | `recordedAt`, collector id, `rawRefs[]` (path, sha256, bytes) |
 | `model` | id, format (`gguf`/`onnx`), file SHA-256 + bytes, tokenizer id + SHA-256, precision `{weights, compute, kv}`, context tokens, batch, threads |
@@ -185,6 +185,21 @@ look.
 | Forced fallback | `status: executed`; forced-off runs never increment hybrid counters or displays | `control-missing`, `control-not-executed` |
 | Corrupted input (V-probe) | `status: detected`; the `int4corrupt` arm (both nibbles flipped, first 64 code bytes of V row 0) must FAIL vs the clean reference with `maxAbs > 0.05` | `negative-control-undetected` |
 | Provenance canaries | `cutHiddenStatePerturbation`, `kvSuffixCorruption`, `headInputCorruption` each `{status: 'detected', refId}` with `refId` a verified provenance sha: perturbing the cut hidden state changes logits/next-token as the reference predicts; corrupting one KV-suffix element flags that layer/index; corrupting head input flags head output vs reference | `canary-missing`, `canary-undetected`, `evidence-ref-missing` |
+
+Every device outcome record carries `hostClass`, `hostId`,
+`splitConfigurationSha256`, and `controlConfigurationSha256`. This
+applies to attribution rows, both disabled-engine records, fallback,
+corrupted-input controls, canaries, all device correctness checks, both
+overlap records, capacity comparisons, and offline sequences. Collectors
+record the host and both configuration identities using the digest
+recipe in §7, not by copying a report header. For a deliberate control
+or capacity variant, these fields identify the baseline comparison
+under test; record the variant and its outcome separately. The validator
+matches the fields to `host.class`, `host.id`, and both frozen arms.
+Missing or mismatched fields cannot support a PASS. Independent
+reference runs and the tolerance freeze do not have to run on that host.
+Hash verification checks file integrity and consistency, not the
+authenticity of the machine identifier or the truth of collector data.
 
 Control refs point to individual UTF-8 JSON collector objects with these
 `recordType` values:
@@ -332,8 +347,8 @@ Design freeze (`design` block):
   `workloadId`, `pairId`, `promptId`, `splitSourceRecordId`, and
   `controlSourceRecordId`. Allocate pair and source IDs before collection,
   use a declared workload prompt, and list pairs in execution order within
-  each session and workload. The first arm of each pair starts after
-  both starts of the preceding pair in that group. List the plan's path,
+  each session and workload. Run each pair consecutively, including
+  across workloads and sessions on the same host. List the plan's path,
   SHA-256 and byte length in `provenance.rawRefs`; use the same path and
   hash in the report's preregistration. The CLI parses the bytes it
   hashes. The report's timestamp, pair count, `design.seed`, and session
@@ -347,10 +362,14 @@ Design freeze (`design` block):
   In each complete session × workload, chronological pair order (start of
   the first arm, without ties) must match the sequence, else
   `order-unbalanced`. Convention: **AB means the split arm ran first**
-  (earlier `startedAt`). Arm chronology is enforced in both analysis and
-  the contract validator: missing, unparseable, or equal arm
-  `startedAt`, or chronology disagreeing with `orderPattern`, fails —
-  analysis throws `invalid-run`, the validator records `invalid-run`. Prefix reuse disabled on confirmation runs
+  (earlier `startedAt`). Analysis and validation both reject arm starts
+  that are missing, unparseable, equal, or out of order (`invalid-run`).
+  For confirmation, the validator also requires each arm to finish
+  before the next begins, with equality allowed at the boundary.
+  `startedAt` marks the start of the synchronized `e2eMs` interval on
+  the host's common timebase. A start less than the prior arm's duration
+  after that arm's start is invalid, both within and between pairs.
+  Prefix reuse disabled on confirmation runs
   (`prefix-reuse-not-disabled`); thermal state recorded per run
   (`thermal-not-recorded`); power state, threads, prompt ids and output
   counts held constant within a comparison.
@@ -366,9 +385,11 @@ fields into the report row and add the report-local `runId` and `rawRef`.
 The validator hashes the same bytes it parses. It requires the row's source
 ID to resolve to exactly one record in that file, and all listed collector
 fields (including timestamps and timings) to match. Missing or mismatched
-evidence raises `evidence-ref-missing`. Confirmation records also carry
-`recordType: timing-run`, `hostClass`, `preregistrationSha256` (hash of
-the frozen plan file), and `configurationSha256`. Compute the latter
+evidence raises `evidence-ref-missing`. Warmup, pilot, and confirmation
+rows use `recordType: timing-run`, `hostClass`, and `hostId`. Only
+same-host warmup and pilot records count toward the target screen.
+Confirmation rows also carry `preregistrationSha256` (hash of the
+frozen plan file) and `configurationSha256`. Compute the latter
 from the **observed** settings using `configurationSha256()` in
 `tools/measure/evidence.mjs`: hash UTF-8 JSON with recursively sorted
 object keys of `{model, git, browser, arm, settings}` and add `placement`
@@ -618,6 +639,13 @@ with `orderPattern`.
 | `tools/measure/analyze-pairs.mjs` | CLI: runs JSON → analysis JSON |
 | `tools/measure/make-fixtures.mjs` | CLI: print the manifest, or write it to a supplied path |
 | `test/measure-contract.test.mjs`, `test/measure-analysis.test.mjs`, `test/measure-fixtures.test.mjs` | assertion-red-first behaviour tests (stdlib only, no installs) |
+
+The CLI streams one provenance file at a time. Its default buffer budget
+for each referenced JSON artifact is 16 MiB; set the local
+`TABRUN_MEASURE_ARTIFACT_BYTES` environment variable to a positive integer
+to raise it for a larger plan. The same setting limits an individual
+NDJSON line in characters, not the size of the whole stream. Over-budget
+evidence cannot support a PASS; the budget does not change plan sizing.
 
 Run focused: `node --test --test-force-exit test/measure-*.test.mjs`.
 These are seconds-long; heavy/target runs remain the director's lease.
