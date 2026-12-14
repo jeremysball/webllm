@@ -337,23 +337,62 @@ test('closeContextVerified reaps the owned pid when context close is injected st
   }
 });
 
-test('closeContextVerified accepts a graceful close with no kill needed', async () => {
-  const child = await sleeperIgnoringTerm();
+test('closeContextVerified reports unknown after a root exits and leaves a live descendant', async () => {
+  const root = spawn(process.execPath, ['-e', `
+    const {spawn} = require('node:child_process');
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], {stdio: 'ignore'});
+    console.log(child.pid);
+    process.stdin.resume();
+  `], {stdio: ['pipe', 'pipe', 'ignore']});
+  let childRecord;
   try {
-    const record = await recordOf(child);
-    process.kill(child.pid, 'SIGKILL');
-    await exited(child);
-    assert.equal(pidAlive(record), false, 'positive control: pid dead before close');
+    const pid = Number(await new Promise((resolve, reject) => {
+      root.stdout.once('data', chunk => resolve(chunk.toString().trim()));
+      root.once('error', reject);
+    }));
+    const record = await recordOf(root);
+    childRecord = (await descendantPids([record])).find(child => child.pid === pid);
+    assert.ok(childRecord, 'positive control: child belongs to the original root');
+    root.kill('SIGTERM');
+    await exited(root);
+    assert.equal(pidAlive(record), false);
+    assert.equal(pidAlive(childRecord), true, 'descendant survived its original parent');
     const result = await closeContextVerified(
-      {close: async () => {}},
-      [record],
+      {close: async () => {}}, [record],
       {closeMs: 1_000, termMs: 100, killMs: 1_000, reapedMs: 1_000});
     assert.equal(result.graceful.status, 'fulfilled');
-    assert.equal(result.terminated, false);
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.survivors, []);
+    assert.equal(pidAlive(childRecord), true, 'unknown teardown must not signal the orphan');
+    assert.equal(result.ok, false);
+    assert.equal(result.ownership, 'unknown');
   } finally {
-    await cleanupChild(child);
+    if (root.exitCode === null && root.signalCode === null) await cleanupChild(root);
+    if (childRecord && pidAlive(childRecord)) process.kill(childRecord.pid, 'SIGKILL');
+  }
+});
+
+test('teardown cannot verify a launch without an owned root', async () => {
+  const absent = await closeContextVerified(null);
+  assert.equal(absent.ok, true);
+  const attempted = await closeContextVerified(null, [], {launchAttempted: true});
+  assert.equal(attempted.ok, false);
+  assert.equal(attempted.ownership, 'unknown');
+  const emergency = await reapOwnedBounded([]);
+  assert.equal(emergency.reaped, false);
+  assert.equal(emergency.ownership, 'unknown');
+});
+
+test('closeContextVerified verifies a live root that exits during graceful close', async () => {
+  const child = await sleeperPlain();
+  try {
+    const record = await recordOf(child);
+    const result = await closeContextVerified({close: async () => {
+      child.kill('SIGTERM');
+      await exited(child);
+    }}, [record], {closeMs: 1_000, reapedMs: 200});
+    assert.equal(result.ok, true);
+    assert.equal(result.terminated, false);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) await cleanupChild(child);
   }
 });
 

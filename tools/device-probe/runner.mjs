@@ -42,6 +42,7 @@ import {
 } from 'node:fs';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
+import {finished} from 'node:stream/promises';
 import os from 'node:os';
 import {basename, dirname, isAbsolute, join, sep} from 'node:path';
 import {chromium} from 'playwright-core';
@@ -80,7 +81,6 @@ const entry = readFileSync('checked.js', 'utf8');
 const TRACE_CATEGORIES =
   'devtools.timeline,blink.user_timing,blink,cc,gpu,viz,media,loading,scheduler';
 const RUN_MARKER = 'device-probe-phaseA';
-let traceStream = null;
 let traceBytes = 0;
 let traceFailure = null;
 let markerFound = false;
@@ -168,26 +168,35 @@ try {
     {hostClass: process.env.DEVICE_HOST_CLASS || 'unknown',
      hostLabel: process.env.DEVICE_HOST_LABEL || null,
      sessionRunId: process.env.DEVICE_SESSION_ID || 'local'});
+  // Save the completed probe before optional trace collection or cleanup.
+  writeFileSync(outPath, JSON.stringify(record, null, 1));
   if (cdp) {
-    await page.evaluate(marker => {
-      try { performance.mark(marker + ':end'); } catch {}
-      try { console.timeStamp(marker + ':end'); } catch {}
-      try { performance.measure(marker, marker + ':start', marker + ':end'); } catch {}
-    }, RUN_MARKER);
-    const complete = new Promise(res => cdp.once('Tracing.tracingComplete', res));
-    await cdp.send('Tracing.end');
+    let handle;
+    let traceStream;
     const hash = createHash('sha256');
     const scanner = makeMarkerScanner(RUN_MARKER);
     try {
-      const {stream: handle} = await complete;
+      await page.evaluate(marker => {
+        try { performance.mark(marker + ':end'); } catch {}
+        try { console.timeStamp(marker + ':end'); } catch {}
+        try { performance.measure(marker, marker + ':start', marker + ':end'); } catch {}
+      }, RUN_MARKER);
+      const complete = new Promise(resolve => cdp.once('Tracing.tracingComplete', event => {
+        handle = event.stream;
+        resolve();
+      }));
+      await cdp.send('Tracing.end');
+      await complete;
       traceStream = createWriteStream(traceOutPath, {encoding: 'utf8'});
-      // A late stream 'error' must reject the drain wait / end, never
-      // crash unhandled; the catch below records it and the record is
-      // written unattached (UNKNOWN) instead of being lost.
-      traceStream.on('error', e => { traceFailure = e; });
-      await pumpChunks(
+      const drain = new AbortController();
+      const output = finished(traceStream, {cleanup: true}).catch(error => {
+        drain.abort(error);
+        throw error;
+      });
+      const pump = pumpChunks(
         async () => {
           const r = await cdp.send('IO.read', {handle, size: 1 << 20});
+          drain.signal.throwIfAborted();
           return {
             data: r.base64Encoded
               ? Buffer.from(r.data, 'base64').toString('utf8') : r.data,
@@ -195,23 +204,17 @@ try {
           };
         },
         chunk => traceStream.write(chunk),
-        () => once(traceStream, 'drain'),
+        () => once(traceStream, 'drain', {signal: drain.signal}),
         chunk => {
           scanner.push(chunk);
           hash.update(chunk, 'utf8');
           traceBytes += Buffer.byteLength(chunk, 'utf8');
         });
-      await new Promise((res, rej) => traceStream.end(e => (e ? rej(e) : res())));
-      await cdp.send('IO.close', {handle}).catch(() => {});
-    } catch (e) {
-      traceFailure = e;
-      console.log('TRACE_ERROR', JSON.stringify({
-        name: e?.name ?? 'Error', message: String(e?.message ?? e).slice(0, 300)}));
-      try { traceStream?.destroy(); } catch {}
-    }
-    traceStream = null;
-    markerFound = scanner.found;
-    if (!traceFailure) {
+      // Observe output failure even while IO.read is pending. A late
+      // read must not write or wait for drain on an aborted stream.
+      await Promise.race([output, pump.then(() => traceStream.end())]);
+      await output;
+      markerFound = scanner.found;
       const traceRef = {
         attached: true, kind: 'cdp-tracing',
         sha256: hash.digest('hex'), bytes: traceBytes, markerFound,
@@ -221,11 +224,17 @@ try {
       // Post-capture attachment only: reclassifies in-page to at most
       // COLLECTED (marker/sha/bytes bound; correlation never self-validated).
       record = await page.evaluate(ref => window.attachDeviceTrace(ref), traceRef);
+    } catch (e) {
+      traceFailure = e;
+      console.log('TRACE_ERROR', JSON.stringify({
+        name: e?.name ?? 'Error', message: String(e?.message ?? e).slice(0, 300)}));
+    } finally {
+      traceStream?.destroy();
+      if (handle != null) await cdp.send('IO.close', {handle}).catch(() => {});
+      await cdp.detach().catch(() => {});
     }
-    await cdp.detach().catch(() => {});
-    cdp = null;
+    if (!traceFailure) writeFileSync(outPath, JSON.stringify(record, null, 1));
   }
-  writeFileSync(outPath, JSON.stringify(record, null, 1));
   console.log('RESULT', JSON.stringify({
     out: outPath,
     schema: record?.schema,
@@ -239,7 +248,6 @@ try {
       : null,
   }));
 } finally {
-  try { traceStream?.destroy(); } catch {}
   await browser?.close().catch(() => {});
   server.close();
 }

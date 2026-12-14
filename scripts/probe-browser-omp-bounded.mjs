@@ -76,7 +76,7 @@ export async function closePageBounded(page, timeoutMs) {
 function parseProcStat(stat) {
   const close = stat.lastIndexOf(')');
   const rest = stat.slice(close + 2).split(' ');
-  return {ppid: Number(rest[1]), starttime: rest[19]};
+  return {state: rest[0], ppid: Number(rest[1]), starttime: rest[19]};
 }
 
 export function ownedPidRecord(pid) {
@@ -98,11 +98,11 @@ function normalizeRecord(record) {
 }
 
 function dedupeRecords(records) {
-  const byPid = new Map();
+  const byIdentity = new Map();
   for (const record of records) {
-    if (record && !byPid.has(record.pid)) byPid.set(record.pid, record);
+    if (record) byIdentity.set(`${record.pid}:${record.starttime}`, record);
   }
-  return [...byPid.values()];
+  return [...byIdentity.values()];
 }
 
 function normalizeRecords(records = []) {
@@ -113,9 +113,19 @@ export function pidAlive(record) {
   if (!record || typeof record !== 'object') return false;
   const {pid, starttime} = record;
   if (!Number.isInteger(pid) || pid <= 0 || starttime == null) return false;
+  return pidStatus(record) === 'alive';
+}
+
+function pidStatus({pid, starttime}) {
   const current = ownedPidRecord(pid)?.starttime;
-  if (current == null) return false;
-  return current === String(starttime);
+  if (current != null) return current === String(starttime) ? 'alive' : 'gone';
+  // A missing stat alone is not proof of exit (e.g. /proc unavailable).
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error.code === 'ESRCH') return 'gone';
+  }
+  return 'unknown';
 }
 
 async function procTable() {
@@ -128,8 +138,8 @@ async function procTable() {
   const rows = await Promise.all(names.filter(name => /^\d+$/.test(name)).map(async name => {
     try {
       const stat = await readFile(`/proc/${name}/stat`, 'utf8');
-      const {ppid, starttime} = parseProcStat(stat);
-      return {pid: Number(name), ppid, starttime};
+      const row = parseProcStat(stat);
+      return row.starttime == null ? null : {pid: Number(name), ...row};
     } catch {
       return null;
     }
@@ -150,19 +160,23 @@ export async function snapshotChildPids() {
 }
 
 export async function descendantPids(roots) {
-  const validRoots = (roots ?? []).filter(record =>
-    record && typeof record === 'object' && Number.isInteger(record.pid)
-    && record.pid > 0 && record.starttime != null);
-  if (validRoots.length === 0) return [];
+  return (await snapshotTree(normalizeRecords(roots ?? []))).descendants;
+}
+
+async function snapshotTree(roots) {
+  if (!roots.length) return {verified: false, descendants: []};
   const table = await procTable();
   const byPid = new Map(table.map(row => [row.pid, row]));
   // Validate each root's identity against its current /proc row before
   // walking: a stale root (pid reused since discovery) owns nothing
   // under that number now, including its current children.
-  const rootPids = validRoots
-    .filter(record => byPid.get(record.pid)?.starttime === String(record.starttime))
-    .map(record => record.pid);
-  if (rootPids.length === 0) return [];
+  const liveRoots = roots.filter(({pid, starttime}) => {
+    const row = byPid.get(pid);
+    if (row?.starttime !== starttime || row.state === 'Z') return false;
+    // Recheck after the async snapshot so an exit/reuse during collection
+    // cannot turn another process's children into targets.
+    return pidAlive({pid, starttime});
+  });
   const children = new Map();
   for (const row of table) {
     if (!children.has(row.ppid)) children.set(row.ppid, []);
@@ -171,14 +185,18 @@ export async function descendantPids(roots) {
   const found = new Map();
   const walk = parent => {
     for (const child of children.get(parent) ?? []) {
-      if (!found.has(child.pid)) {
+      if (BigInt(child.starttime) >= BigInt(byPid.get(parent).starttime) &&
+          !found.has(child.pid)) {
         found.set(child.pid, {pid: child.pid, starttime: child.starttime});
         walk(child.pid);
       }
     }
   };
-  for (const root of rootPids) walk(root);
-  return [...found.values()].sort((a, b) => a.pid - b.pid);
+  for (const {pid} of liveRoots) walk(pid);
+  return {
+    verified: liveRoots.length === roots.length,
+    descendants: [...found.values()].sort((a, b) => a.pid - b.pid),
+  };
 }
 
 export async function waitForPidsGone(records, timeoutMs, pollMs = 25) {
@@ -186,12 +204,13 @@ export async function waitForPidsGone(records, timeoutMs, pollMs = 25) {
   const unique = normalizeRecords(records);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const survivors = unique.filter(pidAlive);
+    const survivors = unique.filter(record => pidStatus(record) !== 'gone');
     if (survivors.length === 0) {
       return {gone: unique, survivors: []};
     }
     if (Date.now() >= deadline) {
-      return {gone: unique.filter(record => !pidAlive(record)), survivors};
+      const pending = new Set(survivors);
+      return {gone: unique.filter(record => !pending.has(record)), survivors};
     }
     await sleep(Math.min(pollMs, Math.max(1, deadline - Date.now())));
   }
@@ -244,8 +263,8 @@ export async function terminateOwnedPids(roots, {termMs = 5_000, killMs = 10_000
   }
   return {
     targets,
-    gone: targets.filter(record => !pidAlive(record)),
-    survivors: targets.filter(pidAlive),
+    gone: targets.filter(record => pidStatus(record) === 'gone'),
+    survivors: targets.filter(record => pidStatus(record) !== 'gone'),
   };
 }
 
@@ -254,22 +273,26 @@ export async function terminateOwnedPids(roots, {termMs = 5_000, killMs = 10_000
 // rejected) are terminated by exact owned record and awaited to ESRCH.
 // An absent context (launch never completed) still terminates any
 // supplied owned pids — a partially launched browser is owned.
-// `ok` is false when the context did not close gracefully and no owned
-// pids were available to reap, or when any owned pid survives.
+// A missing/reused root leaves an unverifiable tree even if all known
+// records are gone: an unobserved child may already be reparented.
 export async function closeContextVerified(context, ownedPids = [],
-  {closeMs = 15_000, termMs = 5_000, killMs = 10_000, reapedMs = 10_000} = {}) {
+  {closeMs = 15_000, termMs = 5_000, killMs = 10_000, reapedMs = 10_000,
+   extraTargets = [], launchAttempted = Boolean(context) || ownedPids.length > 0} = {}) {
   const roots = normalizeRecords(ownedPids);
-  const knownPids = roots.length > 0
-    ? dedupeRecords([...roots, ...await descendantPids(roots)])
-    : [];
+  const {verified, descendants} = await snapshotTree(roots);
+  const ownership = (verified && ownedPids.every(normalizeRecord)) ||
+    (!launchAttempted && ownedPids.length === 0 && extraTargets.length === 0)
+    ? 'verified' : 'unknown';
+  const knownPids = dedupeRecords([...roots, ...normalizeRecords(extraTargets), ...descendants]);
   if (!context) {
-    if (roots.length === 0) {
-      return {ok: true, absent: true, graceful: {status: 'absent'}, terminated: false,
-        survivors: [], knownPids};
+    if (knownPids.length === 0) {
+      return {ok: ownership === 'verified', ownership, absent: true,
+        graceful: {status: 'absent'}, terminated: false, survivors: [], knownPids};
     }
     const {survivors} = await terminateOwnedPids(roots,
       {termMs, killMs, extraTargets: knownPids});
-    return {ok: survivors.length === 0, absent: true, graceful: {status: 'absent'},
+    return {ok: ownership === 'verified' && survivors.length === 0, ownership,
+      absent: true, graceful: {status: 'absent'},
       terminated: true, survivors, knownPids};
   }
   const graceful = await settleBound(() => context.close(), closeMs);
@@ -284,15 +307,14 @@ export async function closeContextVerified(context, ownedPids = [],
           {termMs, killMs, extraTargets: knownPids})).survivors;
       }
     }
-  } else if (roots.length > 0) {
+  } else if (knownPids.length > 0) {
     terminated = true;
     survivors = (await terminateOwnedPids(roots,
       {termMs, killMs, extraTargets: knownPids})).survivors;
   }
-  const ok = graceful.status === 'fulfilled'
-    ? survivors.length === 0
-    : terminated && survivors.length === 0;
-  return {ok, graceful, terminated, survivors, knownPids};
+  const ok = ownership === 'verified' && survivors.length === 0 &&
+    (graceful.status === 'fulfilled' || terminated);
+  return {ok, ownership, graceful, terminated, survivors, knownPids};
 }
 
 function trackedWork(run) {
@@ -313,12 +335,20 @@ function trackedWork(run) {
 // terminateOwnedPids) within an outer budget. Never awaits any stuck
 // step's own work. `reaped` is true only when every owned record is
 // verified gone within the budget.
-export async function reapOwnedBounded(roots, {termMs = 5_000, killMs = 10_000, budgetMs = 45_000} = {}) {
-  const settled = await settleBound(() => terminateOwnedPids(roots, {termMs, killMs}), budgetMs);
+export async function reapOwnedBounded(roots,
+  {termMs = 5_000, killMs = 10_000, budgetMs = 45_000, extraTargets = []} = {}) {
+  const settled = await settleBound(async () => {
+    const snapshot = await snapshotTree(normalizeRecords(roots));
+    const result = await terminateOwnedPids(roots, {
+      termMs, killMs, extraTargets: [...extraTargets, ...snapshot.descendants],
+    });
+    return {verified: snapshot.verified, ...result};
+  }, budgetMs);
   const survivors = settled.status === 'fulfilled' ? settled.value.survivors : [];
   return {
     status: settled.status,
-    reaped: settled.status === 'fulfilled' && survivors.length === 0,
+    reaped: settled.status === 'fulfilled' && settled.value.verified && survivors.length === 0,
+    ownership: settled.status === 'fulfilled' && settled.value.verified ? 'verified' : 'unknown',
     survivors,
     targets: settled.status === 'fulfilled' ? settled.value.targets : [],
   };

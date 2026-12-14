@@ -139,6 +139,11 @@ test('summarizer reports corruptControlOk=false on empty/BLOCKED evidence', asyn
   };
   await writeFile(join(dir, 'linux-stable-r1.json'), JSON.stringify(control));
   assert.equal((await run('failed.json')).corruptControlOk, true);
+  const wrongVersion = {...control, env: {...control.env, ortLabel: 'dev'}};
+  await writeFile(join(dir, 'linux-stable-r1.json'), JSON.stringify(wrongVersion));
+  const wrong = await run('wrong-version.json');
+  assert.equal(wrong.cases[0].verdict, 'BLOCKED');
+  assert.equal(wrong.corruptControlOk, false);
 
   // Missing comparison data must not masquerade as a failed corrupt control.
   delete control.summaries[0].taps[0].serialVsBatchPass;
@@ -281,6 +286,27 @@ test('summarizer does not stitch Windows launches or accept conflicting duplicat
   await put('timing', [start, host, timing]);
 
   const r1 = log(1, kinds);
+  for (const metadata of [
+    'ARTIFACTS {"ortLabel":"dev"}',
+    'ARTIFACTS {"wasmMatch":false}',
+    'TEST VPROBE_HOST {"ortLabel":"dev","versionOk":true}',
+    'TEST VPROBE_HOST {"runtimeOrtVersion":"1.33.0-dev.20261112-74f861c52","versionOk":true}',
+    'TEST VPROBE_HOST {"runtimeOrtVersion":"1.31.1","ort":{"web":"1.33.0-dev.20261112-74f861c52"}}',
+    'TEST VPROBE_HOST {"expectedOrtVersion":"1.33.0-dev.20261112-74f861c52"}',
+    'TEST VPROBE_HOST {"versionOk":false}',
+    'TEST VPROBE_VERSION_MISMATCH {}',
+  ]) {
+    await put('r1', [...r1, metadata]);
+    const result = await run();
+    const cases = result.cases.filter(c => c.repeat === 1);
+    assert.equal(cases.length, 6, metadata);
+    assert.deepEqual(cases.map(c => c.verdict), Array(6).fill('BLOCKED'), metadata);
+    assert.equal(result.timing.length, 0, metadata);
+    await put('r1', r1);
+    await put('timing', [timing, metadata]);
+    assert.equal((await run()).timing.length, 0, metadata);
+    await put('timing', [start, host, timing]);
+  }
   const conflict = r1[0].replace('"pass":true', '"pass":false');
   await put('r1', [conflict, ...r1]);
   assert.equal((await run()).timing.length, 0, 'passing tap cannot overwrite a conflict');

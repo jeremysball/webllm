@@ -14,7 +14,9 @@
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import {canTime, corruptControlOk, p95, TIMING_PROTOCOL, timingOrderForPair} from './ort-ab.mjs';
+import {
+  canTime, corruptControlOk, expectedOrtVersion, p95, TIMING_PROTOCOL, timingOrderForPair,
+} from './ort-ab.mjs';
 import {TAP_ORDER} from './matrix.mjs';
 import {median} from './reference.mjs';
 
@@ -66,6 +68,12 @@ function tapVerdict(rec) {
   };
 }
 
+function ortConflict(label, metadata, ...versions) {
+  return (metadata?.ortLabel != null && metadata.ortLabel !== label) ||
+    metadata?.versionOk === false || metadata?.wasmMatch === false ||
+    versions.some(version => version != null && version !== expectedOrtVersion(label));
+}
+
 function validTiming(row) {
   const {rows, repeat, threads, warmups, pairs, pairFirst, fp16deqMs, int4Ms} = row;
   const samples = values => Array.isArray(values) && values.length === pairs &&
@@ -96,6 +104,10 @@ for (const file of await readdir(evidenceDir)) {
         firstDivergentBatch: s.firstDivergentBatch,
         runtimeOrtVersion: data.env?.ort,
       });
+      if (data.env?.ort == null || ortConflict(label, data.env,
+          data.env.ort, data.env.ortVersion, data.env.runtimeVersions?.web)) {
+        rec.blocked.push('ORT version does not match log');
+      }
       for (const t of s.taps) {
         rec.taps[t.tap] = {
           tap: t.tap, exactDiff: t.exactDiff, exact: t.exact,
@@ -141,25 +153,35 @@ for (const file of await readdir(evidenceDir)) {
       try {
         const artifact = JSON.parse(line.slice('ARTIFACTS '.length));
         artifactLogs.push({file, label, backend, ...artifact});
-        if (artifact.wasmMatch === false ||
-            (artifact.ortLabel != null && artifact.ortLabel !== label)) {
-          timingBlocked = true;
+        if (ortConflict(label, artifact, artifact?.runtimeOrtVersion,
+            artifact?.expectedOrtVersion, artifact?.ort?.web)) {
+          launchErrors.add('ORT artifacts do not match log');
         }
-      } catch { unparsed.push(`${file}: ARTIFACTS`); }
+      } catch {
+        unparsed.push(`${file}: ARTIFACTS`);
+        launchErrors.add('unparseable ORT artifacts');
+      }
       continue;
     }
     if (!line.startsWith('TEST VPROBE_')) continue;
     const rest = line.slice('TEST '.length);
     const sp = rest.indexOf(' ');
-    const kind = rest.slice(0, sp);
+    const kind = sp < 0 ? rest : rest.slice(0, sp);
+    if (kind === 'VPROBE_VERSION_MISMATCH') launchErrors.add('ORT version mismatch');
     let row;
     try {
       row = JSON.parse(rest.slice(sp + 1));
     } catch {
       unparsed.push(`${file}: ${kind} (unparseable, runner truncates at 750c)`);
+      if (kind === 'VPROBE_HOST') launchErrors.add('unparseable ORT host');
       continue;
     }
     if (kind === 'VPROBE_HOST') {
+      if (!row || ortConflict(label, row, row.runtimeOrtVersion, row.ort?.web,
+          row.expectedOrtVersion)) {
+        launchErrors.add('ORT host does not match log');
+      }
+      if (!row) continue;
       if (host && !isDeepStrictEqual(host, row)) launchErrors.add('conflicting host records');
       host ??= row;
       if (row.repeat !== undefined) repeats.add(row.repeat);
@@ -183,7 +205,7 @@ for (const file of await readdir(evidenceDir)) {
       rec.blocked.push(row.error);
     } else if (kind === 'VPROBE_TIMING' && backend === 'wasm') {
       launchTiming.push(row);
-    } else if (kind === 'VPROBE_FATAL' || kind === 'VPROBE_VERSION_MISMATCH') {
+    } else if (kind === 'VPROBE_FATAL') {
       timingBlocked = true;
     } else if (kind === 'VPROBE_DONE') {
       for (const b of row.blocked ?? []) {
@@ -199,8 +221,7 @@ for (const file of await readdir(evidenceDir)) {
     rec.blocked.push(...launchErrors);
   }
   if (launchTiming.length && !launchErrors.size && !timingBlocked &&
-      host?.versionOk !== false && host?.crossOriginIsolated !== false &&
-      (host?.ortLabel == null || host.ortLabel === label) &&
+      host?.crossOriginIsolated !== false &&
       (!starts || (start?.[1] === backend && start[3] === '1'))) {
     const timingRepeats = new Set(repeats);
     for (const row of launchTiming) {

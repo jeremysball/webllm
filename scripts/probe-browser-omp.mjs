@@ -18,7 +18,7 @@ import {chromium} from 'playwright-core';
 import {models} from '../public/model-catalog.js';
 import {
   armBoundedExit, closeContextVerified, closePageBounded, reapOwnedBounded, runBoundedSteps,
-  settleBound, snapshotChildPids,
+  descendantPids, settleBound, snapshotChildPids,
 } from './probe-browser-omp-bounded.mjs';
 
 assert.ok(process.env.WEBLLM_BROWSER_OMP_URL, 'Set WEBLLM_BROWSER_OMP_URL to the already-built app URL');
@@ -186,7 +186,8 @@ const network = {trustedProxy: loopback, deniedExternal: false, deniedOtherLoopb
   originBefore: null, originCutoff: null, originAfter: null};
 let scratch, localModel, proxy, context, page;
 let browserRoots = [];
-let childrenBeforeBrowser = [];
+let browserDescendants = [];
+let browserLaunchAttempted = false;
 let primaryError;
 let teardownFailures = [];
 try {
@@ -198,21 +199,26 @@ try {
   const controls = [`http://probe-denied.invalid/${nonce}`, `http://127.0.0.1:65534/${nonce}`];
   if (loopback) proxy = await allowlistedProxy(localModel.url, controls);
   // Use a disposable normal profile so OPFS gets the normal browser quota.
-  childrenBeforeBrowser = await snapshotChildPids();
-  context = await chromium.launchPersistentContext(join(scratch, 'profile'), {
-    executablePath: process.env.CHROMIUM_PATH,
-    chromiumSandbox,
-    args: proxy ? [
-      `--proxy-server=${proxy.url.origin}`,
-      '--proxy-bypass-list=<-loopback>',
-      '--host-resolver-rules=EXCLUDE 127.0.0.1, EXCLUDE localhost, EXCLUDE [::1], MAP * ~NOTFOUND',
-      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
-      '--disable-quic',
-    ] : [],
-    viewport: {width: 1440, height: 960},
-  });
-  browserRoots = (await snapshotChildPids())
-    .filter(record => !childrenBeforeBrowser.some(before => before.pid === record.pid));
+  const childrenBeforeBrowser = await snapshotChildPids();
+  browserLaunchAttempted = true;
+  try {
+    context = await chromium.launchPersistentContext(join(scratch, 'profile'), {
+      executablePath: process.env.CHROMIUM_PATH,
+      chromiumSandbox,
+      args: proxy ? [
+        `--proxy-server=${proxy.url.origin}`,
+        '--proxy-bypass-list=<-loopback>',
+        '--host-resolver-rules=EXCLUDE 127.0.0.1, EXCLUDE localhost, EXCLUDE [::1], MAP * ~NOTFOUND',
+        '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+        '--disable-quic',
+      ] : [],
+      viewport: {width: 1440, height: 960},
+    });
+  } finally {
+    browserRoots = (await snapshotChildPids())
+      .filter(record => !childrenBeforeBrowser.some(before => before.pid === record.pid));
+    browserDescendants = await descendantPids(browserRoots);
+  }
   console.error('Browser OMP probe: owned browser pids ' +
     (browserRoots.map(record => record.pid).join(' ') || '(none discovered)'));
   context.setDefaultNavigationTimeout(timeout);
@@ -562,9 +568,6 @@ try {
       `\n${[...errors, ...diagnostics].join('\n')}`);
   }
 } finally {
-  const ownedRoots = async () => browserRoots.length > 0 ? browserRoots
-    : (await snapshotChildPids())
-      .filter(record => !childrenBeforeBrowser.some(before => before.pid === record.pid));
   const step = (label, timeoutMs, run, extra = {}) => ({
     label, timeoutMs, run, ...extra,
     onSettled: record => console.error(
@@ -573,13 +576,13 @@ try {
   });
   const teardown = await runBoundedSteps([
     step('context close', closeTimeout + 45_000, async () => {
-      const roots = await ownedRoots();
-      const result = await closeContextVerified(context, roots, {
+      const result = await closeContextVerified(context, browserRoots, {
         closeMs: closeTimeout, termMs: 5_000, killMs: 10_000, reapedMs: 10_000,
+        launchAttempted: browserLaunchAttempted, extraTargets: browserDescendants,
       });
       if (!result.ok) {
         throw new Error(`browser context not verified closed ` +
-          `(graceful=${result.graceful.status}, survivors=` +
+          `(graceful=${result.graceful.status}, ownership=${result.ownership}, survivors=` +
           `${result.survivors.map(record => record.pid).join(' ') || 'none'})`);
       }
     }, {graceMs: 30_000}),
@@ -599,10 +602,12 @@ try {
   // step itself; terminateOwnedPids works only on pid records.
   const contextRecord = teardown.results.find(record => record.label === 'context close');
   if (contextRecord && contextRecord.status !== 'fulfilled') {
-    const roots = await ownedRoots();
-    const emergency = await reapOwnedBounded(roots, {termMs: 5_000, killMs: 10_000, budgetMs: 45_000});
+    const emergency = await reapOwnedBounded(browserRoots, {
+      termMs: 5_000, killMs: 10_000, budgetMs: 45_000, extraTargets: browserDescendants,
+    });
     console.error('Browser OMP probe: teardown context emergency reap ' +
-      `${emergency.reaped ? 'reaped' : emergency.status} roots=${roots.map(record => record.pid).join(' ') || 'none'} ` +
+      `${emergency.reaped ? 'reaped' : emergency.status} ownership=${emergency.ownership} ` +
+      `roots=${browserRoots.map(record => record.pid).join(' ') || 'none'} ` +
       `survivors=${emergency.survivors.map(record => record.pid).join(' ') || 'none'}`);
     if (!emergency.reaped) {
       teardown.failures.push({
