@@ -2,6 +2,12 @@ export interface LocalModelIdentity {
   readonly id: string;
   readonly name: string;
   readonly contextTokens: number;
+  // Load-time template kwargs declared by the catalog entry itself.
+  // Only unsupported entries carry this (preserving their prior
+  // default); thinking-supported entries serialize per request.
+  readonly defaultTemplateKwargs?: {
+    readonly reasoning_effort: string;
+  };
 }
 
 export interface LocalModelLoadOptions {
@@ -257,9 +263,16 @@ export function localModelLoadOptions(
     n_ctx: entry.contextTokens,
     jinja: true,
   };
-  // No default_template_kwargs here: thinking mode is serialized per
-  // request (chat_template_kwargs), so the model default applies until
-  // the user picks on or off for a supported configuration.
+  // Thinking-supported entries serialize per request
+  // (chat_template_kwargs), so no load-time kwargs are set for them and
+  // the model default applies until on/off is picked. Entries that
+  // declare defaultTemplateKwargs keep that load-time default; the
+  // cache identity records it, so changing it reloads the model.
+  if (entry.defaultTemplateKwargs !== undefined) {
+    options.default_template_kwargs = {
+      reasoning_effort: entry.defaultTemplateKwargs.reasoning_effort,
+    };
+  }
   if (gpuLayers !== undefined) {
     const count = validGpuLayers(gpuLayers);
     if (device === 'cpu' && count > 0) {

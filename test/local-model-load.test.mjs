@@ -103,6 +103,30 @@ test('effective identity records context, layers, and jinja', () => {
   }), 'ctx:4096,jinja:1,kwargs:reasoning_effort=low');
 });
 
+test('catalog-declared default kwargs ride load options and identity', () => {
+  const legacy = {
+    id: '3.7B/4B-Q4_K_M', name: 'K2 Horizon 3.7B Q4',
+    contextTokens: 4096,
+    defaultTemplateKwargs: { reasoning_effort: 'low' },
+  };
+  assert.deepEqual(localModelLoadOptions(legacy, 'cpu'), {
+    n_ctx: 4096,
+    jinja: true,
+    default_template_kwargs: { reasoning_effort: 'low' },
+    n_gpu_layers: 0,
+  });
+  assert.equal(effectivePlacementIdentity(legacy, 'gpu'),
+    'ctx:4096,jinja:1,kwargs:reasoning_effort=low');
+  const plain = {
+    id: '3.7B/4B-Q4_K_M', name: 'K2 Horizon 3.7B Q4',
+    contextTokens: 4096,
+  };
+  assert.equal('default_template_kwargs' in
+    localModelLoadOptions(plain, 'cpu'), false);
+  assert.equal(effectivePlacementIdentity(plain, 'gpu'),
+    'ctx:4096,jinja:1');
+});
+
 test('load options pin context and jinja for a K2 model on CPU', () => {
   const entry = {
     id: '0.9B/1B-Q4_K_M', name: 'K2 Horizon 0.9B Q4', contextTokens: 8192,
