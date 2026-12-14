@@ -25,12 +25,8 @@
 //   crossEngine are always false in records built here.
 
 export const SCHEMA_PROVISIONAL = 'device-probe-phaseA/v0-provisional';
-// Envelope mapping to the approved measure contract draft
-// (evidence/measure/contract-draft.md, schema tabrun-measure/v1).
-// This export is a Phase A single-engine capability collection, NOT a
-// campaign report: campaign blocks (placement, workloads, runs,
-// analysis, verdicts) are absent by design and listed as such below.
-export const MEASURE_CONTRACT_REF = 'tabrun-measure/v1 (contract-draft, evidence/measure/contract-draft.md)';
+// The README documents the provisional envelope; the campaign contract is separate.
+export const MEASURE_CONTRACT_REF = 'tools/device-probe/README.md#phase-a-report-schema';
 
 // Contract §4 observed-engine vocabulary. Browser-reported strings are
 // kept raw in observedDevices; this maps them conservatively: a single

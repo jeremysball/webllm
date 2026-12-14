@@ -5,7 +5,7 @@
 // env needed (explicitly non-skipping).
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {mkdtemp, readFile, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
@@ -189,7 +189,8 @@ test('webnn silent fallback is blocked, never a pass', () => {
 test('timing requires the complete repeated WASM matrix and both corrupt controls', () => {
   const real = ['seeded', 'fp16deq', 'int4'].flatMap(kind =>
     ['raw', 'norm'].flatMap(variant => [1, 2].map(repeat =>
-      ({version: 'stable', backend: 'wasm', kind, variant, repeat, verdict: 'PASS'}))));
+      ({version: 'stable', backend: 'wasm', kind, variant, repeat,
+        source: `r${repeat}.log`, verdict: 'PASS'}))));
   const controls = ['raw', 'norm'].map(variant =>
     ({version: 'stable', backend: 'wasm', kind: 'int4corrupt', variant, repeat: 1,
       verdict: 'EXPECTED-FAIL (corrupt control)'}));
@@ -212,9 +213,68 @@ test('timing requires the complete repeated WASM matrix and both corrupt control
     c.kind === 'int4corrupt' && c.variant === 'raw' ? {...c, verdict: 'BLOCKED'} : c)), false);
 });
 
-test('summarizer withholds timings when a correctness matrix is incomplete', async () => {
+test('summarizer does not stitch Windows launches or accept conflicting duplicate taps', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ort-ab-launch-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const out = join(dir, 'summary.json');
+  const timing = `TEST VPROBE_TIMING ${JSON.stringify({
+    rows: 1, pairs: 1, fp16deqMs: [1], int4Ms: [2],
+  })}`;
+  const log = (repeat, kinds) => kinds.flatMap(kind => ['raw', 'norm'].flatMap(variant =>
+    ['normed', 'v_pre', 'v_new', 'present_value'].map(tap => {
+      const pass = kind !== 'int4corrupt' || tap !== 'v_pre';
+      const cmp = {pass, max: pass ? 0 : 0.2};
+      return `TEST VPROBE_TAP ${JSON.stringify({
+        backend: 'wasm', repeat, kind, variant, tap, sr: cmp, br: cmp, sb: {pass: true},
+      })}`;
+    })));
+  const kinds = ['seeded', 'fp16deq', 'int4'];
+  const put = (name, lines) => writeFile(join(dir, `win-stable-wasm-${name}.log`), lines.join('\n'));
+  const run = async () => {
+    await execFileAsync(process.execPath,
+      ['tools/vprobe/ort-ab-summarize.mjs', '--evidence', dir, '--out', out]);
+    return JSON.parse(await readFile(out, 'utf8'));
+  };
+  await put('timing', [timing]);
+  await put('control', log(3, ['int4corrupt']));
+  for (const repeat of [1, 2]) await put(`r${repeat}`, log(repeat, kinds));
+  assert.deepEqual((await run()).timing.map(timing => timing.pairedDeltasMs), [[1]]);
+
+  const r1 = log(1, kinds);
+  const conflict = r1[0].replace('"pass":true', '"pass":false');
+  await put('r1', [conflict, ...r1]);
+  assert.equal((await run()).timing.length, 0, 'passing tap cannot overwrite a conflict');
+  await put('r1', [...r1, conflict]);
+  assert.equal((await run()).timing.length, 0, 'conflict is independent of line order');
+  await put('r1', [r1[0], ...r1]);
+  assert.equal((await run()).timing.length, 1, 'identical duplicate tap is harmless');
+
+  await put('retry-r1', [conflict]);
+  assert.equal((await run()).timing.length, 0, 'conflicting duplicate log is rejected');
+  await put('retry-r1', r1);
+  assert.equal((await run()).timing.length, 1, 'identical copy is harmless');
+  await put('r2', []);
+  assert.equal((await run()).timing.length, 0, 'a copy cannot supply a second repeat');
+  await put('r1', [...r1, ...log(2, kinds)]);
+  assert.equal((await run()).timing.length, 0, 'one log cannot supply two launches');
+
+  for (const repeat of [1, 2]) {
+    await put(`r${repeat}`, log(repeat, kinds.slice(0, 1)));
+    await put(`retry-r${repeat}`, log(repeat, kinds.slice(1)));
+  }
+  assert.equal((await run()).timing.length, 0, 'cases in separate launches cannot complete a repeat');
+
+  for (const repeat of [1, 2]) {
+    const lines = log(repeat, kinds);
+    await put(`r${repeat}`, lines.filter((_, i) => i % 4 !== 0));
+    await put(`retry-r${repeat}`, lines.filter((_, i) => i % 4 === 0));
+  }
+  assert.equal((await run()).timing.length, 0, 'taps in separate launches cannot complete a case');
+});
+
+test('summarizer withholds timings when a correctness matrix is incomplete', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'ort-ab-matrix-'));
-  const input = join(dir, 'win-stable-wasm-r1.log');
+  t.after(() => rm(dir, {recursive: true, force: true}));
   const out = join(dir, 'summary.json');
   const script = new URL('../tools/vprobe/ort-ab-summarize.mjs', import.meta.url).pathname;
   const real = ['seeded', 'fp16deq', 'int4'].flatMap(kind =>
@@ -224,7 +284,7 @@ test('summarizer withholds timings when a correctness matrix is incomplete', asy
   const complete = [...real, ...controls];
 
   async function summarize(rows, omitTap = () => false, corruptMax = 0.2) {
-    const lines = rows.flatMap(c =>
+    const tapLines = cases => cases.flatMap(c =>
       ['normed', 'v_pre', 'v_new', 'present_value']
         .filter(tap => !omitTap(c, tap))
         .map(tap => {
@@ -235,11 +295,15 @@ test('summarizer withholds timings when a correctness matrix is incomplete', asy
             br: {pass, max: pass ? 0 : corruptMax}, sb: {pass: true},
           })}`;
         }));
-    lines.push(`TEST VPROBE_TIMING ${JSON.stringify({
+    const timing = `TEST VPROBE_TIMING ${JSON.stringify({
       rows: 1, threads: 4, warmups: 2, pairs: 5,
       fp16deqMs: [1, 1, 1, 1, 1], int4Ms: [2, 2, 2, 2, 2],
-    })}`);
-    await writeFile(input, `${lines.join('\n')}\n`);
+    })}`;
+    for (const repeat of [1, 2, 3, 4]) {
+      const lines = tapLines(rows.filter(c => c.repeat === repeat));
+      if (repeat === 1) lines.push(timing);
+      await writeFile(join(dir, `win-stable-wasm-r${repeat}.log`), `${lines.join('\n')}\n`);
+    }
     await execFileAsync(process.execPath, [script, '--evidence', dir, '--out', out]);
     return JSON.parse(await readFile(out, 'utf8'));
   }

@@ -73,13 +73,8 @@ device/browser hangs, cancel manually (Ctrl-C / kill the process).
 On the actual 265U only, also set `DEVICE_HOST_CLASS=target-265u` (never
 set it elsewhere; default is `unknown`).
 
-Output: `device-phaseA.json` (schema `device-probe-phaseA/v0-provisional`
-with an explicit mapping envelope to the measure contract
-`tabrun-measure/v1` draft — requested vs observed engines, raw
-provenance, and the campaign blocks it does NOT collect are all stated
-in the file; it is a capability collection, not a campaign report, and
-fields may be renamed at contract freeze without reinterpreting
-verdicts). Console shows one
+Output: `device-phaseA.json`, documented under [Phase A report schema](#phase-a-report-schema).
+The console shows one
 `TEST DEVICE_RUN {...}` line per engine request (`npu`, `gpu`, `cpu`,
 default, plus the labelled `disabled-engine-control` cpu run) and a final
 `RESULT` line with the verdict counts.
@@ -92,6 +87,30 @@ kept separate),
 result vs float64 reference (`atol 0.004 / rtol 0.01`, the frozen
 V-projection tolerance), corrupted-input negative-control outcome,
 dispatch call counts/forms, and the classification with reasons.
+
+## Phase A report schema
+
+`schema` is `device-probe-phaseA/v0-provisional` and `phase` is `A` for this
+single-engine capability collection. `hybridClaim` and `crossEngine`
+are always `false`.
+
+- `measureContract.ref` points to this section. `pendingMeasureContract`
+  is `true`: `measureContract.schema` and `mapping` name the intended
+  `tabrun-measure/v1` mapping, not conformance to the separate campaign
+  contract. `campaignReport` is `false`; `blocksNotCollected` lists the
+  omitted campaign blocks.
+- `host` records browser and operator metadata. `provenance` records
+  the collector, timestamp, and raw trace references. `externalTrace`
+  records attachment status and, when available, the hash, byte count,
+  and marker check.
+- `runs` holds the per-run records described above. `requestedEngine`
+  describes the request; `observedEngine` maps a single recognized
+  browser-reported device (`cpu`, `gpu`, `igpu`, or `npu`), otherwise
+  `unknown`. `op` describes the projection. `evidence.kinds` lists the
+  evidence sources; `evidence.refId` is the attached trace hash or `null`.
+- `controls` records whether the disabled-engine control was `missing`
+  or `attempted-unverified` and whether the corrupted input was
+  `detected` or `undetected`. `summary` counts runs by classification.
 
 ## Send back
 

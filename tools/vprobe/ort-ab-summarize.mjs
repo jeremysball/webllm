@@ -13,6 +13,7 @@
 //          --out summary.json
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import {canTime, corruptControlOk, p95} from './ort-ab.mjs';
 import {TAP_ORDER} from './matrix.mjs';
 import {median} from './reference.mjs';
@@ -32,8 +33,20 @@ const cases = new Map(); // key -> case record
 const timing = new Map(); // label|rows -> timing record
 const artifactLogs = [];
 const unparsed = [];
-const keyOf = c => [c.version, c.backend, c.kind, c.variant, c.repeat]
-  .join('|');
+const logicalKey = c => [c.version, c.backend, c.kind, c.variant, c.repeat].join('|');
+const keyOf = c => `${logicalKey(c)}|${c.source ?? ''}`;
+const evidence = new Map(); // logical case and record slot -> first row and affected cases
+
+function recordEvidence(rec, slot, row) {
+  const key = `${logicalKey(rec)}|${slot}`;
+  let entry = evidence.get(key);
+  if (!entry) {
+    entry = {row, cases: new Set()};
+    evidence.set(key, entry);
+  }
+  entry.cases.add(rec);
+  if (!isDeepStrictEqual(entry.row, row)) entry.conflict = true;
+}
 
 function caseRecord(base) {
   const key = keyOf(base);
@@ -88,8 +101,23 @@ for (const file of await readdir(evidenceDir)) {
   if (!win) continue;
   const [, label, backend] = win;
   const text = await readFile(path, 'utf8');
-  const summaries = new Map();
+  const launchCases = new Set();
+  const repeats = new Set();
+  let host;
+  const launchErrors = new Set();
+  let starts = 0;
+  function browserCase(row) {
+    const rec = caseRecord({
+      version: label, backend, kind: row.kind, variant: row.variant,
+      repeat: row.repeat, source: file,
+    });
+    launchCases.add(rec);
+    repeats.add(row.repeat);
+    if (row.backend !== backend) launchErrors.add('record backend does not match log');
+    return rec;
+  }
   for (const line of text.split('\n')) {
+    if (line.startsWith('START ')) ++starts;
     if (line.startsWith('ARTIFACTS ')) {
       try {
         artifactLogs.push({file, label, backend,
@@ -109,35 +137,26 @@ for (const file of await readdir(evidenceDir)) {
       continue;
     }
     if (kind === 'VPROBE_HOST') {
-      for (const [, rec] of cases) {
-        if (rec.version === label && rec.backend === backend) {
-          rec.runtimeOrtVersion ??= row.runtimeOrtVersion ?? row.ort?.web;
-          rec.userAgent ??= row.ua;
-          rec.versionOk ??= row.versionOk;
-        }
+      if (host && !isDeepStrictEqual(host, row)) launchErrors.add('conflicting host records');
+      host ??= row;
+      if (row.repeat !== undefined) repeats.add(row.repeat);
+      if (row.backend !== undefined && row.backend !== backend) {
+        launchErrors.add('host backend does not match log');
       }
       artifactLogs.push({file, label, backend, host: row});
     } else if (kind === 'VPROBE_TAP') {
-      const rec = caseRecord({
-        version: label, backend: row.backend, kind: row.kind,
-        variant: row.variant, repeat: row.repeat,
-      });
-      rec.taps[row.tap] = tapVerdict(row);
+      const rec = browserCase(row);
+      recordEvidence(rec, `tap ${row.tap}`, row);
+      rec.taps[row.tap] ??= tapVerdict(row);
     } else if (kind === 'VPROBE_SUMMARY') {
-      const rec = caseRecord({
-        version: label, backend: row.backend, kind: row.kind,
-        variant: row.variant, repeat: row.repeat,
-      });
+      const rec = browserCase(row);
+      recordEvidence(rec, 'summary', row);
       rec.firstDivergentSerial = row.firstDivergentSerial;
       rec.firstDivergentBatch = row.firstDivergentBatch;
       rec.dispatchDelta = row.dispatchDelta;
       rec.dispatchCalls = row.dispatchCalls;
-      summaries.set(`${row.kind}|${row.variant}|${row.repeat}`, rec);
     } else if (kind === 'VPROBE_ARM_ERROR') {
-      const rec = caseRecord({
-        version: label, backend: row.backend, kind: row.kind,
-        variant: row.variant, repeat: row.repeat,
-      });
+      const rec = browserCase(row);
       rec.blocked.push(row.error);
     } else if (kind === "VPROBE_TIMING" && backend === "wasm") {
       const tkey = `${label}|${row.rows}`;
@@ -152,9 +171,22 @@ for (const file of await readdir(evidenceDir)) {
       }
     }
   }
+  if (starts > 1 || repeats.size > 1) launchErrors.add('multiple launches or repeats in one log');
+  for (const rec of launchCases) {
+    rec.runtimeOrtVersion = host?.runtimeOrtVersion ?? host?.ort?.web;
+    rec.userAgent = host?.ua;
+    rec.versionOk = host?.versionOk;
+    rec.blocked.push(...launchErrors);
+  }
   if (text.includes('VPROBE_VERSION_MISMATCH')) {
     artifactLogs.push({file, label, backend,
       doneBlocked: 'VPROBE_VERSION_MISMATCH (see log)'});
+  }
+}
+
+for (const {cases: affected, conflict} of evidence.values()) {
+  if (conflict) {
+    for (const rec of affected) rec.blocked.push('conflicting duplicate correctness evidence');
   }
 }
 

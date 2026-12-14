@@ -291,8 +291,13 @@ test('Phase A record is provisional pending measure contract and claims no hybri
   assert.equal(rec.runs[0].classification.verdict, 'COLLECTED');
   assert.equal(rec.runs[0].requestedDeviceType, 'npu');
   assert.deepEqual(rec.runs[0].observedDevices, ['npu']);
-  // Measure-contract mapping (tabrun-measure/v1 draft §§4-5): raw
-  // provenance preserved, campaign blocks explicitly not collected.
+  const [schemaPath, section] = rec.measureContract.ref.split('#');
+  assert.equal(schemaPath, 'tools/device-probe/README.md');
+  assert.equal(section, 'phase-a-report-schema');
+  const schemaDoc = readFileSync(new URL(`../${schemaPath}`, import.meta.url), 'utf8');
+  assert.match(schemaDoc, /^## Phase A report schema$/m);
+  assert.ok(schemaDoc.includes(`\`${rec.schema}\``));
+  // Raw provenance is preserved; campaign blocks are explicitly not collected.
   assert.equal(rec.measureContract.campaignReport, false);
   assert.ok(rec.measureContract.blocksNotCollected.includes('analysis'));
   assert.equal(rec.runs[0].requestedEngine, 'npu');

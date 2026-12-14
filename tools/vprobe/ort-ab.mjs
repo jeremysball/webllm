@@ -138,17 +138,19 @@ export function canTime(version, cases) {
     return false;
   }
   const kinds = ['seeded', 'int4', 'fp16deq'];
-  const byRepeat = new Map();
+  const launches = new Map();
   for (const c of rows) {
     if (!kinds.includes(c.kind) || !variants.includes(c.variant)) continue;
     if (c.verdict !== 'PASS') return false;
-    if (!Number.isInteger(c.repeat) || c.repeat <= 0) continue;
-    if (!byRepeat.has(c.repeat)) byRepeat.set(c.repeat, new Set());
-    byRepeat.get(c.repeat).add(`${c.kind}:${c.variant}`);
+    if (!c.source || !Number.isInteger(c.repeat) || c.repeat <= 0) continue;
+    if (!launches.has(c.source)) launches.set(c.source, {repeat: c.repeat, matrix: new Set()});
+    const launch = launches.get(c.source);
+    if (launch.repeat !== c.repeat) return false;
+    launch.matrix.add(`${c.kind}:${c.variant}`);
   }
-  let complete = 0;
-  for (const matrix of byRepeat.values()) {
-    if (matrix.size === kinds.length * variants.length && ++complete === 2) return true;
+  const complete = new Set();
+  for (const {repeat, matrix} of launches.values()) {
+    if (matrix.size === kinds.length * variants.length) complete.add(repeat);
   }
-  return false;
+  return complete.size >= 2;
 }
