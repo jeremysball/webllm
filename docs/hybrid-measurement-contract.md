@@ -1,5 +1,7 @@
 # Tabrun hybrid measurement contract
 
+Use canonical UTC timestamps with milliseconds and a trailing Z for all freezes, calibration records, warmups, pilot runs, correctness checks and confirmation runs.
+
 Status: `tabrun-measure/v1`, contract version `1.4` pending re-approval
 and freeze. The director approved the previous contract with seven mandatory corrections
 (TOPS arithmetic, p-value wording, primary estimand, pilot/underfilled

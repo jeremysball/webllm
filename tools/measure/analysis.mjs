@@ -9,7 +9,7 @@
 // median(control e2e) per session/workload. The median of per-pair ratios
 // is reported separately as pairedRatioReductionPct and never substitutes.
 
-import {PRACTICAL_RULE, WORKLOADS} from './contract.mjs';
+import {canonicalTimestampMs, PRACTICAL_RULE, WORKLOADS} from './contract.mjs';
 
 export const PRIMARY_ESTIMAND = '1 - median(split e2e)/median(control e2e)';
 
@@ -155,8 +155,8 @@ function groupPairs(runs) {
       || (split.orderPattern !== 'AB' && split.orderPattern !== 'BA')) {
       throw codedError('invalid-run', `pair ${pairId} arms disagree on orderPattern`);
     }
-    const splitMs = Date.parse(split.startedAt);
-    const controlMs = Date.parse(control.startedAt);
+    const splitMs = canonicalTimestampMs(split.startedAt);
+    const controlMs = canonicalTimestampMs(control.startedAt);
     if (!Number.isFinite(splitMs) || !Number.isFinite(controlMs) || splitMs === controlMs
       || (split.orderPattern === 'AB' && splitMs > controlMs)
       || (split.orderPattern === 'BA' && controlMs > splitMs)) {

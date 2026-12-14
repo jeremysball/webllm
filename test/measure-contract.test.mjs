@@ -1707,3 +1707,23 @@ test('staging and weights budget lines need a number or an unknowns reason', () 
   explained.memory.unknowns.push({field: 'stagingPeakBytes', reason: 'staging not observable'});
   assert.equal(validateMeasureReport(explained).computedVerdicts.benefit, 'PASS');
 });
+
+test('reject zone-less study freezes and pilot times in every locale', () => {
+  for (const field of ['plan', 'tolerance', 'pilot', 'warmup']) {
+    const report = targetReport(winRuns());
+    const plan = {...FROZEN_PLAN};
+    if (field === 'plan') {
+      plan.frozenAt = plan.frozenAt.slice(0, -1);
+      report.design.confirmation.preregistration.frozenAt = plan.frozenAt;
+    } else if (field === 'tolerance') {
+      const freeze = report.correctness.toleranceFreeze;
+      freeze.frozenAt = freeze.frozenAt.slice(0, -1);
+    } else {
+      for (const run of report.runs) {
+        if (run.partition === field) run.startedAt = run.startedAt.slice(0, -1);
+      }
+    }
+    const result = validateMeasureReport(report, plan);
+    assert.notEqual(result.computedVerdicts.benefit, 'PASS', field);
+  }
+});

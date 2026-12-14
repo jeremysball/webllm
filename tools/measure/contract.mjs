@@ -135,7 +135,7 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function canonicalTimestampMs(value) {
+export function canonicalTimestampMs(value) {
   const ms = typeof value === 'string' ? Date.parse(value) : NaN;
   return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : NaN;
 }
@@ -424,9 +424,9 @@ export function validateMeasureReport(report, options = {}) {
   if (!freeze) {
     issue(issues, 'tolerance-freeze-missing', 'correctness.toleranceFreeze');
   } else {
-    const frozenMs = typeof freeze.frozenAt === 'string' ? Date.parse(freeze.frozenAt) : NaN;
+    const frozenMs = typeof freeze.frozenAt === 'string' ? canonicalTimestampMs(freeze.frozenAt) : NaN;
     const heldOutMs = typeof correctness.heldOutFirstDeviceAt === 'string'
-      ? Date.parse(correctness.heldOutFirstDeviceAt) : NaN;
+      ? canonicalTimestampMs(correctness.heldOutFirstDeviceAt) : NaN;
     const artifact = artifactsByPath.get(freeze.artifactRef);
     const artifactOk = artifact?.sha256 === freeze.sha256 && matchesFields(artifact?.artifact, {
       recordType: 'tolerance-freeze', frozenAt: freeze.frozenAt, inputPromptIds: freeze.inputPromptIds,
@@ -453,7 +453,7 @@ export function validateMeasureReport(report, options = {}) {
           recordType: 'independent-reference', id: reference?.id, independent: true, modelSha256: model.fileSha256,
         }) || !Array.isArray(raw.promptIds) || raw.promptIds.length === 0
           || !raw.promptIds.every(id => freezeIds.includes(id))
-          || !(typeof raw.recordedAt === 'string' && Date.parse(raw.recordedAt) <= frozenMs)) return false;
+          || !(typeof raw.recordedAt === 'string' && canonicalTimestampMs(raw.recordedAt) <= frozenMs)) return false;
         for (const id of raw.promptIds) covered.add(id);
         return true;
       }) && covered.size === freezeIds.length;
@@ -535,7 +535,7 @@ export function validateMeasureReport(report, options = {}) {
     issue(issues, 'order-seed-missing', 'design.seed');
   }
   const frozenMs = typeof verifiedPreregistration?.frozenAt === 'string'
-    ? Date.parse(verifiedPreregistration.frozenAt) : NaN;
+    ? canonicalTimestampMs(verifiedPreregistration.frozenAt) : NaN;
   const rawPairs = verifiedPreregistration?.plannedPairsPerSession;
   const plannedPairs = positiveSafeInteger(rawPairs) ? rawPairs : null;
   const rawSeed = verifiedPreregistration?.seed;
@@ -769,8 +769,8 @@ export function validateMeasureReport(report, options = {}) {
       || (split.orderPattern !== 'AB' && split.orderPattern !== 'BA')) {
       issue(issues, 'order-unbalanced', 'runs.pairId');
     }
-    const splitMs = Date.parse(split.startedAt);
-    const controlMs = Date.parse(control.startedAt);
+    const splitMs = canonicalTimestampMs(split.startedAt);
+    const controlMs = canonicalTimestampMs(control.startedAt);
     const splitFirst = split.orderPattern === 'AB';
     const firstMs = splitFirst ? splitMs : controlMs;
     const secondMs = splitFirst ? controlMs : splitMs;
@@ -815,7 +815,7 @@ export function validateMeasureReport(report, options = {}) {
       if (!isPlainObject(run) || !SCREEN_PARTITIONS.has(run.partition)
         || run.recordType !== 'timing-run' || run.hostClass !== hostClass || run.hostId !== host.id
         || typeof run.startedAt !== 'string' || !Number.isFinite(run.e2eMs) || run.e2eMs <= 0) continue;
-      const start = Date.parse(run.startedAt);
+      const start = canonicalTimestampMs(run.startedAt);
       if (!Number.isFinite(start)) continue;
       if (earliestConfirmationMs !== null && run.e2eMs >= earliestConfirmationMs - start) {
         issue(issues, 'invalid-run', 'runs.startedAt');
