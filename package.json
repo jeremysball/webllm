@@ -13,6 +13,7 @@
     "v86": "0.5.494"
   },
   "scripts": {
+    "pretest:unit": "node --test test/measure-analysis.test.mjs test/measure-contract.test.mjs test/measure-fixtures.test.mjs",
     "build": "npm run check:ui && node build.mjs",
     "start": "node server.mjs",
     "prepare:browser-omp": "node scripts/prepare-browser-omp.mjs",
