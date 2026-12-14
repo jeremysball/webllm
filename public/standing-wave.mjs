@@ -151,6 +151,8 @@ export function createStandingWave(){
     dye.fillRect(0,0,1,1)
     dye.restore()
     g.globalAlpha=paper?.11:.44*min(1,amount)
+    g.imageSmoothingEnabled=true
+    g.imageSmoothingQuality='high'
     g.drawImage(pigment,-w*.4,-h*.44,w*.8,h*1.04)
     g.globalAlpha=1
     g.drawImage(plate,-.5*w,-.52*h)
@@ -191,29 +193,30 @@ export function paintCurrent(g,o){
   g.globalCompositeOperation=paper?'source-over':'lighter'
   const glow=gain*bloom*(paper?.48:1)
   // Use the canvas height as the scale so the glass stays beside Send
-  // even on a wide desktop. The arrow centre is 25px from the end.
+  // even on a wide desktop. The arrow centre is 30px from the end.
+  // One filled band, not a fan of hairlines: subpixel strokes moire and
+  // shimmer as tilt moves, and 19 strokes cost more than one fill.
   const scale=h/60
   g.save()
   g.translate(w,0)
   g.scale(scale,scale)
-  light(g,-42,41,44,23,b,glow*.35)
-  light(g,-84,53,70,9,b,glow*.28)
+  light(g,-42,41,42,19,b,glow*.35)
+  light(g,-84,53,70,7,b,glow*.28)
   const rim=rampTaper(g,a,b,paper)
-  for(let j=0;j<=18;j++){
-    const t=j/18
-    const bend=sin(t*PI)
-    const ripple=sin(2*t*PI)
-    g.beginPath()
-    g.moveTo(-170,53)
-    g.bezierCurveTo(-115,53+3*t,-162,53,-110,53)
-    g.bezierCurveTo(-70-16*bend,50+14*t,-55-8*bend,
-      47+10*ripple+tilt*3,-33,33+4*ripple)
-    g.strokeStyle=rim
-    const edge=j===0||j===3||j===14||j===18
-    g.globalAlpha=min(1,gain*(edge?.82:.11))
-    g.lineWidth=edge?.95:.55
-    g.stroke()
-  }
+  const band=new Path2D()
+  band.moveTo(-170,53)
+  band.bezierCurveTo(-115,53,-162,53,-110,53)
+  band.bezierCurveTo(-86,64,-55,50+tilt*3,-33,33)
+  band.bezierCurveTo(-55,47+tilt*3,-86,50,-110,53)
+  band.bezierCurveTo(-162,53,-115,53,-170,53)
+  band.closePath()
+  g.fillStyle=rim
+  g.globalAlpha=min(1,gain*.22)
+  g.fill(band)
+  g.strokeStyle=rim
+  g.globalAlpha=min(1,gain*.82)
+  g.lineWidth=Math.max(1.25/scale,.001)
+  g.stroke(band)
   light(g,-60,48,17,1.3,a,glow)
   g.restore()
   if(active||tilt){
@@ -222,7 +225,7 @@ export function paintCurrent(g,o){
   for(const age of ages.slice(-5)){
     if(age>.82)continue
     const px=(w-h*.48)*(1-age/.82)
-    light(g,px,h*.93,h*.74,h*.085,px>w*.5?b:a,(1-age/.82)*glow)
+    light(g,px,h*.915,h*.48,h*.08,px>w*.5?b:a,(1-age/.82)*glow)
     light(g,px,h*.935,h*.19,h*.035,'#ffffff',1-age/.82)
   }
   g.restore()

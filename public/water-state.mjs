@@ -43,7 +43,7 @@ export function seed(w,h,kind){
 // Semi-Lagrangian advection and pressure projection follow Dobryakov.
 // The second-order damped height update follows Wallace (water-kernels.mjs).
 export function cpuTank(canvas,w,h,tiny=false){
-  const [W,H]=dimensions(w,h,tiny?64:174,tiny?108:368)
+  const [W,H]=dimensions(w,h,tiny?128:174,tiny?216:368)
   canvas.width=W;canvas.height=H
   const s=min(W,H),n=W*H
   const ctx=canvas.getContext('2d',{alpha:false})

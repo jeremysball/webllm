@@ -1,5 +1,5 @@
 // The host owns form submission, focus order and cancellation. No synthetic clicks.
-const arrow = 'M-8 8L8 -8 M-7 -8H8V7'
+const arrow = 'M-9 9L8 -8 M-7 -8H8V7'
 const bands = Array.from({length:10},(_,i)=>
   '<path d="'+arrow+'" stroke-width="'+(43-i*4)+
   '" opacity="'+(.26+i*.072)+'"/>').join('')
@@ -9,8 +9,8 @@ template.innerHTML = `
 :host {
   --ink:var(--press-ink,#fff6e7);
   --base:var(--press-base,#030405);
-  --fire:var(--press-fire,#ff5b1f);
-  --press-fire:var(--press-rest,#dedede);
+  --fire:var(--press-fire,#ff075c);
+  --press-fire:#dedede;
 
   display:grid; position:relative; isolation:isolate;
   grid-template-columns:minmax(0,1fr) 60px;
@@ -19,8 +19,11 @@ template.innerHTML = `
 }
 :host([hidden]){display:none}
 .rim,.flash,.key {pointer-events:none;grid-area:1/1/2/3}
-/* Taper keeps the prompt aligned with the first line and Send with the last. */
-.rim{position:relative}
+/* Taper keeps the prompt aligned with the first line and Send with the last.
+   The field stays ink/silver; spectral colour lives in the send mark. */
+.rim{position:relative;border-radius:16px;background:var(--base);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--press-silver,#aab9c1) 42%,transparent)}
+:host(:focus-within) .rim{box-shadow:inset 0 0 0 2px var(--press-silver,#aab9c1)}
 .rim::before {
   content:"";position:absolute;left:3px;top:20px;width:12px;height:20px;
   clip-path:polygon(0 0,100% 50%,0 100%,32% 50%);
@@ -32,13 +35,13 @@ template.innerHTML = `
   opacity:.42;
 }
 :host(:focus-within) .rim::after{opacity:1;height:2px}
-:host([data-facet=ember]){--press-fire:var(--press-ember,#ffbd62)}
+:host([data-facet=ember]){--press-fire:#ff659b}
 ::slotted(textarea) {
   grid-area:1/1;position:relative;align-self:center;
   width:100%!important;min-width:0;box-sizing:border-box;
   font:inherit;line-height:1.45!important;color:inherit;
   min-height:60px!important;max-height:36dvh;
-  padding:16px 0 16px 28px!important; border:0;outline:0;
+  padding:16px 0 16px 21px!important; border:0;outline:0;
   background:transparent;resize:none!important;
   scrollbar-width:thin;scrollbar-color:currentColor transparent;
 }
@@ -46,7 +49,7 @@ template.innerHTML = `
 ::slotted(button) {
   grid-area:1/2;position:relative;align-self:end;
   display:grid!important;place-items:center;
-  margin:3px 3px 13px 13px!important;padding:0!important;min-width:0!important;
+  margin:8px!important;padding:0!important;min-width:0!important;
   width:44px!important;height:44px!important;
   background:transparent!important;border:0!important;border-radius:0;
   color:transparent!important;font-size:0!important;box-shadow:none!important;
@@ -54,14 +57,21 @@ template.innerHTML = `
 }
 ::slotted(button:focus-visible){outline:2px solid var(--ink)!important;outline-offset:-4px!important}
 ::slotted(button:disabled){display:none!important}
-.key{position:relative;align-self:end;justify-self:end;width:60px;height:60px;left:5px;bottom:5px}
+.key{position:relative;align-self:end;justify-self:end;width:60px;height:60px}
 .key{transition:transform 380ms cubic-bezier(.2,1.65,.32,1)}
 .key.loaded{
   transform:translate(var(--x,0px),var(--y,2px)) scale(var(--depth,.82));
   transition:transform 96ms cubic-bezier(.18,.6,.24,1);
 }
 .key svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none}
-.mark{stroke:var(--fire);stroke-width:2.7;stroke-linejoin:round;stroke-linecap:square}
+.mark{stroke:var(--ink);stroke-width:3.3;stroke-linecap:round;stroke-linejoin:round}
+.split{stroke-width:2.7;opacity:.56}
+.blue{stroke:#799fff;transform:translate(-1px,-1px)}
+.rose{stroke:#ff559e;transform:translate(1px,1px)}
+:host([data-facet=ember]) .split{opacity:1}
+:host([data-facet=ember]) .blue{transform:translate(-2px,-2px)}
+:host([data-facet=ember]) .rose{transform:translate(2px,2px)}
+@media(forced-colors:active){.split{display:none}}
 .stop{fill:var(--ink);display:none}
 :host([busy]) .mark{display:none}
 :host([busy]:not([stopping])) .stop{display:block}
@@ -104,7 +114,7 @@ template.innerHTML = `
   .stress,.flash{display:none}
 }
 .channel{position:relative;grid-area:1/1/2/3;pointer-events:none;
-  overflow:hidden;margin:0}
+  overflow:hidden;margin:0;border-radius:16px}
 .current{position:absolute;bottom:0;left:0;width:100%;height:60px}
 :host([flow][data-state=streaming]) .flash{display:none}
 @media(forced-colors:active){.channel{display:none}}
@@ -114,6 +124,8 @@ template.innerHTML = `
 <div aria-hidden="true" class="key">
 <svg viewBox="-36 -36 72 72">
   <g class="stress">${bands}</g>
+  <path class="mark split blue" d="${arrow}"/>
+  <path class="mark split rose" d="${arrow}"/>
   <path class="mark" d="${arrow}"/>
   <rect class="stop" x="-8" y="-8" width="16" height="16" rx="2"/>
 </svg></div>

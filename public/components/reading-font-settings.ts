@@ -402,11 +402,15 @@ class WebllmReadingFont extends LitElement {
           --wa-form-control-value-color: var(--text);
           --wa-focus-ring: var(--lw-outline) solid var(--lw-focus);
           --wa-focus-ring-offset: var(--lw-outline-offset);
+          --wa-form-control-padding-inline: 12px;
         }
         webllm-reading-font wa-select::part(display-input),
         webllm-reading-font wa-option::part(label) {
           font-family: var(--typography-label-font, var(--reading));
           font-weight: 400;
+        }
+        webllm-reading-font wa-option::part(label) {
+          padding-inline-start: 12px;
         }
         :root:not([data-reading-font="public-sans"]) .public-sans-download {
           display: none;

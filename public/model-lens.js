@@ -60,6 +60,18 @@ function glint(g,x,y,s,color,power) {
   halo(g,x,y,s*.062,s*.062,'#ffffff',power);
 }
 
+function softEdge(g,w,h){
+  const m=min(w,h)
+  g.save()
+  g.globalCompositeOperation='destination-in'
+  const fade=g.createRadialGradient(w/2,h/2,m*.44,w/2,h/2,m*.5)
+  fade.addColorStop(0,'#fff')
+  fade.addColorStop(1,'#fff0')
+  g.fillStyle=fade
+  g.fillRect(0,0,w,h)
+  g.restore()
+}
+
 export function modelLens(g) {
   const overdrive = createOverdrive();
   const palettes = {
@@ -84,6 +96,7 @@ export function modelLens(g) {
       renderFinish(g,{finish,phase,time,progress,energy,tilt,paper,spin,
         x:w/2,y:h/2,radius:r,small:!wide,bloom,intensity,ages});
       finishPass();
+      if(!wide) softEdge(g,w,h);
       return;
     }
     g.save();
@@ -155,5 +168,6 @@ export function modelLens(g) {
       }
     } finally { g.restore(); }
     finishPass();
+    if(!wide) softEdge(g,w,h);
   };
 }

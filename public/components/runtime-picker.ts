@@ -26,6 +26,7 @@ export class WebllmRuntimePicker extends LitElement {
       color: var(--text, CanvasText);
       --wa-font-family-body: var(--reading, system-ui);
       --wa-form-control-height: 2.75rem;
+      --wa-form-control-padding-inline: 12px;
       --wa-form-control-border-width: 1px;
       --wa-form-control-border-style: solid;
       --wa-form-control-border-color: var(--control-edge, GrayText);
@@ -49,6 +50,9 @@ export class WebllmRuntimePicker extends LitElement {
     }
     wa-option {
       --wa-border-radius-s: 0;
+    }
+    wa-option::part(label) {
+      padding-inline-start: 12px;
     }
     wa-option:focus-visible {
       outline: 2px solid currentColor;

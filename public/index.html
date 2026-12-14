@@ -171,6 +171,7 @@
     }
     button, select, summary { cursor: pointer }
     button, select { min-height: 2.75rem; padding: .5rem .75rem }
+    select { padding-inline-start: 12px; padding-inline-end: 2.25rem }
     input, select, textarea { box-shadow: var(--control-inset) }
     /* Keep the platform picker in forced colors and on older browsers. */
     @supports (appearance: base-select) and selector(::picker(select)) {
@@ -194,7 +195,7 @@
           color: var(--text);
         }
         select:open option {
-          padding: .55rem .65rem;
+          padding: .55rem .65rem; padding-inline-start: 12px;
           min-height: 2.75rem;
         }
         select:open option::checkmark {
@@ -820,7 +821,7 @@
 
     #chat-form lw-press {
       font:inherit; font-size:1.125rem;
-      color:var(--text);
+      background:#030405; color:var(--text); border-radius:16px;
     }
     #chat-form button[type=submit] { background:transparent; color:inherit }
     #chat-form:has(#stop-chat:enabled) #send-shortcut { display:none }
@@ -828,7 +829,8 @@
     @media(max-width:640px){#chat-form #send-shortcut{display:none}}
     :root[data-lw-surface=paper] #chat-form lw-press {
       --press-base:var(--page); --press-ink:var(--text);
-      --press-silver:#485661; --press-rest:#394750; --press-ember:#ac3105;
+      background:var(--page); border-radius:16px;
+      --press-silver:#485661; --press-fire:#c90644;
     }
     #chat-form .composer-actions { padding-inline:.8rem }
     #chat-form:not(:focus-within) #send-shortcut { visibility:hidden }
