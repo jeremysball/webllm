@@ -8,19 +8,31 @@ const colors={
   eclipse:['#ff133a','#ff9000'],
   echo:['#852aff','#00ffa7'],
 }
-const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255)
+const rgbCache=new Map()
+const rgb=c=>{
+  let v=rgbCache.get(c)
+  if(!v){ v=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255); rgbCache.set(c,v) }
+  return v
+}
+const lightGradients=new WeakMap()
 export function spectrum(name){
   return colors[name]||colors.original
 }
 function light(g,x,y,w,h,color,power){
   if(power<=0)return
+  let byColor=lightGradients.get(g)
+  if(!byColor){ byColor=new Map(); lightGradients.set(g,byColor) }
+  let fill=byColor.get(color)
+  if(!fill){
+    fill=g.createRadialGradient(0,0,0,0,0,1)
+    fill.addColorStop(0,color)
+    fill.addColorStop(.32,color+'76')
+    fill.addColorStop(1,color+'00')
+    byColor.set(color,fill)
+  }
   g.save()
   g.translate(x,y)
   g.scale(w,h)
-  const fill=g.createRadialGradient(0,0,0,0,0,1)
-  fill.addColorStop(0,color)
-  fill.addColorStop(.32,color+'76')
-  fill.addColorStop(1,color+'00')
   g.globalAlpha=min(power,1)
   g.fillStyle=fill
   g.fillRect(-1,-1,2,2)
@@ -55,7 +67,7 @@ function cut(w,h,p,lean,clock){
   return path
 }
 export function createStandingWave(){
-  let pigment,tank,previous=0,lastX=.5,signature,plate
+  let pigment,tank,previous=0,lastX=.5,signature,plate,maskGradient,maskSize
   return (target,{finish,tilt,spin,bloom,intensity,drive,paper,energy,
     phase,ages,time,still=false})=>{
     const {width:w,height:h}=target.canvas
@@ -144,15 +156,17 @@ export function createStandingWave(){
     dye.globalCompositeOperation='destination-in'
     dye.save()
     dye.scale(pw,ph)
-    const mask=dye.createRadialGradient(.5,.43,.08,.5,.43,.38)
-    mask.addColorStop(0,'#fff')
-    mask.addColorStop(1,'#fff0')
-    dye.fillStyle=mask
+    const maskKey=pw+'x'+ph
+    if(!maskGradient||maskSize!==maskKey){
+      maskSize=maskKey
+      maskGradient=dye.createRadialGradient(.5,.43,.08,.5,.43,.38)
+      maskGradient.addColorStop(0,'#fff')
+      maskGradient.addColorStop(1,'#fff0')
+    }
+    dye.fillStyle=maskGradient
     dye.fillRect(0,0,1,1)
     dye.restore()
     g.globalAlpha=paper?.11:.44*min(1,amount)
-    g.imageSmoothingEnabled=true
-    g.imageSmoothingQuality='high'
     g.drawImage(pigment,-w*.4,-h*.44,w*.8,h*1.04)
     g.globalAlpha=1
     g.drawImage(plate,-.5*w,-.52*h)
@@ -168,16 +182,24 @@ export function createStandingWave(){
 
 // The narrow caustic in the composer follows real transfer progress,
 // keyboard motion and successive arrivals. Keep the text plane dark.
+const taperGradients=new WeakMap()
 function rampTaper(g,a,b,paper){
-  const ramp=g.createLinearGradient(-170,0,-10,0)
+  let byKey=taperGradients.get(g)
+  if(!byKey){ byKey=new Map(); taperGradients.set(g,byKey) }
+  const key=a+'|'+b+'|'+paper
+  let ramp=byKey.get(key)
+  if(ramp) return ramp
+  ramp=g.createLinearGradient(-170,0,-10,0)
   ramp.addColorStop(0,'#92a6b500')
   ramp.addColorStop(.38,paper?'#425462':'#dce9f0')
   ramp.addColorStop(.56,paper?'#66757b':'#91a7af')
   ramp.addColorStop(.72,a)
   ramp.addColorStop(.9,b)
   ramp.addColorStop(1,a)
+  byKey.set(key,ramp)
   return ramp
 }
+let band,bandKey
 export function paintCurrent(g,o){
   const {width:w,height:h}=g.canvas
   const {ember,drive,phase,ages,progress,tilt,bloom,
@@ -203,13 +225,18 @@ export function paintCurrent(g,o){
   light(g,-42,41,42,19,b,glow*.35)
   light(g,-84,53,70,7,b,glow*.28)
   const rim=rampTaper(g,a,b,paper)
-  const band=new Path2D()
-  band.moveTo(-170,53)
-  band.bezierCurveTo(-115,53,-162,53,-110,53)
-  band.bezierCurveTo(-86,64,-55,50+tilt*3,-33,33)
-  band.bezierCurveTo(-55,47+tilt*3,-86,50,-110,53)
-  band.bezierCurveTo(-162,53,-115,53,-170,53)
-  band.closePath()
+  const q=Math.round(tilt*16)
+  if(bandKey!==q){
+    bandKey=q
+    const t=q/16
+    band=new Path2D()
+    band.moveTo(-170,53)
+    band.bezierCurveTo(-115,53,-162,53,-110,53)
+    band.bezierCurveTo(-86,64,-55,50+t*3,-33,33)
+    band.bezierCurveTo(-55,47+t*3,-86,50,-110,53)
+    band.bezierCurveTo(-162,53,-115,53,-170,53)
+    band.closePath()
+  }
   g.fillStyle=rim
   g.globalAlpha=min(1,gain*.22)
   g.fill(band)

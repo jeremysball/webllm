@@ -22,11 +22,11 @@ test('send arrow matches the screenshot-era Dec13 bundle', async () => {
 test('composer caustic is one filled band, not a hairline fan', async () => {
   const wave = await read('public/standing-wave.mjs');
   assert.doesNotMatch(wave, /for\(let j=0;j<=18;j\+\+\)/);
-  assert.match(wave, /const band=new Path2D\(\)/);
+  assert.match(wave, /band=new Path2D\(\)/);
   assert.match(wave, /g\.fill\(band\)/);
-  assert.match(wave, /imageSmoothingQuality='high'/);
+  assert.doesNotMatch(wave, /imageSmoothingQuality/);
   const water = await read('public/water-state.mjs');
-  assert.match(water, /tiny\?128:174,tiny\?216:368/);
+  assert.match(water, /tiny\?64:174,tiny\?108:368/);
 });
 
 test('combo boxes start values 12px from the inline-start border', async () => {
