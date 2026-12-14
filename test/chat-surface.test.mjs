@@ -46,13 +46,15 @@ test('restored and live chat surfaces', async t => {
           Math.abs(label.getBoundingClientRect().top - top) <= 1;
       }));
       const prompt = page.locator('#prompt');
-      const resting = await prompt.evaluate(n => getComputedStyle(n.form)
-        .borderTopColor);
+      const rail = page.locator('lw-press .rim');
+      const weight = () => rail.evaluate(el =>
+        getComputedStyle(el, '::after').height);
+      assert.equal(await weight(), '1px');
       await prompt.focus();
       await prompt.press('Tab');
       await page.keyboard.press('Shift+Tab');
-      assert.ok(await prompt.evaluate((n, rest) => n.matches(':focus-visible') &&
-        getComputedStyle(n.form).borderTopColor !== rest, resting));
+      assert.ok(await prompt.evaluate(n => n.matches(':focus-visible')));
+      assert.equal(await weight(), '2px');
       await prompt.fill('Continue');
       await prompt.press('Control+Enter');
       await page.locator('#output').filter({ hasText: 'Streaming' }).waitFor();

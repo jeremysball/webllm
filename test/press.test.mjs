@@ -23,6 +23,18 @@ test('pressure, first token and stop follow the same chat turn', async t => {
   });
   await page.goto(url);
   const field = page.locator('#prompt');
+  const press = page.locator('lw-press');
+  const markColor = press.locator('.mark');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  for (const [draft, facet, color] of [
+    ['', 'silver', 'rgb(222, 222, 222)'], ['  ', 'silver', 'rgb(222, 222, 222)'],
+    ['Ready', 'ember', 'rgb(255, 189, 98)'], ['', 'silver', 'rgb(222, 222, 222)'],
+  ]) {
+    await field.fill(draft);
+    assert.equal(await press.getAttribute('data-facet'), facet);
+    assert.equal(await markColor.evaluate(el=>getComputedStyle(el).stroke), color);
+  }
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await field.fill('Show me the tide');
   const send = page.getByRole('button',{name:'Send',exact:true});
   const rect = await send.boundingBox();
@@ -33,7 +45,7 @@ test('pressure, first token and stop follow the same chat turn', async t => {
   await shot('rest');
   assert.equal(rect.height,44);
   assert.equal(rect.width,44);
-  const mark = await page.locator('lw-press .mark:not(.split)').boundingBox();
+  const mark = await page.locator('lw-press .mark').boundingBox();
   assert.ok(mark.width <= 18 && mark.height <= 18);
   assert.equal(await send.getAttribute('title'),'Send');
   const glass = page.locator('lw-press');

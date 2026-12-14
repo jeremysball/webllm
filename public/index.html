@@ -311,13 +311,13 @@
 
     #chat-form {
       display:grid; grid-template-columns:minmax(0,1fr); gap:.25rem; min-width:0;
-      --violet:#c6aaff;
+      --caret:#e2eaee;
     }
     #prompt {
       display:block; border:0; background:transparent; box-shadow:none;
-      font-size:1.125rem; color:var(--text); caret-color:var(--violet);
+      font:400 1.125rem var(--lw-font-copy); color:var(--text); caret-color:var(--caret);
     }
-    #prompt::placeholder { color:#d5c9eb; opacity:1 }
+    #prompt::placeholder { color:#bbc3c7; opacity:1 }
     #prompt:focus-visible { outline:none }
     @media(forced-colors:active) { #prompt:focus-visible { outline:2px solid Highlight } }
     .composer-actions { justify-content: end; gap: .375rem }
@@ -820,20 +820,20 @@
 
     #chat-form lw-press {
       font:inherit; font-size:1.125rem;
-      background:#030405; color:#fff6e7; border-radius:16px;
+      color:var(--text);
     }
     #chat-form button[type=submit] { background:transparent; color:inherit }
     #chat-form:has(#stop-chat:enabled) #send-shortcut { display:none }
     #chat-form #send-shortcut { font: .75rem var(--mono); color:var(--muted); margin-right:1rem }
     @media(max-width:640px){#chat-form #send-shortcut{display:none}}
     :root[data-lw-surface=paper] #chat-form lw-press {
-      background:#fffdf8; color:#151413;
-      --press-base:#fffdf8; --press-violet:#6625af; --press-lens:.12; --press-ink:#151413; --press-fire:#c90644;
+      --press-base:var(--page); --press-ink:var(--text);
+      --press-silver:#485661; --press-rest:#394750; --press-ember:#ac3105;
     }
     #chat-form .composer-actions { padding-inline:.8rem }
     #chat-form:not(:focus-within) #send-shortcut { visibility:hidden }
-    :root[data-lw-surface=paper] #chat-form { --violet:#6625af }
-    :root[data-lw-surface=paper] #prompt::placeholder { color:#564666 }
+    :root[data-lw-surface=paper] #chat-form { --caret:#394750 }
+    :root[data-lw-surface=paper] #prompt::placeholder { color:#485661 }
     /* Fold the model control down to a seal during a conversation. */
     .state-strip dd { display:flow-root; --tune-width:8rem }
     .state-strip #model-switch { margin-bottom:0; width:100% }

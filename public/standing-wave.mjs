@@ -3,7 +3,7 @@
 import {cpuTank} from './water-state.mjs'
 const {sin,cos,exp,min,max,PI}=Math
 const colors={
-  original:['#124aff','#ff1254'],
+  original:['#718699','#ff4915'],
   undertow:['#064eff','#00ffd9'],
   eclipse:['#ff133a','#ff9000'],
   echo:['#852aff','#00ffa7'],
@@ -166,11 +166,21 @@ export function createStandingWave(){
 
 // The narrow caustic in the composer follows real transfer progress,
 // keyboard motion and successive arrivals. Keep the text plane dark.
+function rampTaper(g,a,b,paper){
+  const ramp=g.createLinearGradient(-170,0,-10,0)
+  ramp.addColorStop(0,'#92a6b500')
+  ramp.addColorStop(.38,paper?'#425462':'#dce9f0')
+  ramp.addColorStop(.56,paper?'#66757b':'#91a7af')
+  ramp.addColorStop(.72,a)
+  ramp.addColorStop(.9,b)
+  ramp.addColorStop(1,a)
+  return ramp
+}
 export function paintCurrent(g,o){
   const {width:w,height:h}=g.canvas
-  const {ember,drive,phase,ages,progress,energy,tilt,bloom,
+  const {ember,drive,phase,ages,progress,tilt,bloom,
     intensity,spin,paper,still,time}=o
-  const [a,b]=ember ? ['#9355ff','#ff418c'] : ['#7455ef','#bd92ff']
+  const [a,b]=ember ? ['#ffb34b','#ff4714'] : ['#bdcbd1','#70808a']
   const active=phase!=='idle'
   const clock=still?0:spin+time
   const gain=(active?.97:.66)*intensity*(drive&2?1.45:1)
@@ -180,21 +190,32 @@ export function paintCurrent(g,o){
   g.save()
   g.globalCompositeOperation=paper?'source-over':'lighter'
   const glow=gain*bloom*(paper?.48:1)
-  light(g,w*pos,h,w*.27,h*(.2+energy*.14),a,glow*.72)
-  light(g,w-h*.52,h*.72,h*1.85,h*.7,b,glow*.22)
-  const ramp=spectrumLine(g,w,a,b,false)
-  const ice=spectrumLine(g,w,a,b,true)
-  for(let k=0;k<6;k++){
-    const d=k/5
+  // Use the canvas height as the scale so the glass stays beside Send
+  // even on a wide desktop. The arrow centre is 25px from the end.
+  const scale=h/60
+  g.save()
+  g.translate(w,0)
+  g.scale(scale,scale)
+  light(g,-42,41,44,23,b,glow*.35)
+  light(g,-84,53,70,9,b,glow*.28)
+  const rim=rampTaper(g,a,b,paper)
+  for(let j=0;j<=18;j++){
+    const t=j/18
+    const bend=sin(t*PI)
+    const ripple=sin(2*t*PI)
     g.beginPath()
-    g.moveTo(0,.77*h)
-    g.bezierCurveTo(w*.08,h*(1.15-.27*d),w*.19,h*(.78+.29*d),w*pos,h*(.978-.06*d))
-    g.bezierCurveTo(w*.7,h*(1.07-.19*d),w-h*.97,h*(.64+.44*d+.08*sin(clock)),w,h*.56)
-    g.strokeStyle=k===1?ice:ramp
-    g.globalAlpha=min(1,gain*(k===1?.94:.33))
-    g.lineWidth=h*(k===1?.019:.012)
+    g.moveTo(-170,53)
+    g.bezierCurveTo(-115,53+3*t,-162,53,-110,53)
+    g.bezierCurveTo(-70-16*bend,50+14*t,-55-8*bend,
+      47+10*ripple+tilt*3,-33,33+4*ripple)
+    g.strokeStyle=rim
+    const edge=j===0||j===3||j===14||j===18
+    g.globalAlpha=min(1,gain*(edge?.82:.11))
+    g.lineWidth=edge?.95:.55
     g.stroke()
   }
+  light(g,-60,48,17,1.3,a,glow)
+  g.restore()
   if(active||tilt){
     light(g,w*pos,h*.944,.061*w,h*.05,paper?a:'#ffffff',glow*.93)
   }
