@@ -812,11 +812,13 @@ export function validateMeasureReport(report, options = {}) {
     const screenStarts = new Map();
     const warmupsByWorkload = new Map();
     for (const run of runs) {
-      if (!isPlainObject(run) || !SCREEN_PARTITIONS.has(run.partition)
-        || run.recordType !== 'timing-run' || run.hostClass !== hostClass || run.hostId !== host.id
-        || typeof run.startedAt !== 'string' || !Number.isFinite(run.e2eMs) || run.e2eMs <= 0) continue;
+      if (!isPlainObject(run) || !SCREEN_PARTITIONS.has(run.partition)) continue;
       const start = canonicalTimestampMs(run.startedAt);
-      if (!Number.isFinite(start)) continue;
+      if (!Number.isFinite(start) || !Number.isFinite(run.e2eMs) || run.e2eMs <= 0
+        || run.recordType !== 'timing-run' || run.hostClass !== hostClass || run.hostId !== host.id) {
+        issue(issues, 'invalid-run', 'runs.' + run.partition);
+        continue;
+      }
       if (earliestConfirmationMs !== null && run.e2eMs >= earliestConfirmationMs - start) {
         issue(issues, 'invalid-run', 'runs.startedAt');
       }

@@ -1727,3 +1727,17 @@ test('reject zone-less study freezes and pilot times in every locale', () => {
     assert.notEqual(result.computedVerdicts.benefit, 'PASS', field);
   }
 });
+
+test('surplus screen rows cannot hide invalid timing metadata', () => {
+  for (const patch of [
+    {startedAt: '2026-12-13T01:00:00.000', e2eMs: 7200000},
+    {startedAt: null}, {e2eMs: -1}, {e2eMs: null},
+    {hostId: 'wrong-host'}, {recordType: 'other'},
+  ]) {
+    const report = targetReport(winRuns());
+    Object.assign(report.runs.find(run => run.partition === 'warmup'), patch);
+    const result = validateMeasureReport(report);
+    assert.notEqual(result.computedVerdicts.benefit, 'PASS', JSON.stringify(patch));
+    assert.ok(result.issues.some(i => i.code === 'invalid-run'));
+  }
+});
