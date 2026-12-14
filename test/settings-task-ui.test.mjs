@@ -55,6 +55,8 @@ test('Settings separates package and model tasks', async t => {
   await selectRuntime(page, {model: 'k2-onnx-int4'});
   assert.match(await receipt.innerText(), /753 MB · GitHub \(pinned release\)/);
   const source = page.locator('#int4-source-panel');
+  assert.equal(await source.isVisible(), false);
+  await page.locator('#model-source-options > summary').press('Enter');
   await source.locator('summary').press('Enter');
   await source.getByLabel('Prepacked INT4 source').selectOption('https');
   const mirror = 'https://mirror.example/k2/';
@@ -67,10 +69,8 @@ test('Settings separates package and model tasks', async t => {
   assert.match(await receipt.innerText(), /FP16 · 2.16 GB · Hugging Face/);
   assert.match(await receipt.innerText(), /WebNN .*ONNX CPU/);
   assert.doesNotMatch(await receipt.innerText(), /INT4|mirror\.example/);
-  await page.locator('#model-source-options > summary').press('Enter');
   await page.locator('#onnx-source').selectOption('local');
   assert.match(await receipt.innerText(), /Local model folder/);
-  await page.locator('#model-source-options > summary').press('Enter');
   assert.ok(await page.locator('#onnx-folder').isVisible());
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.activeElement?.shadowRoot

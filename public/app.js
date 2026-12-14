@@ -467,7 +467,7 @@ function updateReceipt() {
   modelHint.textContent = `${entry.name} · ${modelSize(entry.bytes)} · ` +
     `${source} · ${compatible} · ${entry.contextTokens.toLocaleString()} ` +
     'token context.';
-  onnxSourceMode.options[0].text = int4 ? 'Pinned INT4 pack' : 'Hugging Face';
+  onnxSourceMode.options[0].text = int4 ? 'Automatic (verified INT4 pack)' : 'Hugging Face';
   const convert = onnxSourceMode.querySelector('[value="convert"]');
   convert.hidden = !int4 && mode !== 'convert';
   convert.text = int4 ? 'Hugging Face · INT4 conversion (2.16 GB)'

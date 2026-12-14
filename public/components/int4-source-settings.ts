@@ -49,15 +49,14 @@ class Int4SourceSettings extends LitElement {
       <form class="app-controls" @submit=${this.save}>
         <p class="hint">Selected source: ${active}</p>
         <p class="hint">
-          Applies only to Prepare model for the prepacked INT4 model (753 MB).
-          Saving changes the download directory, not the pack or saved files.
-          No files are fetched when you save. Sources never fall back.
-          The mirror must serve both pinned manifests and the original files.
+          Prepare model reuses a complete saved pack before checking the source.
+          Mirrors must serve the pinned manifests and original files.
+          Failed downloads never switch sources or start conversion.
         </p>
         <label>Prepacked INT4 source
           <select name="source">
             <option value="github" ?selected=${kind === 'github'}>
-              GitHub (default)</option>
+              Automatic (pinned GitHub release)</option>
             <option value="https" ?selected=${kind === 'https'}>
               Approved HTTPS mirror</option>
           </select>

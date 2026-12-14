@@ -1124,29 +1124,30 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
           <p id="onnx-model" class="hint settings-note"></p>
           <div id="onnx-source-panel" class="settings-note" hidden>
             <details id="model-source-options">
-              <summary>Change model source</summary>
-            <label>K2 ONNX model source
-              <select id="onnx-source">
-                <option value="public">Hugging Face</option>
-                <option value="convert">Hugging Face · INT4 conversion (2.16 GB)</option>
-                <option value="drive">Google Drive · download and import ZIP</option>
-                <option value="local">Import unpacked model folder</option>
-                <option value="mirror">HTTPS mirror for legacy exports</option>
-              </select>
-            </label>
-
+              <summary>Advanced model sources</summary>
+              <button class="tip-trigger" type="button" aria-label="About model sources" popovertarget="help-onnx-source">i</button>
+              <span id="help-onnx-source" class="tip-copy" popover>INT4 uses a verified prepacked model by default. Conversion is optional and downloads 2.16 GB.</span>
+              <label>K2 ONNX model source
+                <select id="onnx-source">
+                  <option value="public">Automatic (recommended)</option>
+                  <option value="convert">Hugging Face · INT4 conversion (2.16 GB)</option>
+                  <option value="drive">Google Drive · download and import ZIP</option>
+                  <option value="local">Import unpacked model folder</option>
+                  <option value="mirror">HTTPS mirror for legacy exports</option>
+                </select>
+              </label>
+              <details class="settings-panel" id="int4-source-panel" hidden>
+                <summary>Prepacked INT4 source</summary>
+                <webllm-int4-source-settings></webllm-int4-source-settings>
+                <p class="hint" id="int4-pack-status" role="status"></p>
+                <wa-button id="check-int4-pack">Check saved INT4 pack</wa-button>
+              </details>
+              <p id="onnx-drive-help" class="hint" hidden><a href="https://drive.google.com/open?id=1O4uMeyO4hjoTS6hjhZCVOlgRDMm9vPkH" target="_blank" rel="noopener noreferrer">Download K2 Horizon FP16 ONNX from Google Drive</a>, extract the ZIP, and select its model folder below.</p>
+              <p class="hint" id="folder-requirement" hidden>Select the folder
+                containing model.onnx, tokenizer files and weights.</p>
+              <label>Unpacked K2 export <input id="onnx-folder" type="file" webkitdirectory multiple></label>
+              <label>Model directory URL <input id="onnx-mirror" type="url" placeholder="https://models.example.org/k2/" spellcheck="false"></label>
             </details>
-            <details class="settings-panel" id="int4-source-panel" hidden>
-              <summary>Prepacked INT4 source</summary>
-              <webllm-int4-source-settings></webllm-int4-source-settings>
-              <p class="hint" id="int4-pack-status" role="status"></p>
-              <wa-button id="check-int4-pack">Check saved INT4 pack</wa-button>
-            </details>
-            <p id="onnx-drive-help" class="hint" hidden><a href="https://drive.google.com/open?id=1O4uMeyO4hjoTS6hjhZCVOlgRDMm9vPkH" target="_blank" rel="noopener noreferrer">Download K2 Horizon FP16 ONNX from Google Drive</a>, extract the ZIP, and select its model folder below.</p>
-            <p class="hint" id="folder-requirement" hidden>Select the folder
-              containing model.onnx, tokenizer files and weights.</p>
-            <label>Unpacked K2 export <input id="onnx-folder" type="file" webkitdirectory multiple></label>
-            <label>Model directory URL <input id="onnx-mirror" type="url" placeholder="https://models.example.org/k2/" spellcheck="false"></label>
           </div>
           <div class="actions settings-note">
             <button id="prepare-model" type="button">Prepare model</button>

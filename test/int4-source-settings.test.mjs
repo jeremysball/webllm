@@ -69,7 +69,7 @@ test('Settings shows the effective INT4 preparation source without fetching', as
   panel.connectedCallback();
   const initial = text(panel.render());
   assert.match(initial, /Selected source: GitHub \(pinned release\)/);
-  assert.match(initial, /only to Prepare model for the prepacked INT4 model/);
+  assert.match(initial, /Automatic \(pinned GitHub release\)/);
   assert.doesNotMatch(initial, /unapproved.example|Local Import/);
   panel.disconnectedCallback();
 
