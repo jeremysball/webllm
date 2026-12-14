@@ -52,6 +52,13 @@ function tokenMatches(presented, expected) {
 export function createCollectorServer({queue, token, allowedOrigins = []} = {}) {
   if (!queue) throw new Error('createCollectorServer requires a queue.');
   if (!token) throw new Error('createCollectorServer requires a pairing token.');
+  const events = [];
+  let release;
+  const validRelease = value => typeof value === 'string' &&
+    /^[a-f0-9]{64}$/.test(value);
+  const codes = new Set(['connected', 'page-error', 'rejection',
+    'prepare', 'staging', 'cached', 'loading', 'ready', 'cancelled',
+    'prepare-failed', 'update-check', 'update-ready']);
   async function handle(request, response) {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     const path = url.pathname;
@@ -82,8 +89,34 @@ export function createCollectorServer({queue, token, allowedOrigins = []} = {}) 
     if (!tokenMatches(presented, token)) {
       return sendJson(response, 401, {ok: false, code: 'unauthorized'});
     }
+    response.setHeader('Cache-Control', 'no-store');
     const auth = {token: presented, origin};
     try {
+      if (request.method === 'POST' && path === '/release') {
+        // Agent-only notification. The browser still fetches its own sw.js.
+        if (origin !== undefined) return sendJson(response, 403, {ok:false});
+        const data = await readJson(request);
+        if (!validRelease(data?.release) || Object.keys(data).length !== 1) {
+          return sendJson(response, 400, {ok:false});
+        }
+        release = data.release;
+        return sendJson(response, 200, {release});
+      }
+      if (request.method === 'GET' && path === '/debug') {
+        if (origin !== undefined) return sendJson(response, 403, {ok:false});
+        return sendJson(response, 200, {release, events});
+      }
+      if (request.method === 'POST' && path === '/debug') {
+        const data = await readJson(request);
+        if (!validRelease(data?.release) || !codes.has(data.code) ||
+            !Number.isSafeInteger(data.ms) || data.ms < 0 ||
+            data.ms > 86400000 || Object.keys(data).length !== 3) {
+          return sendJson(response, 400, {ok:false});
+        }
+        events.push({...data, receivedAt:Date.now()});
+        if (events.length > 256) events.shift();
+        return sendJson(response, 201, {ok:true});
+      }
       if (request.method === 'POST' && path === '/jobs') {
         const out = queue.enqueue(await readJson(request), auth);
         if (!out.ok) {
@@ -93,6 +126,10 @@ export function createCollectorServer({queue, token, allowedOrigins = []} = {}) 
         return sendJson(response, 201, out.job);
       }
       if (request.method === 'GET' && path === '/jobs/next') {
+        if (release) {
+          response.setHeader('Access-Control-Expose-Headers', 'X-Tabrun-Release');
+          response.setHeader('X-Tabrun-Release', release);
+        }
         const out = queue.leaseNext(auth);
         if (!out) { response.writeHead(204); return response.end(); }
         return sendJson(response, 200, {job: out.job});

@@ -53,7 +53,7 @@ export function createRunner({
   baseUrl, token, fetchImpl, handlers = {}, storage = defaultStorage(),
   sleep = defaultSleep, isHidden = defaultIsHidden, now = () => Date.now(),
   enabled = true, maxSubmitAttempts = 3, backoffMs = 250, onStatus,
-  leaseRenewMs,
+  leaseRenewMs, onContact,
 } = {}) {
   if (!isLoopbackBaseUrl(baseUrl)) {
     throw new Error('Benchmark collector base URL must be loopback ' +
@@ -149,10 +149,15 @@ export function createRunner({
       try {
       let leaseResponse;
       try {
-        leaseResponse = await doFetch(`${base}/jobs/next`, {headers: authHeaders()});
+        leaseResponse = await doFetch(`${base}/jobs/next`, {headers: authHeaders(),
+          cache: 'no-store', redirect: 'error'});
       } catch {
         status('Collector unreachable; will retry on next poll.');
         return {status: 'unreachable'};
+      }
+      if (!stopped && leaseResponse.ok) {
+        try { onContact?.(leaseResponse.headers?.get('X-Tabrun-Release')); }
+        catch { /* Diagnostics must never strand a lease. */ }
       }
       if (leaseResponse.status === 204) return {status: 'idle'};
       if (!leaseResponse.ok && leaseResponse.status !== 200) {

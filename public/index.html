@@ -1195,10 +1195,13 @@
             </div>
           </section>
           <section aria-labelledby="benchmark-loop-heading">
-            <h3 id="benchmark-loop-heading">Local benchmark loop (opt-in)</h3>
-            <p class="hint">Off by default. Connecting polls a collector on
-              this machine and runs only allowlisted presets with synthetic
-              data. Nothing is sent anywhere else.</p>
+            <h3 id="benchmark-loop-heading">Debug and updates (opt-in)</h3>
+            <p class="hint">Shares fixed debug codes, stage timings and the build ID.
+              Agent updates use Reload to update. No prompts or raw logs.
+              Local mode can also run synthetic benchmarks.</p>
+            <label><input id="loop-lan" type="checkbox">
+              LAN diagnostics only (encrypted, no jobs). Use the receiver’s
+              private HTTP address on port 8798 and its 32-digit hex key.</label>
             <label>Collector URL <input id="loop-url" type="url"
               value="http://127.0.0.1:8797" autocomplete="off"></label>
             <label>Pairing token <input id="loop-token" type="password"
