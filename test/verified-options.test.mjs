@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { models } from '../public/model-catalog.js';
+import {
+  REVIEWED_EVIDENCE, configurationIdentityFor, validateVerifiedEvidence,
+  verifiedEvidenceFor,
+} from '../public/components/verified-options.ts';
+
+// Synthetic fixtures only: these hashes and references exist solely to
+// exercise the validator shapes in tests. They are never shipped as
+// evidence; the reviewed registry itself is empty.
+const HASH = 'a'.repeat(64);
+const NOW = new Date('2026-06-01T00:00:00Z');
+const sampler = { temp: 0.8, top_p: 0.9, max_tokens: 512, seed: 42 };
+const identity = {
+  modelId: '0.9B/1B-Q4_K_M',
+  repo: 'IFM/K2-Horizon-0.9B-GGUF',
+  revision: '8055ef2dc1d1577663e03b64f0aaa06ac036d8ef',
+  artifactSha256: HASH,
+  templateSha256: 'b'.repeat(64),
+  quantization: 'Q4_K_M',
+  runtimeName: '@wllama/wllama',
+  runtimeVersion: '4.0.0',
+  backend: 'cpu',
+  deviceClass: 'wasm-cpu',
+  task: 'chat',
+  contextTokens: 4096,
+  sampler,
+  thinkingMode: 'default',
+};
+function reference(kind) {
+  return {
+    kind, uri: `https://example.invalid/${kind}`,
+    sha256: 'c'.repeat(64), recordedAt: '2026-01-01T00:00:00Z',
+  };
+}
+function evidence(overrides = {}) {
+  return {
+    identity,
+    validUntil: '2027-01-01T00:00:00Z',
+    references: [
+      reference('publisher-guidance'),
+      reference('template-stop'),
+      reference('generation'),
+    ],
+    performance: {
+      reference: reference('performance'),
+      origin: 'reference',
+      deviceClass: 'wasm-cpu',
+      ttftMs: 900,
+      promptTokensPerSecond: 40,
+      decodeTokensPerSecond: 25,
+      stabilityRuns: 5,
+      thresholds: {
+        maxTtftMs: 1000,
+        minPromptTokensPerSecond: 30,
+        minDecodeTokensPerSecond: 20,
+        minStabilityRuns: 3,
+      },
+    },
+    ...overrides,
+  };
+}
+
+test('exact identity with complete hashed evidence qualifies', () => {
+  const entry = evidence();
+  assert.deepEqual(validateVerifiedEvidence(entry), entry);
+  assert.deepEqual(verifiedEvidenceFor(identity, [entry], NOW), entry);
+  // Any changed setting loses the badge against the same evidence.
+  assert.equal(verifiedEvidenceFor(
+    { ...identity, thinkingMode: 'off' }, [entry], NOW), undefined);
+  assert.equal(verifiedEvidenceFor(
+    { ...identity, backend: 'gpu', deviceClass: 'webgpu' },
+    [entry], NOW), undefined);
+  assert.equal(verifiedEvidenceFor(
+    { ...identity, sampler: { ...sampler, temp: 0.2 } },
+    [entry], NOW), undefined);
+  assert.equal(verifiedEvidenceFor(
+    { ...identity, revision: 'd'.repeat(40) }, [entry], NOW), undefined);
+});
+
+test('boolean attestation and incomplete evidence never qualify', () => {
+  assert.equal(validateVerifiedEvidence({ verified: true }), undefined);
+  assert.equal(validateVerifiedEvidence(null), undefined);
+  assert.equal(validateVerifiedEvidence('verified'), undefined);
+  const missingGeneration = evidence({
+    references: [reference('publisher-guidance'),
+      reference('template-stop')],
+  });
+  assert.equal(validateVerifiedEvidence(missingGeneration), undefined);
+  const shortHash = evidence();
+  shortHash.references[2] = { ...shortHash.references[2], sha256: 'abc' };
+  assert.equal(validateVerifiedEvidence(shortHash), undefined);
+  const upperHash = evidence();
+  upperHash.identity = { ...identity, artifactSha256: 'A'.repeat(64) };
+  assert.equal(validateVerifiedEvidence(upperHash), undefined);
+});
+
+test('performance must meet its own recorded thresholds', () => {
+  const slow = evidence();
+  slow.performance = { ...slow.performance, ttftMs: 1500 };
+  assert.equal(validateVerifiedEvidence(slow), undefined);
+  const fewRuns = evidence();
+  fewRuns.performance = { ...fewRuns.performance, stabilityRuns: 2 };
+  assert.equal(validateVerifiedEvidence(fewRuns), undefined);
+  const wrongDevice = evidence();
+  wrongDevice.performance = {
+    ...wrongDevice.performance, deviceClass: 'webgpu',
+  };
+  assert.equal(validateVerifiedEvidence(wrongDevice), undefined);
+});
+
+test('stale evidence loses the badge', () => {
+  const stale = evidence({ validUntil: '2026-02-01T00:00:00Z' });
+  assert.ok(validateVerifiedEvidence(stale));
+  assert.equal(verifiedEvidenceFor(identity, [stale], NOW), undefined);
+  const future = evidence({ validUntil: '2025-01-01T00:00:00Z' });
+  assert.equal(validateVerifiedEvidence(future), undefined);
+});
+
+test('shipped reviewed registry is empty and qualifies nothing', () => {
+  assert.equal(REVIEWED_EVIDENCE.length, 0);
+  const entry = models.find(model => model.id === '0.9B/1B-Q4_K_M');
+  const real = configurationIdentityFor(entry, {
+    backend: 'cpu', thinkingMode: 'default', sampler,
+  });
+  assert.ok(real);
+  assert.equal(verifiedEvidenceFor(real, REVIEWED_EVIDENCE, NOW),
+    undefined);
+  assert.equal(verifiedEvidenceFor(real, undefined, NOW), undefined);
+});
+
+test('identity builder parses catalog entries fail-closed', () => {
+  const entry = models.find(model => model.id === '0.9B/1B-Q4_K_M');
+  const built = configurationIdentityFor(entry, {
+    backend: 'gpu', thinkingMode: 'on', sampler,
+  });
+  assert.equal(built.repo, 'IFM/K2-Horizon-0.9B-GGUF');
+  assert.equal(built.revision,
+    '8055ef2dc1d1577663e03b64f0aaa06ac036d8ef');
+  assert.equal(built.quantization, 'Q4_K_M');
+  assert.equal(built.deviceClass, 'webgpu');
+  assert.equal(built.thinkingMode, 'on');
+  const onnx = models.find(model => model.id === 'k2-onnx');
+  assert.equal(configurationIdentityFor(onnx, {
+    backend: 'webnn', thinkingMode: 'default', sampler,
+  }), undefined);
+  assert.equal(configurationIdentityFor(
+    { ...entry, artifactSha256: undefined }, {
+      backend: 'cpu', thinkingMode: 'default', sampler,
+    }), undefined);
+  assert.equal(configurationIdentityFor(entry, {
+    backend: 'cpu', thinkingMode: 'default',
+    sampler: { ...sampler, temp: Number.NaN },
+  }), undefined);
+  assert.equal(configurationIdentityFor(entry, {
+    backend: 'made-up', thinkingMode: 'default', sampler,
+  }), undefined);
+});

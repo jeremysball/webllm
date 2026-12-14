@@ -15,6 +15,9 @@ import {
   thinkingModeFor, withThinkingMode,
 } from './components/thinking-options.ts';
 import {
+  configurationIdentityFor, verifiedEvidenceFor,
+} from './components/verified-options.ts';
+import {
   browserAvailabilityText, linuxAvailabilityText,
 } from './components/terminal-availability.ts';
 import {
@@ -157,6 +160,7 @@ for (const input of [generationTemperature, generationTopP,
   input.addEventListener('input', () => {
     updateGenerationLabels();
     saveGenerationOptions();
+    refreshVerifiedBadge();
   });
 }
 // Thinking mode is persisted per model+backend configuration. Absent
@@ -171,6 +175,21 @@ function saveThinkingOptions() {
   try {
     localStorage.setItem(THINKING_OPTION_KEY, JSON.stringify(thinkingOptions));
   } catch {}
+}
+// The badge matches the exact active configuration (model artifact,
+// sampler, thinking mode, backend/device) against the shipped reviewed
+// evidence registry. No match means no badge, in picker and header.
+const headerVerifiedBadge = document.querySelector('#model-verified');
+function refreshVerifiedBadge() {
+  const identity = configurationIdentityFor(runtime.model, {
+    backend: runtime.backend,
+    thinkingMode: thinkingModeFor(thinkingOptions,
+      runtime.model.id, runtime.backend),
+    sampler: { ...generationOptions(), seed: 42 },
+  });
+  const evidence = identity ? verifiedEvidenceFor(identity) : undefined;
+  runtimePicker.verifiedEvidence = evidence;
+  headerVerifiedBadge.evidence = evidence;
 }
 const terminalModelId = '0.9B/1B-Q4_K_M';
 const terminalStop = document.querySelector('#terminal-stop');
@@ -523,6 +542,7 @@ function updateBackend(selection, changed) {
   runtimePicker.preference = selection;
   runtimePicker.thinking = thinkingModeFor(thinkingOptions,
     selection.model, selection.backend);
+  refreshVerifiedBadge();
   onnxSourcePanel.hidden = update.onnxPanelHidden;
   updateInt4SourcePanel();
   document.querySelector('#model-name').textContent = update.entry.name;
@@ -550,6 +570,7 @@ runtimePicker.addEventListener('thinking-change', event => {
     runtime.model.id, runtime.backend, mode);
   saveThinkingOptions();
   runtimePicker.thinking = mode;
+  refreshVerifiedBadge();
 });
 const restored = restoreRuntime(models, savedPreference, browserCapabilities);
 updateBackend(restored.selection);

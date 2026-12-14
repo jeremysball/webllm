@@ -10,6 +10,8 @@ import type {
   RuntimeCapabilities, RuntimeCatalogEntry, RuntimeSelection,
 } from './runtime-picker-options.js';
 import type { ThinkingMode } from './thinking-options.ts';
+import type { VerifiedEvidence } from './verified-options.ts';
+import './verified-badge.ts';
 
 const thinkingLabels: Record<ThinkingMode, string> = {
   default: 'Model default',
@@ -24,6 +26,7 @@ export class WebllmRuntimePicker extends LitElement {
     capabilities: { attribute: false },
     disabled: { type: Boolean },
     thinking: { attribute: false },
+    verifiedEvidence: { attribute: false },
   };
 
   static override styles = css`
@@ -91,6 +94,7 @@ export class WebllmRuntimePicker extends LitElement {
   declare capabilities: RuntimeCapabilities | undefined;
   declare disabled: boolean | undefined;
   declare thinking: ThinkingMode | undefined;
+  declare verifiedEvidence: VerifiedEvidence | undefined;
 
   private readonly options = new RuntimePickerOptions();
 
@@ -182,6 +186,8 @@ export class WebllmRuntimePicker extends LitElement {
           <wa-option value=${mode}>${thinkingLabels[mode]}</wa-option>
         `)}
       </wa-select>
+      <verified-badge .evidence=${this.verifiedEvidence}
+        .details=${true}></verified-badge>
     `;
   }
 }

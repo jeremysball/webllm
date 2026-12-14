@@ -6,6 +6,7 @@ import './settings-menu';
 import './terminal-package-settings';
 import './int4-source-settings';
 import './runtime-picker';
+import './verified-badge';
 import './theme-toggle';
 import './web-search';
 

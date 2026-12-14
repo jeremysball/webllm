@@ -734,6 +734,7 @@
       color: var(--muted);
       font: .8125rem/1.45 var(--mono);
     }
+    #model-verified:not([data-verified]) { display: none }
     .chat:has(#empty-chat:not([hidden])) #model-switch {
       width: 100%;
       text-align: center;
@@ -1037,6 +1038,7 @@
                   <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
                 </span>
                 <span id="model-runtime"></span>
+                <verified-badge id="model-verified"></verified-badge>
               </span>
             </button>
             <lw-model-glass></lw-model-glass>
