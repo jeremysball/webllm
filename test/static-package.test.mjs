@@ -106,3 +106,37 @@ test('canonical dist/ is a complete plain-static shell at the built URLs', async
   const indexStat = await stat(new URL('index.html', dist));
   assert.ok(indexStat.size > 0);
 });
+
+// The RunBun worker installs by fetching every __SHELL__ asset from its
+// scope directory and verifying its truncated SHA-256. If the pinned
+// worker was present at build time, every listed asset must therefore
+// be in dist/ at runbun/<path> with bytes matching the shipped worker's
+// own manifest (self-consistent at any pages base; the build verifies
+// the pinned digests before rebasing the baked /wllama/runbun/ prefix).
+test('dist ships every RunBun __SHELL__ asset its worker will fetch', async t => {
+  const manifest = JSON.parse(await readFile(new URL('build-manifest.json', dist), 'utf8'));
+  const byPath = new Map(manifest.files.map(file => [file.path, file]));
+  if (!byPath.has('runbun/sw.js')) {
+    t.skip('pinned RunBun input was absent at build time (missingPinned)');
+    return;
+  }
+  const worker = await readFile(new URL('runbun/sw.js', dist), 'utf8');
+  const shell = JSON.parse(worker.match(/^var __SHELL__ = (\{.*\});$/m)[1]);
+  const names = Object.keys(shell);
+  assert.ok(names.length > 0, 'RunBun __SHELL__ must not be empty');
+  const pinnedBase = '/wllama/runbun/';
+  const shippedBase = manifest.base + 'runbun/';
+  for (const name of names) {
+    const path = 'runbun/' + name;
+    const entry = byPath.get(path);
+    assert.ok(entry, 'RunBun shell asset missing from build manifest: ' + path);
+    const bytes = await readFile(join(dist.pathname, path));
+    assert.equal(sha256(bytes).slice(0, 16), shell[name],
+      path + ' must match the shipped worker manifest');
+    if (shippedBase !== pinnedBase &&
+        /\.(?:js|html|json|txt|md)$/.test(name)) {
+      assert.ok(!bytes.toString('utf8').includes(pinnedBase),
+        path + ' still bakes the prepare-time base');
+    }
+  }
+});

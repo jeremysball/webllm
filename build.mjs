@@ -94,6 +94,90 @@ if (runBunVersion) {
     cliFiles.push([path, 'public/' + path]);
   }
 }
+// Reviewed RunBun frame manifest: the pinned worker's __SHELL__ lists every
+// asset its install fetches from its scope directory and verifies against a
+// truncated SHA-256 (first 8 bytes, hex). Ship exactly those entries as lazy
+// same-origin dist assets — never bulk-copy public/runbun/, and never fetch
+// them at app startup: the RunBun worker fetches each one at Prepare time.
+// The pinned bytes bake the prepare-time base `/wllama/runbun/`; the app
+// registers the worker at `${pagesBase}runbun/`, so at any other base the
+// baked absolute URLs escape the scope and the frame's registration /
+// controller identity check fails closed ("needs its own active service
+// worker"). Rebase that one literal prefix in text assets to this build's
+// base and rewrite the copied worker's __SHELL__ digests to match the
+// rebased bytes. At the default `/wllama/` base this is a no-op and every
+// pinned digest is preserved verbatim. Pinned digests are verified against
+// the source bytes before any rewrite; a missing or changed asset fails
+// the build instead of shipping a worker that cannot install.
+const runBunShellFiles = [];
+let runBunWorkerBytes = null;
+if (runBunVersion) {
+  const truncatedSha256 = bytes => createHash('sha256')
+    .update(bytes).digest('hex').slice(0, 16);
+  const workerText = runBunWorker.toString('utf8');
+  const shellMatch = workerText.match(/^var __SHELL__ = (\{.*\});$/m);
+  if (!shellMatch) throw new Error('Invalid Run Bun shell manifest.');
+  let shell;
+  try {
+    shell = JSON.parse(shellMatch[1]);
+  } catch {
+    throw new Error('Invalid Run Bun shell manifest.');
+  }
+  const shellEntries = Object.entries(shell ?? {});
+  const safeShellPath = path => typeof path === 'string' && path.length > 0 &&
+    !path.startsWith('/') && !path.includes('\\') &&
+    path.split('/').every(segment => /^[\w.-]+$/.test(segment) &&
+      segment !== '.' && segment !== '..');
+  if (!shellEntries.length ||
+      shellEntries.some(([path, hash]) => !safeShellPath(path) ||
+        typeof hash !== 'string' || !/^[0-9a-f]{16}$/.test(hash))) {
+    throw new Error('Invalid Run Bun shell manifest.');
+  }
+  const pinnedBase = '/wllama/runbun/';
+  const rebasedBase = pagesBase + 'runbun/';
+  const textAsset = /\.(?:js|html|json|txt|md)$/;
+  const missingShell = [];
+  const changedShell = [];
+  const rebasedHashes = {};
+  for (const [path, hash] of shellEntries) {
+    let bytes;
+    try {
+      bytes = await readFile(new URL('runbun/' + path, publicDirectory));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      missingShell.push(path);
+      continue;
+    }
+    if (truncatedSha256(bytes) !== hash) {
+      changedShell.push(path);
+      continue;
+    }
+    if (rebasedBase !== pinnedBase && textAsset.test(path)) {
+      const text = bytes.toString('utf8');
+      if (text.includes(pinnedBase)) {
+        bytes = Buffer.from(text.split(pinnedBase).join(rebasedBase), 'utf8');
+        rebasedHashes[path] = truncatedSha256(bytes);
+      }
+    }
+    runBunShellFiles.push({path: 'runbun/' + path, bytes});
+  }
+  if (missingShell.length || changedShell.length) {
+    throw new Error('Run Bun shell assets do not match the pinned manifest: ' +
+      [...missingShell.map(path => 'missing runbun/' + path),
+        ...changedShell.map(path => 'changed runbun/' + path)].join(', '));
+  }
+  let rebasedWorker = workerText;
+  if (rebasedBase !== pinnedBase && rebasedWorker.includes(pinnedBase)) {
+    rebasedWorker = rebasedWorker.split(pinnedBase).join(rebasedBase);
+  }
+  if (Object.keys(rebasedHashes).length) {
+    const rebasedShell = Object.fromEntries(shellEntries
+      .map(([path, hash]) => [path, rebasedHashes[path] ?? hash]));
+    rebasedWorker = rebasedWorker.replace(shellMatch[1],
+      JSON.stringify(rebasedShell));
+  }
+  runBunWorkerBytes = Buffer.from(rebasedWorker, 'utf8');
+}
 const releaseShellFiles = [...shellFiles, ...cliFiles];
 // Bundled Linux files are likewise absent from clean checkouts;
 // omit whichever are missing instead of failing the build.
@@ -300,11 +384,16 @@ for (const [path, source] of [...releaseShellFiles, ...runtimeFiles]) {
   if (!distFiles.has(path)) await distCopy(path, source);
 }
 // Explicit approved Browser OMP artifacts only (manifest-hashable):
-// the service-worker entry plus the validated omp-cli file list
-// already in releaseShellFiles. Never bulk-copy public/runbun/ —
-// unreviewed or private content may exist there.
+// the service-worker entry, its reviewed __SHELL__ frame assets, and
+// the validated omp-cli file list already in releaseShellFiles. Never
+// bulk-copy public/runbun/ — unreviewed or private content may exist
+// there. Frame assets stay out of the parent shell precache: they are
+// lazy, fetched and hash-verified by the RunBun worker at Prepare.
 if (runBunVersion) {
-  await distCopy('runbun/sw.js', 'public/runbun/sw.js');
+  await distWrite('runbun/sw.js', runBunWorkerBytes);
+  for (const {path, bytes} of runBunShellFiles) {
+    if (!distFiles.has(path)) await distWrite(path, bytes);
+  }
 }
 const manifestFiles = [];
 for (const path of [...distFiles].sort()) {
