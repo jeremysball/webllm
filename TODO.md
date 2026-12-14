@@ -49,3 +49,15 @@ Work State Next
   model without a second full copy. Measure cold start, disk, peak memory
   and throughput. Keep Fetch, WebNN, WebGPU and inference browser-native.
   Preserve the static PWA boundary. No required WISP relay or backend.
+
+## Browser OMP compatibility
+
+- [ ] Reach zero upstream source transforms. Inventory every onLoad rewrite
+  and document its reason, test and removal condition. Prefer upstream
+  options, bundle-time module resolution and runtime adapters. Request
+  upstream hooks for hardwired behavior. Preserve security checks.
+- [ ] Verify the pinned sources and fail CI on unexpected rewrites. On
+  Sisyphus verify CLI tools, terminal, project isolation and offline use
+  in the static PWA before retiring each exception.
+
+[Decision record](https://docs.google.com/document/d/1Bn9AeIeX5yUUi5rcgxGNuOg1qLolDcBuq0UPssMdszY/edit?usp=drivesdk)
