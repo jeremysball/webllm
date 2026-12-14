@@ -1,5 +1,5 @@
 // The host owns form submission, focus order and cancellation. No synthetic clicks.
-const arrow = 'M-10 10L9 -9 M-7 -9H9V7'
+const arrow = 'M-9 9L8 -8 M-7 -8H8V7'
 const bands = Array.from({length:10},(_,i)=>
   '<path d="'+arrow+'" stroke-width="'+(43-i*4)+
   '" opacity="'+(.26+i*.072)+'"/>').join('')
@@ -20,11 +20,20 @@ template.innerHTML = `
 :host([hidden]){display:none}
 .rim,.flash,.key {pointer-events:none;grid-area:1/1/2/3}
 .rim {
-  background:linear-gradient(110deg,#ffffff08,transparent 60%),var(--base);
-  box-shadow:inset 0 1px #9996,inset 0 -1px #8884;
+  --violet:var(--press-violet,#a882ff);
+  --lens:var(--press-lens,.35);
+  border-radius:16px;
+  background:
+    radial-gradient(ellipse 52% 124% at 22% 123%,
+      color-mix(in srgb,var(--violet) calc(var(--lens)*100%),transparent),transparent 83%),
+    linear-gradient(116deg,color-mix(in srgb,var(--violet) 15%,transparent),transparent 72%),
+    var(--base);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--violet) 42%,transparent);
 }
-:host(:focus-within) .rim{box-shadow:inset 0 1px #aaa,inset 0 -1px #777}
-:host([data-facet=ember]){--press-fire:#ffab42}
+:host(:focus-within) .rim {
+  box-shadow:inset 0 0 0 2px var(--violet);
+}
+:host([data-facet=ember]){--press-fire:#ff659b}
 ::slotted(textarea) {
   grid-area:1/1;position:relative;align-self:center;
   width:100%!important;min-width:0;box-sizing:border-box;
@@ -38,8 +47,8 @@ template.innerHTML = `
 ::slotted(button) {
   grid-area:1/2;position:relative;align-self:end;
   display:grid!important;place-items:center;
-  margin:4px!important;padding:0!important;min-width:0!important;
-  width:52px!important;height:52px!important;
+  margin:8px!important;padding:0!important;min-width:0!important;
+  width:44px!important;height:44px!important;
   background:transparent!important;border:0!important;border-radius:0;
   color:transparent!important;font-size:0!important;box-shadow:none!important;
   cursor:pointer;
@@ -53,8 +62,14 @@ template.innerHTML = `
   transition:transform 96ms cubic-bezier(.18,.6,.24,1);
 }
 .key svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none}
-.mark{stroke:var(--ink);stroke-width:4.6;stroke-linecap:square;stroke-linejoin:miter;
-  filter:drop-shadow(0 2px 1px #000) drop-shadow(0 -1px .5px #fff4)}
+.mark{stroke:var(--ink);stroke-width:3.3;stroke-linecap:round;stroke-linejoin:round}
+.split{stroke-width:2.7;opacity:.56}
+.blue{stroke:#799fff;transform:translate(-1px,-1px)}
+.rose{stroke:#ff559e;transform:translate(1px,1px)}
+:host([data-facet=ember]) .split{opacity:1}
+:host([data-facet=ember]) .blue{transform:translate(-2px,-2px)}
+:host([data-facet=ember]) .rose{transform:translate(2px,2px)}
+@media(forced-colors:active){.split{display:none}}
 .stop{fill:var(--ink);display:none}
 :host([busy]) .mark{display:none}
 :host([busy]:not([stopping])) .stop{display:block}
@@ -96,44 +111,18 @@ template.innerHTML = `
   .stress,.flash{display:none}
 }
 .channel{position:relative;grid-area:1/1/2/3;pointer-events:none;
-  overflow:hidden;margin:0}
+  overflow:hidden;margin:0;border-radius:16px}
 .current{position:absolute;bottom:0;left:0;width:100%;height:60px}
-.facet {
-  position:absolute;right:0;bottom:0;width:86px;height:60px;
-  color:#eee;overflow:visible;
-}
-.heat{color:#ff850b;opacity:0;transition:opacity 220ms ease-out}
-:host([data-facet=ember]) .heat{opacity:1}
-:host([still]) .heat{transition:none}
-@media(prefers-reduced-motion:reduce){.heat{transition:none}}
 :host([flow][data-state=streaming]) .flash{display:none}
 @media(forced-colors:active){.channel{display:none}}
 </style>
 <div aria-hidden="true" class="rim"></div>
-<div class="channel" aria-hidden="true"><canvas class="current"></canvas>
-<svg class="facet" viewBox="0 0 86 60">
-  <defs>
-    <linearGradient id="cut" x1="0" y1="0" x2="1" y2=".86">
-      <stop stop-color="#fff" stop-opacity=".68"/>
-      <stop offset=".42" stop-color="#fff" stop-opacity=".02"/>
-      <stop offset=".8" stop-color="#fff" stop-opacity=".05"/>
-      <stop offset="1" stop-color="#fff" stop-opacity=".14"/>
-    </linearGradient>
-    <g id="prism" fill="none" stroke="currentColor">
-      <path d="M1 59.5L51 .5H85.5V59.5Z" fill="url(#cut)" stroke-opacity=".48"/>
-      <path d="M1 59Q80 53 85 1" stroke-width="8" opacity=".13"/>
-      <path d="M1 59Q80 53 85 1" stroke-width="3" opacity=".48"/>
-      <path d="M1 59Q80 53 85 1M1 59Q84 50 85 25"/>
-      <path d="M1 59Q84 55 85 40L85 59Z" fill="currentColor" opacity=".07"/>
-    </g>
-  </defs>
-  <use href="#prism"/>
-  <use class="heat" href="#prism"/>
-  <path d="M1 59L51 1H70M2 59Q79 53 85 2" fill="none" stroke="#fff" opacity=".72"/>
-</svg></div>
+<div class="channel" aria-hidden="true"><canvas class="current"></canvas></div>
 <div aria-hidden="true" class="key">
-<svg viewBox="-30 -30 60 60">
+<svg viewBox="-36 -36 72 72">
   <g class="stress">${bands}</g>
+  <path class="mark split blue" d="${arrow}"/>
+  <path class="mark split rose" d="${arrow}"/>
   <path class="mark" d="${arrow}"/>
   <rect class="stop" x="-8" y="-8" width="16" height="16" rx="2"/>
 </svg></div>

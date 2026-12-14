@@ -170,7 +170,7 @@ export function paintCurrent(g,o){
   const {width:w,height:h}=g.canvas
   const {ember,drive,phase,ages,progress,energy,tilt,bloom,
     intensity,spin,paper,still,time}=o
-  const [a,b]=ember ? ['#f0460a','#ffab42'] : ['#747474','#dedede']
+  const [a,b]=ember ? ['#9355ff','#ff418c'] : ['#7455ef','#bd92ff']
   const active=phase!=='idle'
   const clock=still?0:spin+time
   const gain=(active?.97:.66)*intensity*(drive&2?1.45:1)

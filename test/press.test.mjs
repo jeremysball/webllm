@@ -31,7 +31,11 @@ test('pressure, first token and stop follow the same chat turn', async t => {
       path:process.env.PRESS_PROOF+name+'.png'});
   };
   await shot('rest');
-  assert.ok(rect.height>=44 && rect.width<=64);
+  assert.equal(rect.height,44);
+  assert.equal(rect.width,44);
+  const mark = await page.locator('lw-press .mark:not(.split)').boundingBox();
+  assert.ok(mark.width <= 18 && mark.height <= 18);
+  assert.equal(await send.getAttribute('title'),'Send');
   const glass = page.locator('lw-press');
   await page.mouse.move(rect.x+20,rect.y+20);
   await page.mouse.down();

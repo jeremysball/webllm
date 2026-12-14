@@ -310,30 +310,16 @@
     .history:has(#empty-chat[hidden]) { margin-block: .5rem .75rem }
 
     #chat-form {
-      display: grid;
-      gap: .25rem;
-      padding: .5rem;
-      background: var(--surface);
-      border: 1px solid var(--control-edge);
+      display:grid; grid-template-columns:minmax(0,1fr); gap:.25rem; min-width:0;
+      --violet:#c6aaff;
     }
-    :root:not([data-lw-surface=paper]) #chat-form {
-      background: #181817;
-    }
-
     #prompt {
-      display: block;
-      border: 0;
-      padding: .625rem;
-      min-height: 4.5rem;
-      background: transparent;
-      resize: vertical;
-      caret-color: var(--accent);
+      display:block; border:0; background:transparent; box-shadow:none;
+      font-size:1.125rem; color:var(--text); caret-color:var(--violet);
     }
-    #prompt:focus-visible { outline-offset: -2px }
-    #prompt::placeholder {
-      color: var(--muted);
-      opacity: 1;
-    }
+    #prompt::placeholder { color:#d5c9eb; opacity:1 }
+    #prompt:focus-visible { outline:none }
+    @media(forced-colors:active) { #prompt:focus-visible { outline:2px solid Highlight } }
     .composer-actions { justify-content: end; gap: .375rem }
     .send-actions:has(#stop-chat:enabled) .primary { display: none }
     .send-actions kbd { color: var(--muted); font-size: .75rem }
@@ -774,26 +760,6 @@
       text-decoration: none;
     }
     #new-chat { padding-right: 0 }
-    #chat-form, :root:not([data-lw-surface=paper]) #chat-form {
-      border: 1px solid transparent;
-      padding: .75rem;
-      background: #141413;
-      min-width: 0;
-      grid-template-columns: minmax(0,1fr);
-    }
-    :root[data-lw-surface=paper] #chat-form { background: var(--control-fill) }
-    #chat-form:has(#prompt:focus) { border-color: var(--accent) }
-    #prompt:focus-visible { outline: none }
-    @media(forced-colors:active) { #prompt:focus-visible { outline: 2px solid Highlight } }
-    #prompt {
-      font-size: 1.125rem;
-      line-height: 1.5;
-      padding: .5rem;
-      color: var(--text);
-      box-shadow: none;
-      max-height: 38dvh;
-    }
-    #prompt::placeholder { color: var(--muted) }
     .composer-actions { justify-content: space-between; padding-left: .5rem }
     #chat-feedback { flex: 1 1 7rem; min-width: 0 }
     #chat-feedback .work-feedback { background: transparent; margin: 0; padding: 0 }
@@ -834,7 +800,6 @@
       #theme-toggle { width: 2.125rem }
       #terminal-tab[aria-expanded=false]::before { display: none }
       .chat-tools { gap: 0 1rem; justify-content: space-between; margin-inline: 0 }
-      #chat-form { padding: .6rem }
       .chat:has(#empty-chat:not([hidden])) #model-activity { height: clamp(8rem,24svh,13rem) }
       .chat:has(#empty-chat:not([hidden])) .model-name { font-size: 1.625rem }
     }
@@ -853,21 +818,22 @@
     }
     @media(prefers-reduced-motion:reduce) { .model-name .icon { transition: none } }
 
-    :root #chat-form, :root:not([data-lw-surface=paper]) #chat-form {
-      padding:0; background:transparent; border-color:transparent;
-      border-radius:32px; border-width:0;
+    #chat-form lw-press {
+      font:inherit; font-size:1.125rem;
+      background:#030405; color:#fff6e7; border-radius:16px;
     }
-    :root #chat-form:has(#prompt:focus) { border-color:var(--accent) }
-    #chat-form lw-press { font:inherit; font-size:1.125rem }
+    #chat-form button[type=submit] { background:transparent; color:inherit }
     #chat-form:has(#stop-chat:enabled) #send-shortcut { display:none }
     #chat-form #send-shortcut { font: .75rem var(--mono); color:var(--muted); margin-right:1rem }
     @media(max-width:640px){#chat-form #send-shortcut{display:none}}
-    :root[data-lw-surface=paper] lw-press {
-      --press-base:#fffdf8; --press-ink:#151413; --press-fire:#c90644;
+    :root[data-lw-surface=paper] #chat-form lw-press {
+      background:#fffdf8; color:#151413;
+      --press-base:#fffdf8; --press-violet:#6625af; --press-lens:.12; --press-ink:#151413; --press-fire:#c90644;
     }
     #chat-form .composer-actions { padding-inline:.8rem }
-    #chat-form #prompt { color:var(--text); border-radius:28px 0 0 28px }
-    #chat-form #prompt::placeholder { color:var(--muted) }
+    #chat-form:not(:focus-within) #send-shortcut { visibility:hidden }
+    :root[data-lw-surface=paper] #chat-form { --violet:#6625af }
+    :root[data-lw-surface=paper] #prompt::placeholder { color:#564666 }
     /* Fold the model control down to a seal during a conversation. */
     .state-strip dd { display:flow-root; --tune-width:8rem }
     .state-strip #model-switch { margin-bottom:0; width:100% }
@@ -880,8 +846,6 @@
     .chat:has(#empty-chat:not([hidden])) .model-name { justify-content:flex-start }
     .chat:has(#empty-chat[hidden]) .state-strip #model-switch {align-items:center}
     .chat:has(#empty-chat[hidden]) lw-model-glass {margin-bottom:.625rem}
-    :root #chat-form:has(#prompt:focus) {border-color:var(--lw-hot)}
-    #chat-form #prompt { caret-color:var(--lw-hot) }
     .transfer-ink { background:linear-gradient(90deg,var(--lw-cool),var(--lw-hot)) }
     .history #streamed-label::before, .message--assistant .message-label::before {
       content:"";display:inline-block; width:1.65rem; height:.9rem;
