@@ -9,6 +9,7 @@
 // never read whole into memory; each unique path is hashed once and the
 // validator's synchronous verifyFile reads from that cache. Run files
 // are JSONL, parsed from the same chunks used to compute their digest.
+// Only the small preregistration JSON is buffered for whole-file parsing.
 import {createHash} from 'node:crypto';
 import {createReadStream, readFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
@@ -32,12 +33,15 @@ try {
   process.exit(2);
 }
 
-async function verifyFileStreaming(fullPath, readRecords) {
+const MAX_PREREGISTRATION_BYTES = 64 * 1024;
+
+async function verifyFileStreaming(fullPath, readRecords, readPreregistration) {
   const hash = createHash('sha256');
   let bytes = 0;
   let records = readRecords ? new Map() : null;
   const decoder = readRecords ? new StringDecoder('utf8') : null;
   let pending = '';
+  let preregistrationChunks = readPreregistration ? [] : null;
   function indexRecord(line) {
     if (!records || !line.trim()) return;
     try {
@@ -56,6 +60,10 @@ async function verifyFileStreaming(fullPath, readRecords) {
     for await (const chunk of createReadStream(fullPath)) {
       bytes += chunk.length;
       hash.update(chunk);
+      if (preregistrationChunks) {
+        if (bytes <= MAX_PREREGISTRATION_BYTES) preregistrationChunks.push(chunk);
+        else preregistrationChunks = null;
+      }
       if (records) {
         const lines = (pending + decoder.write(chunk)).split('\n');
         pending = lines.pop();
@@ -63,7 +71,15 @@ async function verifyFileStreaming(fullPath, readRecords) {
       }
     }
     if (records) indexRecord(pending + decoder.end());
-    return {sha256: hash.digest('hex'), bytes, records};
+    let preregistration = null;
+    if (preregistrationChunks) {
+      try {
+        preregistration = JSON.parse(Buffer.concat(preregistrationChunks, bytes).toString('utf8'));
+      } catch {
+        // The digest still verifies; malformed JSON cannot bind a plan.
+      }
+    }
+    return {sha256: hash.digest('hex'), bytes, records, preregistration};
   } catch {
     return null;
   }
@@ -83,9 +99,11 @@ const runs = Array.isArray(report?.runs) ? report.runs : [];
 const requestedIds = new Set(runs.map(run => run?.sourceRecordId));
 const runShas = new Set(runs.map(run => run?.rawRef));
 const runPaths = new Set(provenance.filter(ref => runShas.has(ref?.sha256)).map(ref => ref?.path));
+const preregistrationPath = report?.design?.confirmation?.preregistration?.artifactRef;
 const verifiedCache = new Map();
 await Promise.all(uniquePaths.map(async (relPath) => {
-  verifiedCache.set(relPath, await verifyFileStreaming(join(baseDir, relPath), runPaths.has(relPath)));
+  verifiedCache.set(relPath, await verifyFileStreaming(
+    join(baseDir, relPath), runPaths.has(relPath), relPath === preregistrationPath));
 }));
 const verifyFile = (relPath) => verifiedCache.get(relPath) ?? null;
 

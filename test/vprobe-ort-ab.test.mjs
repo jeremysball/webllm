@@ -133,6 +133,7 @@ test('summarizer reports corruptControlOk=false on empty/BLOCKED evidence', asyn
       taps: ['normed', 'v_pre', 'v_new', 'present_value'].map(tap => ({
         tap, exactDiff: 3, exact: false,
         serialVsRefPass: tap !== 'v_pre', batchVsRefPass: true,
+        serialVsRefMaxAbs: tap === 'v_pre' ? 0.2 : 0, batchVsRefMaxAbs: 0,
         serialVsBatchPass: true,
       }))}],
   };
@@ -222,7 +223,7 @@ test('summarizer withholds timings when a correctness matrix is incomplete', asy
     ({kind: 'int4corrupt', variant, repeat: 1}));
   const complete = [...real, ...controls];
 
-  async function summarize(rows, omitTap = () => false) {
+  async function summarize(rows, omitTap = () => false, corruptMax = 0.2) {
     const lines = rows.flatMap(c =>
       ['normed', 'v_pre', 'v_new', 'present_value']
         .filter(tap => !omitTap(c, tap))
@@ -230,7 +231,8 @@ test('summarizer withholds timings when a correctness matrix is incomplete', asy
           const pass = c.kind !== 'int4corrupt' || tap !== 'v_pre';
           return `TEST VPROBE_TAP ${JSON.stringify({
             backend: 'wasm', ...c, tap,
-            sr: {pass}, br: {pass}, sb: {pass: true},
+            sr: {pass, max: pass ? 0 : corruptMax},
+            br: {pass, max: pass ? 0 : corruptMax}, sb: {pass: true},
           })}`;
         }));
     lines.push(`TEST VPROBE_TIMING ${JSON.stringify({
@@ -243,6 +245,11 @@ test('summarizer withholds timings when a correctness matrix is incomplete', asy
   }
 
   assert.equal((await summarize(complete)).timing.length, 1);
+  for (const max of [0.005, 0.05, null, '0.2']) {
+    const weak = await summarize(complete, undefined, max);
+    assert.equal(weak.corruptControlOk, false, `maxAbs=${max}`);
+    assert.equal(weak.timing.length, 0);
+  }
   assert.equal((await summarize([...real.map(c =>
     c.variant === 'norm' ? {...c, repeat: c.repeat + 2} : c), ...controls])).timing.length, 0);
   assert.equal((await summarize(complete.filter(c =>

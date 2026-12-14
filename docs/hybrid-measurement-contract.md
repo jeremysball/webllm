@@ -256,7 +256,9 @@ Design freeze (`design` block):
   minimum **per canonical workload, counted from run records** on
   target reports — `partition: 'warmup'` records and complete
   `partition: 'pilot'` split/control pairs (`pilot-warmups-insufficient`,
-  `pilot-pairs-insufficient`). Declared design counts alone never
+  `pilot-pairs-insufficient`). Each warmup and both arms of each pilot
+  pair must have a parseable `startedAt` strictly before the verified
+  freeze and the first confirmation run. Declared counts alone never
   satisfy the screen.
 - Confirmation: held-out prompts in **two fresh sessions** (distinct ids,
   `fresh: true`; else `confirmation-sessions-invalid`).
@@ -273,9 +275,13 @@ Design freeze (`design` block):
   applies per declared session × **every canonical workload**; a wholly
   missing workload counts zero and is underfilled, never skipped, and
   zero pairs for a declared session likewise counts as underfilled.
-  The preregistration artifact must resolve in provenance and its
-  `frozenAt` must be **strictly before** the first confirmation run's
-  `startedAt` — equality is `preregistration-after-confirmation`.
+  Store the frozen plan as a UTF-8 JSON object (at most 64 KiB) containing
+  `frozenAt` and `plannedPairsPerSession`. List its path, SHA-256 and byte
+  length in `provenance.rawRefs`; use the same path and hash in the report's
+  preregistration. The CLI parses the same bytes it hashes. Copy both frozen
+  fields verbatim into the report; a mismatch is `preregistration-invalid`.
+  The verified `frozenAt` must be **strictly before** the first confirmation
+  run's `startedAt`; equality is `preregistration-after-confirmation`.
 - Order: balanced randomised **AB/BA** per pair with recorded `design.seed`
   (`order-seed-missing`). The expected sequence is a seeded shuffle
   (`expectedOrderSequence(seed, count)` in `tools/measure/analysis.mjs`:
@@ -302,8 +308,8 @@ fields into the report row and add the report-local `runId` and `rawRef`.
 The validator hashes the same bytes it parses. It requires the row's source
 ID to resolve to exactly one record in that file, and all listed collector
 fields (including timestamps and timings) to match. Missing or mismatched
-evidence raises `evidence-ref-missing`. Other provenance files keep their
-original formats.
+evidence raises `evidence-ref-missing`. Except for the preregistration JSON
+described above, other provenance files keep their original formats.
 
 Timing rules:
 

@@ -5,7 +5,7 @@
 //   win-<label>-wasm-timing.log      (optional separate timing launch)
 // Frozen rules (COMPARISON-RULES.md) apply unchanged: exact-bit diffs
 // are reported separately from numerical acceptance vs the f64
-// reference; the int4corrupt arm must FAIL or the probe is invalid;
+// reference; int4corrupt must fail vs reference with maxAbs > 0.05;
 // a BLOCKED/unsupported arm is never a pass. Timing reports raw
 // arrays, median, p95 (nearest-rank), and paired INT4-FP16 deltas.
 //
@@ -176,8 +176,16 @@ for (const rec of cases.values()) {
     verdict = 'BLOCKED';
   } else if (taps.every(t => t.serialVsRefPass && t.batchVsRefPass)) {
     verdict = expectedFail ? 'INVALID (corrupt control passed)' : 'PASS';
+  } else if (expectedFail) {
+    const exceedsFrozenMinimum = (pass, maxAbs) =>
+      pass === false && Number.isFinite(maxAbs) && maxAbs > 0.05;
+    verdict = TAP_ORDER.some(tap => {
+      const t = rec.taps[tap];
+      return exceedsFrozenMinimum(t.serialVsRefPass, t.serialVsRefMaxAbs)
+        || exceedsFrozenMinimum(t.batchVsRefPass, t.batchVsRefMaxAbs);
+    }) ? 'EXPECTED-FAIL (corrupt control)' : 'INVALID (corrupt control signal insufficient)';
   } else {
-    verdict = expectedFail ? 'EXPECTED-FAIL (corrupt control)' : 'FAIL';
+    verdict = 'FAIL';
   }
   verdicts.push({...rec, verdict});
 }

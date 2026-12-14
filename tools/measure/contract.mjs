@@ -3,8 +3,9 @@
 // (see docs/hybrid-measurement-contract.md). The validator computes the
 // six verdicts from evidence; claim fields never self-certify, and every
 // evidence boolean needs raw refs verified against provenance files
-// (options.verifyFile returns {sha256, bytes, records?}, with collector
-// records indexed by sourceRecordId for run files). Without a verifier
+// (options.verifyFile returns {sha256, bytes, records?, preregistration?},
+// with indexed collector records for run files and parsed JSON for the
+// preregistration artifact). Without a verifier
 // nothing resolves and no PASS can compute.
 
 import {analyzePairs, expectedOrderSequence} from './analysis.mjs';
@@ -153,6 +154,8 @@ export function validateMeasureReport(report, options = {}) {
   const verifyFile = typeof options.verifyFile === 'function' ? options.verifyFile : null;
   const verifiedShaSet = new Set();
   const recordsBySha = new Map();
+  const prereg = report.design?.confirmation?.preregistration;
+  let verifiedPreregistration = null;
   if (verifyFile) {
     for (let i = 0; i < rawRefs.length; i += 1) {
       const ref = rawRefs[i];
@@ -162,6 +165,9 @@ export function validateMeasureReport(report, options = {}) {
       if (verified && verified.sha256 === ref.sha256 && verified.bytes === ref.bytes) {
         verifiedShaSet.add(ref.sha256);
         if (verified.records) recordsBySha.set(ref.sha256, verified.records);
+        if (ref.path === prereg?.artifactRef && ref.sha256 === prereg.sha256) {
+          verifiedPreregistration = verified.preregistration;
+        }
       } else {
         issue(issues, 'evidence-ref-missing', `provenance.rawRefs[${i}].path`);
       }
@@ -423,21 +429,26 @@ export function validateMeasureReport(report, options = {}) {
     issue(issues, 'order-seed-missing', 'design.seed');
   }
   const confirmationDesign = isPlainObject(design.confirmation) ? design.confirmation : {};
-  const prereg = isPlainObject(confirmationDesign.preregistration)
-    ? confirmationDesign.preregistration : null;
-  const plannedPairs = prereg && Number.isInteger(prereg.plannedPairsPerSession)
-    && prereg.plannedPairsPerSession > 0 ? prereg.plannedPairsPerSession : null;
-  if (!prereg || plannedPairs === null
-    || typeof prereg.frozenAt !== 'string' || prereg.frozenAt === ''
-    || !Number.isFinite(Date.parse(prereg.frozenAt))
-    || !resolveArtifact(prereg.artifactRef, prereg.sha256)) {
-    issue(issues, 'preregistration-missing', 'design.confirmation.preregistration');
+  const preregField = 'design.confirmation.preregistration';
+  const frozenMs = typeof verifiedPreregistration?.frozenAt === 'string'
+    ? Date.parse(verifiedPreregistration.frozenAt) : NaN;
+  const rawPairs = verifiedPreregistration?.plannedPairsPerSession;
+  const plannedPairs = Number.isInteger(rawPairs) && rawPairs > 0 ? rawPairs : null;
+  if (!isPlainObject(prereg) || !isPlainObject(verifiedPreregistration)
+    || plannedPairs === null || !Number.isFinite(frozenMs)) {
+    issue(issues, 'preregistration-missing', preregField);
+  } else {
+    for (const field of ['frozenAt', 'plannedPairsPerSession']) {
+      if (prereg[field] !== verifiedPreregistration[field]) {
+        issue(issues, 'preregistration-invalid', `${preregField}.${field}`);
+      }
+    }
   }
   // The frozen floor is validator-enforced, not helper-enforced: a
   // preregistration below five pairs/session can never ground a pass
   // (its bootstrap intervals are degenerate by construction).
   if (plannedPairs !== null && plannedPairs < 5) {
-    issue(issues, 'preregistration-invalid', 'design.confirmation.preregistration.plannedPairsPerSession');
+    issue(issues, 'preregistration-invalid', `${preregField}.plannedPairsPerSession`);
   }
   const declaredSessions = Array.isArray(confirmationDesign.sessions)
     ? confirmationDesign.sessions : null;
@@ -543,9 +554,8 @@ export function validateMeasureReport(report, options = {}) {
       break;
     }
   }
-  if (prereg && plannedPairs !== null && Number.isFinite(Date.parse(prereg.frozenAt))
-    && earliestConfirmationMs !== null && Date.parse(prereg.frozenAt) >= earliestConfirmationMs) {
-    issue(issues, 'preregistration-after-confirmation', 'design.confirmation.preregistration.frozenAt');
+  if (earliestConfirmationMs !== null && frozenMs >= earliestConfirmationMs) {
+    issue(issues, 'preregistration-after-confirmation', `${preregField}.frozenAt`);
   }
 
   const runsByPair = new Map();
@@ -595,11 +605,15 @@ export function validateMeasureReport(report, options = {}) {
   }
   // Pilot screen is counted from run records, never declared scalars:
   // per canonical workload, at least two warmup records and five
-  // complete pilot pairs must exist before confirmation counts.
+  // complete pilot pairs must precede both the freeze and confirmation.
   if (evidenceClass === 'target') {
+    const pilotCutoffMs = Math.min(frozenMs, earliestConfirmationMs ?? Infinity);
+    const precedesCutoff = (run) => typeof run.startedAt === 'string'
+      && Date.parse(run.startedAt) < pilotCutoffMs;
     const warmupsByWorkload = new Map();
     for (const run of runs) {
-      if (isPlainObject(run) && run.partition === 'warmup' && typeof run.workloadId === 'string') {
+      if (isPlainObject(run) && run.partition === 'warmup' && typeof run.workloadId === 'string'
+        && precedesCutoff(run)) {
         warmupsByWorkload.set(run.workloadId, (warmupsByWorkload.get(run.workloadId) ?? 0) + 1);
       }
     }
@@ -609,7 +623,8 @@ export function validateMeasureReport(report, options = {}) {
       const pilotSplits = pilot.filter((r) => r.arm === 'split');
       const pilotControls = pilot.filter((r) => r.arm === 'control');
       if (pilot.length === 2 && pilotSplits.length === 1 && pilotControls.length === 1
-        && samePairIdentity(pilotSplits[0], pilotControls[0])) {
+        && samePairIdentity(pilotSplits[0], pilotControls[0])
+        && pilot.every(precedesCutoff)) {
         const id = pilotSplits[0].workloadId;
         pilotPairsByWorkload.set(id, (pilotPairsByWorkload.get(id) ?? 0) + 1);
       }

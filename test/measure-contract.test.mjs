@@ -12,15 +12,18 @@ import {
 import {expectedOrderSequence} from '../tools/measure/analysis.mjs';
 
 const sha = (c) => c.repeat(64);
+const PREREG_PATH = 'design/preregistration.json';
+const FROZEN_PLAN = {frozenAt: '2026-12-13T01:30:00.000Z', plannedPairsPerSession: 12};
 
 // In-memory cases exercise report rules with matching collector records.
 // CLI cases verify independent on-disk bytes and test forgery and tampering.
-function validateMeasureReport(report) {
+function validateMeasureReport(report, preregistration = FROZEN_PLAN) {
   const records = new Map(report.runs.map(run => [run.sourceRecordId, {...run}]));
   const verifyFile = (relPath) => {
     const entry = report.provenance.rawRefs.find((ref) => ref.path === relPath);
     return entry ? {sha256: entry.sha256, bytes: entry.bytes,
-      records: relPath === 'raw/run-1.ndjson' ? records : null} : null;
+      records: relPath === 'raw/run-1.ndjson' ? records : null,
+      preregistration: relPath === PREREG_PATH ? preregistration : null} : null;
   };
   return validateRaw(report, {verifyFile});
 }
@@ -59,7 +62,7 @@ function baseReport() {
         {path: 'raw/canary-kv.json', sha256: sha('0'), bytes: 110},
         {path: 'raw/canary-head.json', sha256: sha('d'), bytes: 111},
         {path: 'freeze/tolerances.json', sha256: sha('f'), bytes: 112},
-        {path: 'design/preregistration.json', sha256: sha('e'), bytes: 113},
+        {path: PREREG_PATH, sha256: sha('e'), bytes: 113},
         {path: 'raw/ref-logits.json', sha256: sha('b'), bytes: 114},
         {path: 'raw/check-greedy.json', sha256: sha('c'), bytes: 201},
         {path: 'raw/check-cut.json', sha256: sha('a'), bytes: 202},
@@ -117,8 +120,7 @@ function baseReport() {
       seed: 20261213, warmups: 2, pilot: {pairs: 5},
       confirmation: {
         sessions: [{sessionId: 'sess-a', fresh: true}, {sessionId: 'sess-b', fresh: true}],
-        preregistration: {artifactRef: 'design/preregistration.json', sha256: sha('e'),
-          frozenAt: '2026-12-12T01:00:00.000Z', plannedPairsPerSession: 12},
+        preregistration: {artifactRef: PREREG_PATH, sha256: sha('e'), ...FROZEN_PLAN},
       },
     },
     memory: {
@@ -468,7 +470,8 @@ function realify(report, dir) {
   for (const entry of report.provenance.rawRefs) {
     const content = entry.path === 'raw/run-1.ndjson'
       ? report.runs.map(({rawRef, runId, ...record}) => JSON.stringify(record) + '\n').join('') || '\n'
-      : `fixture:${entry.path}\n`;
+      : entry.path === PREREG_PATH ? `${JSON.stringify(FROZEN_PLAN)}\n`
+        : `fixture:${entry.path}\n`;
     const full = join(dir, entry.path);
     mkdirSync(dirname(full), {recursive: true});
     writeFileSync(full, content);
@@ -537,6 +540,54 @@ test('validate-report CLI verifies real files: matching hashes pass, a tampered 
     assert.ok(parsed.issues.some((i) => i.code === 'evidence-ref-missing'));
     assert.notEqual(parsed.computedVerdicts.benefit, 'PASS');
     assert.notEqual(parsed.computedVerdicts.heterogeneous, 'PASS');
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('verified preregistration bytes bind pair count and freeze timestamp', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'measure-prereg-'));
+  try {
+    const cli = new URL('../tools/measure/validate-report.mjs', import.meta.url).pathname;
+    const reportPath = join(dir, 'report.json');
+    const report = realify(targetReport(winRuns()), dir);
+    function validate() {
+      writeFileSync(reportPath, JSON.stringify(report));
+      const result = spawnSync(process.execPath, [cli, reportPath], {encoding: 'utf8'});
+      return [result.status, JSON.parse(result.stdout)];
+    }
+    const [status, valid] = validate();
+    assert.equal(status, 0, JSON.stringify(valid.issues));
+    assert.equal(valid.computedVerdicts.benefit, 'PASS');
+    const prereg = report.design.confirmation.preregistration;
+    for (const [field, value] of Object.entries({
+      plannedPairsPerSession: 5, frozenAt: '2026-12-13T01:45:00.000Z',
+    })) {
+      const original = prereg[field];
+      prereg[field] = value;
+      const [exit, result] = validate();
+      assert.equal(exit, 2, field);
+      assert.ok(result.issues.some(i => i.code === 'preregistration-invalid'
+        && i.field === `design.confirmation.preregistration.${field}`));
+      assert.notEqual(result.computedVerdicts.benefit, 'PASS');
+      prereg[field] = original;
+    }
+
+    const fivePairRuns = winRuns().filter(run => run.partition !== 'confirmation');
+    for (const workload of WORKLOADS) {
+      for (const [sessionId, startMinute] of [['sess-a', 120], ['sess-b', 180]]) {
+        fivePairRuns.push(...makeRuns({sessionId, startMinute, pairs: 5,
+          ratio: 0.8, workloadId: workload.id}));
+      }
+    }
+    const underfilled = realify(targetReport(fivePairRuns), dir);
+    underfilled.design.confirmation.preregistration.plannedPairsPerSession = 5;
+    writeFileSync(reportPath, JSON.stringify(underfilled));
+    const result = spawnSync(process.execPath, [cli, reportPath], {encoding: 'utf8'});
+    assert.equal(result.status, 2);
+    const rejected = JSON.parse(result.stdout);
+    assert.ok(rejected.issues.some(i => i.code === 'confirmation-underfilled'));
+    assert.equal(rejected.computedVerdicts.benefit, 'INCONCLUSIVE');
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
@@ -669,7 +720,9 @@ test('offline PASS needs the complete approved sequence', () => {
 test('preregistration frozen after confirmation runs began is invalid', () => {
   const report = targetReport(winRuns());
   report.design.confirmation.preregistration.frozenAt = '2026-12-14T00:00:00.000Z';
-  assert.ok(codes(report).includes('preregistration-after-confirmation'));
+  const result = validateMeasureReport(report, { ...FROZEN_PLAN,
+    frozenAt: report.design.confirmation.preregistration.frozenAt });
+  assert.ok(result.issues.some(i => i.code === 'preregistration-after-confirmation'));
 });
 
 test('two sessions on different workloads confirm neither workload', () => {
@@ -745,12 +798,12 @@ test('arm chronology must agree with orderPattern and startedAt must be present'
 test('preregistered pairs below the floor of five are invalid', () => {
   const report = targetReport(winRuns());
   report.design.confirmation.preregistration.plannedPairsPerSession = 3;
-  const result = validateMeasureReport(report);
+  const result = validateMeasureReport(report, {...FROZEN_PLAN, plannedPairsPerSession: 3});
   assert.ok(result.issues.some((i) => i.code === 'preregistration-invalid'));
   assert.notEqual(result.computedVerdicts.benefit, 'PASS');
   const floored = targetReport(winRuns());
   floored.design.confirmation.preregistration.plannedPairsPerSession = 5;
-  assert.equal(validateMeasureReport(floored).issues
+  assert.equal(validateMeasureReport(floored, {...FROZEN_PLAN, plannedPairsPerSession: 5}).issues
     .some((i) => i.code === 'preregistration-invalid'), false);
 });
 
@@ -779,6 +832,25 @@ test('confirmation needs counted pilot and warmup records, not declared counts',
     winRuns().filter((run) => run.partition !== 'warmup')));
   assert.ok(noWarmup.issues.some((i) => i.code === 'pilot-warmups-insufficient'));
   assert.notEqual(noWarmup.computedVerdicts.benefit, 'PASS');
+});
+
+test('pilot screen excludes late warmups and pairs with even one late arm', () => {
+  assert.equal(validateMeasureReport(targetReport(winRuns())).computedVerdicts.benefit, 'PASS');
+  for (const [partition, code] of [
+    ['warmup', 'pilot-warmups-insufficient'], ['pilot', 'pilot-pairs-insufficient'],
+  ]) {
+    for (const when of ['freeze', 'after confirmation', 'invalid']) {
+      const report = targetReport(winRuns());
+      for (const run of report.runs) {
+        if (run.partition !== partition || (partition === 'pilot' && run.arm !== 'split')) continue;
+        run.startedAt = when === 'freeze' ? report.design.confirmation.preregistration.frozenAt
+          : when === 'invalid' ? 'invalid' : new Date(Date.parse(run.startedAt) + 14400000).toISOString();
+      }
+      const result = validateMeasureReport(report);
+      assert.ok(result.issues.some(i => i.code === code), `${partition}: ${when}`);
+      assert.notEqual(result.computedVerdicts.benefit, 'PASS');
+    }
+  }
 });
 
 test('every run needs a resolvable rawRef and a unique sourceRecordId', () => {
