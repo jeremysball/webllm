@@ -7,9 +7,12 @@ import type { ThinkingMode } from './thinking-options.ts';
 // local storage is never evidence: there is no instrumented producer,
 // so the registry ships empty until reviewed reference evidence exists.
 // Configuration identity is never synthesized from the requested
-// backend: the effective backend/device class and actual artifact
-// identity must be explicitly observed by an instrumented producer,
-// or nothing qualifies.
+// backend: the effective backend/device class and the observed
+// artifact/tokenizer/template hashes must be explicitly recorded by
+// an instrumented producer and equal the expected hashes, and the
+// requested backend must equal the observed effective backend, or
+// nothing qualifies. The app has no such observed producer, so the
+// live UI badge is never fulfilled today.
 export interface SamplerIdentity {
   readonly temp: number;
   readonly top_p: number;
@@ -26,8 +29,13 @@ export interface ConfigurationIdentity {
   readonly quantization: string;
   readonly runtimeName: string;
   readonly runtimeVersion: string;
+  readonly requestedBackend: string;
   readonly backend: string;
   readonly deviceClass: string;
+  readonly tokenizerSha256: string;
+  readonly observedArtifactSha256: string;
+  readonly observedTemplateSha256: string;
+  readonly observedTokenizerSha256: string;
   readonly task: string;
   readonly contextTokens: number;
   readonly sampler: SamplerIdentity;
@@ -39,6 +47,10 @@ export type EvidenceReferenceKind =
   | 'template-stop'
   | 'generation'
   | 'generation-followup'
+  | 'prompt-token-ids'
+  | 'effective-sampler'
+  | 'held-out-seed'
+  | 'backend-fallback-check'
   | 'independent-replay'
   | 'artifact-identity'
   | 'performance';
@@ -46,7 +58,15 @@ export type EvidenceReferenceKind =
 export interface ProtocolEvidence {
   readonly name: string;
   readonly sha256: string;
+  readonly methodSha256: string;
 }
+
+// Authoritative method pin: full SHA-256 of the adjacent
+// inference-method.md the skill was supplied alongside. Recorded
+// alongside the installed-skill pin so either file drifting fails
+// closed until evidence is re-reviewed.
+export const CONFIGURING_LOCAL_INFERENCE_METHOD_SHA256 =
+  '074af41e0ef25345c72bb8a9bf735730006d48a626c13fce8cffafc26756dc53';
 
 // The mandatory verification protocol, pinned by name and SHA-256 of
 // the configuring-local-inference skill file. An entry recorded under
@@ -56,6 +76,7 @@ export const CONFIGURING_LOCAL_INFERENCE_PROTOCOL: ProtocolEvidence = {
   name: 'configuring-local-inference',
   sha256:
     '821b6db04f001183d44c229f3ceafcda2fb1b509cde39365fe2941d6136b83c0',
+  methodSha256: CONFIGURING_LOCAL_INFERENCE_METHOD_SHA256,
 };
 
 export interface EvidenceReference {
@@ -96,6 +117,10 @@ const requiredReferenceKinds: readonly EvidenceReferenceKind[] = [
   'template-stop',
   'generation',
   'generation-followup',
+  'prompt-token-ids',
+  'effective-sampler',
+  'held-out-seed',
+  'backend-fallback-check',
   'independent-replay',
   'artifact-identity',
 ];
@@ -107,14 +132,16 @@ export const REVIEWED_EVIDENCE: readonly VerifiedEvidence[] = [];
 
 function parseProtocol(value: unknown): ProtocolEvidence | undefined {
   if (!isRecord(value)) return undefined;
-  const { name, sha256 } = value;
+  const { name, sha256, methodSha256 } = value;
   if (name !== CONFIGURING_LOCAL_INFERENCE_PROTOCOL.name ||
-    sha256 !== CONFIGURING_LOCAL_INFERENCE_PROTOCOL.sha256) {
+    sha256 !== CONFIGURING_LOCAL_INFERENCE_PROTOCOL.sha256 ||
+    methodSha256 !== CONFIGURING_LOCAL_INFERENCE_METHOD_SHA256) {
     return undefined;
   }
   return {
     name: CONFIGURING_LOCAL_INFERENCE_PROTOCOL.name,
     sha256: CONFIGURING_LOCAL_INFERENCE_PROTOCOL.sha256,
+    methodSha256: CONFIGURING_LOCAL_INFERENCE_METHOD_SHA256,
   };
 }
 
@@ -168,20 +195,35 @@ function parseIdentity(
   if (!isRecord(value)) return undefined;
   const {
     modelId, repo, revision, artifactSha256, templateSha256,
-    quantization, runtimeName, runtimeVersion, backend,
-    deviceClass, task, contextTokens, thinkingMode, sampler: rawSampler,
+    quantization, runtimeName, runtimeVersion, requestedBackend,
+    backend, deviceClass, tokenizerSha256, observedArtifactSha256,
+    observedTemplateSha256, observedTokenizerSha256, task,
+    contextTokens, thinkingMode, sampler: rawSampler,
   } = value;
   if (!isNonEmptyString(modelId) || !isNonEmptyString(repo) ||
     !isNonEmptyString(revision) ||
     !isNonEmptyString(runtimeName) ||
     !isNonEmptyString(runtimeVersion) ||
+    !isNonEmptyString(requestedBackend) ||
     !isNonEmptyString(backend) ||
     !isNonEmptyString(deviceClass) ||
     !isNonEmptyString(task) ||
     !isNonEmptyString(quantization)) {
     return undefined;
   }
-  if (!isSha256(artifactSha256) || !isSha256(templateSha256)) {
+  if (!isSha256(artifactSha256) || !isSha256(templateSha256) ||
+    !isSha256(tokenizerSha256) ||
+    !isSha256(observedArtifactSha256) ||
+    !isSha256(observedTemplateSha256) ||
+    !isSha256(observedTokenizerSha256)) {
+    return undefined;
+  }
+  // Observed placement/hashes must equal what was requested and
+  // expected; a fallback or mismatched load is never evidence.
+  if (requestedBackend !== backend ||
+    observedArtifactSha256 !== artifactSha256 ||
+    observedTemplateSha256 !== templateSha256 ||
+    observedTokenizerSha256 !== tokenizerSha256) {
     return undefined;
   }
   if (!Number.isSafeInteger(contextTokens) ||
@@ -203,8 +245,13 @@ function parseIdentity(
     quantization,
     runtimeName,
     runtimeVersion,
+    requestedBackend,
     backend,
     deviceClass,
+    tokenizerSha256,
+    observedArtifactSha256,
+    observedTemplateSha256,
+    observedTokenizerSha256,
     task,
     contextTokens,
     sampler,
@@ -222,6 +269,10 @@ function parseReference(
     : kind === 'template-stop' ? 'template-stop'
     : kind === 'generation' ? 'generation'
     : kind === 'generation-followup' ? 'generation-followup'
+    : kind === 'prompt-token-ids' ? 'prompt-token-ids'
+    : kind === 'effective-sampler' ? 'effective-sampler'
+    : kind === 'held-out-seed' ? 'held-out-seed'
+    : kind === 'backend-fallback-check' ? 'backend-fallback-check'
     : kind === 'independent-replay' ? 'independent-replay'
     : kind === 'artifact-identity' ? 'artifact-identity'
     : kind === 'performance' ? 'performance'
@@ -359,8 +410,13 @@ function sameIdentity(
     left.quantization === right.quantization &&
     left.runtimeName === right.runtimeName &&
     left.runtimeVersion === right.runtimeVersion &&
+    left.requestedBackend === right.requestedBackend &&
     left.backend === right.backend &&
     left.deviceClass === right.deviceClass &&
+    left.tokenizerSha256 === right.tokenizerSha256 &&
+    left.observedArtifactSha256 === right.observedArtifactSha256 &&
+    left.observedTemplateSha256 === right.observedTemplateSha256 &&
+    left.observedTokenizerSha256 === right.observedTokenizerSha256 &&
     left.task === right.task &&
     left.contextTokens === right.contextTokens &&
     left.thinkingMode === right.thinkingMode &&
@@ -408,13 +464,20 @@ export interface CatalogIdentitySource {
 }
 
 export interface ConfigurationIdentityParts {
-  // Explicitly observed effective placement from instrumented
-  // execution. All four are required; a merely requested backend
-  // proves nothing and is never accepted here.
+  // Explicitly observed effective placement and loaded
+  // artifact/tokenizer/template hashes from instrumented execution.
+  // All are required; a merely requested backend proves nothing and
+  // is never accepted here. observedBackend must equal
+  // requestedBackend, and the observed hashes must equal the
+  // catalog expectations, or no identity is produced.
+  readonly requestedBackend?: string;
   readonly observedBackend?: string;
   readonly observedDeviceClass?: string;
   readonly runtimeName?: string;
   readonly runtimeVersion?: string;
+  readonly observedArtifactSha256?: string;
+  readonly observedTemplateSha256?: string;
+  readonly observedTokenizerSha256?: string;
   readonly thinkingMode: ThinkingMode;
   readonly sampler: SamplerIdentity;
   readonly task?: string;
@@ -439,12 +502,25 @@ export function configurationIdentityFor(
     return undefined;
   }
   const {
-    observedBackend, observedDeviceClass, runtimeName, runtimeVersion,
+    requestedBackend, observedBackend, observedDeviceClass,
+    runtimeName, runtimeVersion, observedArtifactSha256,
+    observedTemplateSha256, observedTokenizerSha256,
   } = parts;
-  if (!isNonEmptyString(observedBackend) ||
+  if (!isNonEmptyString(requestedBackend) ||
+    !isNonEmptyString(observedBackend) ||
     !isNonEmptyString(observedDeviceClass) ||
     !isNonEmptyString(runtimeName) ||
     !isNonEmptyString(runtimeVersion)) {
+    return undefined;
+  }
+  if (!isSha256(observedArtifactSha256) ||
+    !isSha256(observedTemplateSha256) ||
+    !isSha256(observedTokenizerSha256)) {
+    return undefined;
+  }
+  if (requestedBackend !== observedBackend ||
+    observedArtifactSha256 !== source.artifactSha256 ||
+    observedTemplateSha256 !== source.templateSha256) {
     return undefined;
   }
   const sampler = parseSampler(parts.sampler);
@@ -462,8 +538,13 @@ export function configurationIdentityFor(
     quantization: source.quantization,
     runtimeName,
     runtimeVersion,
+    requestedBackend,
     backend: observedBackend,
     deviceClass: observedDeviceClass,
+    tokenizerSha256: observedTokenizerSha256,
+    observedArtifactSha256,
+    observedTemplateSha256,
+    observedTokenizerSha256,
     task: parts.task ?? 'chat',
     contextTokens: source.contextTokens,
     sampler,

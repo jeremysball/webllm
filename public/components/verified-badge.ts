@@ -76,7 +76,8 @@ export class VerifiedBadge extends LitElement {
           ${row('Thinking mode', identity.thinkingMode)}
           ${row('Verification protocol',
             evidence.protocol.name + ' ' +
-            evidence.protocol.sha256)}
+            evidence.protocol.sha256 + ' ' +
+            evidence.protocol.methodSha256)}
           ${row('Valid until', evidence.validUntil)}
           ${row('Performance origin',
             performance.origin === 'local'

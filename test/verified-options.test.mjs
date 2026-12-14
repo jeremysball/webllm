@@ -22,8 +22,13 @@ const identity = {
   quantization: 'Q4_K_M',
   runtimeName: '@wllama/wllama',
   runtimeVersion: '4.0.0',
+  requestedBackend: 'cpu',
   backend: 'cpu',
   deviceClass: 'wasm-cpu',
+  tokenizerSha256: 'd'.repeat(64),
+  observedArtifactSha256: HASH,
+  observedTemplateSha256: 'b'.repeat(64),
+  observedTokenizerSha256: 'd'.repeat(64),
   task: 'chat',
   contextTokens: 4096,
   sampler,
@@ -45,6 +50,10 @@ function evidence(overrides = {}) {
       reference('template-stop'),
       reference('generation'),
       reference('generation-followup'),
+      reference('prompt-token-ids'),
+      reference('effective-sampler'),
+      reference('held-out-seed'),
+      reference('backend-fallback-check'),
       reference('independent-replay', '2026-01-02T00:00:00Z'),
       reference('artifact-identity'),
     ],
@@ -95,11 +104,21 @@ test('protocol pin and per-check references are enforced', () => {
   assert.equal(validateVerifiedEvidence(wrongHash), undefined);
   const wrongName = evidence({
     protocol: { name: 'some-other-protocol',
-      sha256: CONFIGURING_LOCAL_INFERENCE_PROTOCOL.sha256 },
+      sha256: CONFIGURING_LOCAL_INFERENCE_PROTOCOL.sha256,
+      methodSha256: CONFIGURING_LOCAL_INFERENCE_PROTOCOL.methodSha256 },
   });
   assert.equal(validateVerifiedEvidence(wrongName), undefined);
+  const wrongMethod = evidence({
+    protocol: { ...CONFIGURING_LOCAL_INFERENCE_PROTOCOL,
+      methodSha256: 'f'.repeat(64) },
+  });
+  assert.equal(validateVerifiedEvidence(wrongMethod), undefined);
+  const noMethod = evidence();
+  delete noMethod.protocol.methodSha256;
+  assert.equal(validateVerifiedEvidence(noMethod), undefined);
   for (const missing of ['independent-replay', 'generation-followup',
-    'artifact-identity', 'generation']) {
+    'artifact-identity', 'generation', 'prompt-token-ids',
+    'effective-sampler', 'held-out-seed', 'backend-fallback-check']) {
     const incomplete = evidence({
       references: evidence().references.filter(ref => ref.kind !== missing),
     });
@@ -115,6 +134,17 @@ test('protocol pin and per-check references are enforced', () => {
   const entry = evidence();
   assert.equal(verifiedEvidenceFor(
     { ...identity, deviceClass: 'webgpu' }, [entry], NOW), undefined);
+  // Observed hashes must equal the expected hashes in the same
+  // record, and the requested backend must equal the observed
+  // effective backend; either mismatch is never evidence.
+  const observedMismatch = evidence();
+  observedMismatch.identity = {
+    ...identity, observedArtifactSha256: 'e'.repeat(64),
+  };
+  assert.equal(validateVerifiedEvidence(observedMismatch), undefined);
+  const requestedMismatch = evidence();
+  requestedMismatch.identity = { ...identity, requestedBackend: 'gpu' };
+  assert.equal(validateVerifiedEvidence(requestedMismatch), undefined);
 });
 
 test('boolean attestation and incomplete evidence never qualify', () => {
@@ -156,18 +186,25 @@ test('stale evidence loses the badge', () => {
   assert.equal(validateVerifiedEvidence(future), undefined);
 });
 
-const observedCpu = {
-  observedBackend: 'cpu',
-  observedDeviceClass: 'wasm-cpu',
-  runtimeName: '@wllama/wllama',
-  runtimeVersion: '4.0.0',
-};
+function observedFor(entry, overrides = {}) {
+  return {
+    requestedBackend: 'cpu',
+    observedBackend: 'cpu',
+    observedDeviceClass: 'wasm-cpu',
+    runtimeName: '@wllama/wllama',
+    runtimeVersion: '4.0.0',
+    observedArtifactSha256: entry.artifactSha256,
+    observedTemplateSha256: entry.templateSha256,
+    observedTokenizerSha256: 'd'.repeat(64),
+    ...overrides,
+  };
+}
 
 test('shipped reviewed registry is empty and qualifies nothing', () => {
   assert.equal(REVIEWED_EVIDENCE.length, 0);
   const entry = models.find(model => model.id === '0.9B/1B-Q4_K_M');
   const real = configurationIdentityFor(entry, {
-    ...observedCpu, thinkingMode: 'default', sampler,
+    ...observedFor(entry), thinkingMode: 'default', sampler,
   });
   assert.ok(real);
   assert.equal(verifiedEvidenceFor(real, REVIEWED_EVIDENCE, NOW),
@@ -178,10 +215,14 @@ test('shipped reviewed registry is empty and qualifies nothing', () => {
 test('identity builder parses catalog entries fail-closed', () => {
   const entry = models.find(model => model.id === '0.9B/1B-Q4_K_M');
   const built = configurationIdentityFor(entry, {
+    requestedBackend: 'gpu',
     observedBackend: 'gpu',
     observedDeviceClass: 'webgpu',
     runtimeName: '@wllama/wllama',
     runtimeVersion: '4.0.0',
+    observedArtifactSha256: entry.artifactSha256,
+    observedTemplateSha256: entry.templateSha256,
+    observedTokenizerSha256: 'd'.repeat(64),
     thinkingMode: 'on', sampler,
   });
   assert.equal(built.repo, 'IFM/K2-Horizon-0.9B-GGUF');
@@ -202,7 +243,27 @@ test('identity builder parses catalog entries fail-closed', () => {
     observedBackend: 'cpu', thinkingMode: 'default', sampler,
   }), undefined);
   assert.equal(configurationIdentityFor(entry, {
-    ...observedCpu, observedDeviceClass: '',
+    ...observedFor(entry, { observedDeviceClass: '' }),
+    thinkingMode: 'default', sampler,
+  }), undefined);
+  // Actual backend differing from the requested backend (fallback)
+  // is rejected outright, even with complete observed fields.
+  assert.equal(configurationIdentityFor(entry, {
+    ...observedFor(entry, { requestedBackend: 'gpu' }),
+    thinkingMode: 'default', sampler,
+  }), undefined);
+  // Observed artifact/template hashes must equal the catalog
+  // expectations; a missing observed tokenizer hash proves nothing.
+  assert.equal(configurationIdentityFor(entry, {
+    ...observedFor(entry, { observedArtifactSha256: 'e'.repeat(64) }),
+    thinkingMode: 'default', sampler,
+  }), undefined);
+  assert.equal(configurationIdentityFor(entry, {
+    ...observedFor(entry, { observedTemplateSha256: 'e'.repeat(64) }),
+    thinkingMode: 'default', sampler,
+  }), undefined);
+  assert.equal(configurationIdentityFor(entry, {
+    ...observedFor(entry, { observedTokenizerSha256: undefined }),
     thinkingMode: 'default', sampler,
   }), undefined);
   const onnx = models.find(model => model.id === 'k2-onnx');
@@ -215,10 +276,10 @@ test('identity builder parses catalog entries fail-closed', () => {
   }), undefined);
   assert.equal(configurationIdentityFor(
     { ...entry, artifactSha256: undefined }, {
-      ...observedCpu, thinkingMode: 'default', sampler,
+      ...observedFor(entry), thinkingMode: 'default', sampler,
     }), undefined);
   assert.equal(configurationIdentityFor(entry, {
-    ...observedCpu, thinkingMode: 'default',
+    ...observedFor(entry), thinkingMode: 'default',
     sampler: { ...sampler, temp: Number.NaN },
   }), undefined);
 });

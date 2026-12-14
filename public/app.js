@@ -179,9 +179,10 @@ function saveThinkingOptions() {
 // The badge matches the exact active configuration (model artifact,
 // sampler, thinking mode, observed backend/device) against the
 // shipped reviewed evidence registry. The app has no instrumented
-// observation of effective placement or loaded artifact identity
-// yet, so no identity is synthesized from the requested selection:
-// the badge stays absent until a producer records actual placement.
+// observation of effective placement or loaded artifact/tokenizer/
+// template hashes yet, so no identity is synthesized from the
+// requested selection or catalog alone: the badge stays absent
+// until a producer records actual placement and loaded hashes.
 // No match means no badge, in picker and header.
 const headerVerifiedBadge = document.querySelector('#model-verified');
 function refreshVerifiedBadge() {
