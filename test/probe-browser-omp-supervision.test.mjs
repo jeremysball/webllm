@@ -85,3 +85,34 @@ for (const [mode, status] of [['closed', 0], ['escaped', 1], ['failed', 23]]) {
     }
   });
 }
+
+test('launcher works without execve and stops when the output pipe is full',
+  {skip: process.platform !== 'linux', timeout: 15000}, async t => {
+    const {spawn} = await import('node:child_process');
+    const {once} = await import('node:events');
+    const root = await mkdtemp(join(tmpdir(), 'omp-supervisor-output-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    for (const name of [entry, 'probe-browser-omp-supervisor.py']) {
+      await copyFile(new URL(name, scripts), join(root, name));
+    }
+    await writeFile(join(root, 'legacy.cjs'), 'process.execve = undefined;');
+    const script = join(root, 'probe-browser-omp-worker.mjs');
+    await writeFile(script, 'console.log("ready");');
+    const opts = {env: {...process.env, TMPDIR: root}};
+    const legacy = spawnSync(process.execPath, ['-r', join(root, 'legacy.cjs'), join(root, entry)],
+      {...opts, timeout: 5000, encoding: 'utf8'});
+    assert.equal(legacy.status, 0, legacy.stderr);
+    assert.equal(legacy.stdout, 'ready\n');
+    await writeFile(script, 'process.stdout.write(Buffer.alloc(4 * 1024 * 1024));');
+    const child = spawn(process.execPath, [join(root, entry)], opts);
+    const timer = setTimeout(() => child.kill(), 6500);
+    try {
+      const [code, signal] = await once(child, 'exit');
+      assert.equal(signal, null);
+      assert.equal(code, 1);
+    } finally {
+      clearTimeout(timer);
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }
+  });

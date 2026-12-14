@@ -10,8 +10,21 @@ if (process.platform !== 'linux') {
   throw new Error('Browser OMP probe requires Linux for verified profile cleanup');
 }
 const supervisor = fileURLToPath(new URL('./probe-browser-omp-supervisor.py', import.meta.url));
-// Replace the CLI process so callers see the supervisor's actual exit status
-// and Ctrl-C does not leave an extra launcher between the caller and probe.
-process.execve('/usr/bin/env', [
-  'env', 'python3', '-I', supervisor, process.execPath, ...process.argv.slice(2),
-], process.env);
+const args = ['python3', '-I', supervisor, process.execPath, ...process.argv.slice(2)];
+if (typeof process.execve === 'function') {
+  process.execve('/usr/bin/env', ['env', ...args], process.env);
+} else {
+  // Node 22.13 and 22.14 predate process.execve.
+  const {spawn} = await import('node:child_process');
+  const {once} = await import('node:events');
+  const child = spawn(args[0], args.slice(1), {stdio: 'inherit'});
+  const signals = ['SIGINT', 'SIGTERM'];
+  const handlers = signals.map(signal => () => child.kill(signal));
+  signals.forEach((signal, i) => process.on(signal, handlers[i]));
+  try {
+    const [code] = await once(child, 'exit');
+    process.exitCode = code ?? 1;
+  } finally {
+    signals.forEach((signal, i) => process.off(signal, handlers[i]));
+  }
+}

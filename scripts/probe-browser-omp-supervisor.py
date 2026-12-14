@@ -3,6 +3,7 @@
 import ctypes
 import os
 from pathlib import Path
+import select
 import selectors
 import stat
 import subprocess
@@ -15,7 +16,34 @@ REAP_SECONDS = 2
 REMOVE_SECONDS = 15
 
 
-def pump(streams, timeout):
+def forward(fd, data, deadline):
+    # A caller can stop draining either pipe. Never let its backpressure
+    # prevent child collection, and restore the inherited file status.
+    try:
+        blocking = os.get_blocking(fd)
+        os.set_blocking(fd, False)
+        try:
+            pending = memoryview(data)
+            while pending:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                try:
+                    sent = os.write(fd, pending)
+                except BlockingIOError:
+                    select.select([], [fd], [], remaining)
+                    continue
+                if not sent:
+                    return False
+                pending = pending[sent:]
+            return True
+        finally:
+            os.set_blocking(fd, blocking)
+    except (OSError, ValueError):
+        return False
+
+
+def pump(streams, timeout, failed, deadline=float('inf')):
     if not streams.get_map():
         time.sleep(timeout)
         return
@@ -24,14 +52,17 @@ def pump(streams, timeout):
         if not data:
             streams.unregister(key.fileobj)
             continue
-        pending = memoryview(data)
-        while pending:
-            pending = pending[os.write(key.data, pending):]
+        # Keep draining the worker after a sink fails. A partial report
+        # must fail the command even if teardown succeeds.
+        limit = min(deadline, time.monotonic() + 0.5)
+        if key.data not in failed and not forward(key.data, data, limit):
+            failed.add(key.data)
 
 
-def wait_for_tree(worker, streams):
+def wait_for_tree(worker, streams, failed):
+    deadline = float('inf')
     while worker.poll() is None:
-        pump(streams, 0.05)
+        pump(streams, 0.05, failed, deadline)
 
     # poll() reaped the direct worker. Any living orphan (including a new
     # session) is now ours or below another child of ours. Only ECHILD proves
@@ -43,7 +74,7 @@ def wait_for_tree(worker, streams):
         except ChildProcessError:
             break
         if pid == 0:
-            pump(streams, 0.05)
+            pump(streams, 0.05, failed, deadline)
     else:
         raise RuntimeError('worker descendants still present after exit')
 
@@ -53,7 +84,7 @@ def wait_for_tree(worker, streams):
     while streams.get_map():
         if time.monotonic() >= deadline:
             raise RuntimeError('worker output did not close')
-        pump(streams, 0.05)
+        pump(streams, 0.05, failed, deadline)
 
 
 def main():
@@ -74,7 +105,8 @@ def main():
         with worker.stdout, worker.stderr, selectors.DefaultSelector() as streams:
             streams.register(worker.stdout, selectors.EVENT_READ, 1)
             streams.register(worker.stderr, selectors.EVENT_READ, 2)
-            wait_for_tree(worker, streams)
+            failed = set()
+            wait_for_tree(worker, streams, failed)
 
         current = os.lstat(scratch)
         if not stat.S_ISDIR(current.st_mode) or not os.path.samestat(original, current):
@@ -82,7 +114,11 @@ def main():
         subprocess.run(['/bin/rm', '-rf', '--one-file-system', '--', scratch],
                        check=True, timeout=REMOVE_SECONDS)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-        print(f'Browser OMP probe: retained scratch at {scratch}: {error}', file=sys.stderr)
+        message = f'Browser OMP probe: retained scratch at {scratch}: {error}' + chr(10)
+        forward(2, message.encode(), time.monotonic() + 0.1)
+        return 1
+    if failed:
+        forward(2, b"Browser OMP probe: incomplete output" + bytes([10]), time.monotonic() + 0.1)
         return 1
     return worker.returncode if worker.returncode >= 0 else 128 - worker.returncode
 
