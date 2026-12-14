@@ -239,6 +239,7 @@ function stopModelWork() {
     return;
   }
   stop.disabled = true;
+  press.setAttribute('stopping', '');
   press.reset();
   setStatus('Stopping…');
 }
@@ -542,6 +543,7 @@ function setModelBusy(busy) {
   updateTerminalEligibility();
   onnxSourcePanel.inert = busy;
   press.toggleAttribute('busy', busy);
+  press.removeAttribute('stopping');
   syncFacet();
   stop.disabled = !busy;
   preparation.setBusy(busy);
@@ -1306,8 +1308,9 @@ form.addEventListener('submit', async (event) => {
         const print = trace.cloneNode(false);
         print.removeAttribute("id");
         print.setAttribute("aria-hidden","true");
-        print.getContext("2d")?.drawImage(trace,0,0);
-        reply.querySelector(".message-label")?.prepend(print);
+        if (modelGlass.printTrace?.(print)) {
+          reply.querySelector(".message-label")?.prepend(print);
+        }
       }
     }
     output.textContent = '';

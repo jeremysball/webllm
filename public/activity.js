@@ -306,6 +306,17 @@ export function attachActivity(canvas) {
   document.addEventListener('visibilitychange', schedule);
   reduced.addEventListener('change', schedule);
   contrast.addEventListener('change', schedule);
+  state.printTrace = target => {
+    if (!bins || broken || reduced.matches || contrast.matches) return false;
+    try {
+      const context = target.getContext('2d');
+      if (!context) return false;
+      paintTrace(context, bins, settings.finish, root.dataset.lwSurface === 'paper');
+      return true;
+    } catch {
+      return false;
+    }
+  };
   state.reset();
   return state;
 }

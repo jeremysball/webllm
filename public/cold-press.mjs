@@ -57,7 +57,7 @@ template.innerHTML = `
   filter:drop-shadow(0 2px 1px #000) drop-shadow(0 -1px .5px #fff4)}
 .stop{fill:var(--ink);display:none}
 :host([busy]) .mark{display:none}
-:host([busy]) .stop{display:block}
+:host([busy]:not([stopping])) .stop{display:block}
 .stress{opacity:0;transform-origin:center;transform:scale(.56);transition:opacity .3s,transform .32s}
 .stress path{fill:none;stroke:var(--fire);stroke-linecap:round;stroke-linejoin:round}
 .stress path:nth-child(even){stroke:var(--base)}

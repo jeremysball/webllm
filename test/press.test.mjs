@@ -57,8 +57,21 @@ test('pressure, first token and stop follow the same chat turn', async t => {
   assert.equal(await glass.getAttribute('data-state'),'streaming');
   if (process.env.PRESS_PROOF) await page.waitForTimeout(365);
   await shot('spark');
-  await page.locator('#stop-chat').click();
+  const stopVisible = await page.evaluate(() => {
+    const press = document.querySelector('lw-press');
+    const icon = press.shadowRoot.querySelector('.stop');
+    const before = getComputedStyle(icon).display;
+    // A late frame can leave the live bitmap empty at completion.
+    document.querySelector('#arrival-trace').width = 288;
+    document.querySelector('#stop-chat').click();
+    return [before, getComputedStyle(icon).display];
+  });
+  assert.deepEqual(stopVisible, ['block', 'none']);
   await send.waitFor();
+  const printed = page.locator('.message--assistant .arrival-trace').last();
+  assert.ok(await printed.evaluate(c =>
+    c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v)
+  ));
   assert.equal(await glass.getAttribute('data-state'),'rest');
   await field.fill('several lines of input '.repeat(60));
   const size = await field.boundingBox();
