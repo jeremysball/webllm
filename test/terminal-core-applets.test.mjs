@@ -36,7 +36,7 @@ test('the trusted gzip layer contains only the exact guest BusyBox symlinks',
     }
     assert.deepEqual(names, [
       'bin/cp', 'bin/find', 'bin/grep', 'bin/head', 'bin/ls', 'bin/mv',
-      'bin/pwd', 'bin/rm', 'bin/sed', 'bin/tail',
+      'bin/pwd', 'bin/rm', 'bin/sed', 'bin/tail', 'bin/uname',
     ]);
   },
 );

@@ -1,3 +1,4 @@
+import {packTerminalCoreApplets} from './components/terminal-core-applets.ts';
 import {captureOMPProject, cpio} from './omp-snapshot.js';
 import {createOMPReadBridge} from './terminal-model-bridge.js';
 
@@ -119,7 +120,7 @@ export async function openGuestTerminal({
   const moduleUrl=url(new Blob([assets.libv86],{type:'text/javascript'}));
   const layer = await terminalLayer(assets.terminalInitrd);
   binding.throwIfAborted();
-  const initrd=url(new Blob([assets.baseInitrd,layer,packed]));
+  const initrd=url(new Blob([assets.baseInitrd,layer,await packTerminalCoreApplets(cpio),packed]));
   onState({phase:'booting',message:'Starting Linux…'});
   const send = (port, bytes) => worker.postMessage({port, bytes}, [bytes.buffer]);
   const respond = terminalResponder(getModel, snapshot.allowedPaths,

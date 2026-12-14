@@ -243,6 +243,8 @@ try {
   }
 } catch (error) {
   if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+  // The pinned Linux installer ships independently of private guest files.
+  if (error.code === 'ENOENT') ompCapabilities = {version: 'omp-read-1', terminal: true};
 }
 const entryPoints = ['public/pwa.ts', 'public/app.js', 'public/photo.js', 'public/npu.js', 'public/vision-toys.js'];
 const { outputFiles, metafile } = await build({
