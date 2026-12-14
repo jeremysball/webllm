@@ -41,3 +41,11 @@ Work State Next
 21. Pages publishing Live from public main. Private authoring → public Pages is not automatic. Finish the source-only export PR workflow. Update: pages.yml and scripts/package-pages.mjs are on main (preserved through the PR #9 import merge). Verified 2026-12-12: clean-checkout build (no onnx-export, no public/linux; build.mjs tolerates absent FP16 export, INT4 layout stub, missing runtime files) plus package-pages produces the allowlisted 66-file artifact. A CI pages.yml run is still worth confirming on the next Pages deploy.
 22. Review Axi / merge protection Protection live. GitHub branch protection on main already requires 1 approval with dismiss-stale-reviews and require-last-push-approval (exact-head). Axi approvals are submitted via the review-axi GitHub App. The Browser OMP workflow identity step demands workflow_ref on refs/heads/omp-compat-policy, which pull_request events can never produce; the omp-compat-policy branch was created 2026-12-12 from main, and the step still fails by construction on PRs (run 49033786589) because this personal repo has no org ruleset to bind the workflow by ref. Keep Axi approval plus admin merge; PR #8 still has no release sign-off (held for real OMP turn and WebNN, per its Axi recheck).
 23. Tabrun naming Visible labels renamed 2026-12-12: index.html title and h1 read Tabrun; README title updated. URLs (/wllama/), storage keys, element names, manifest (already K2 Horizon) and repo name unchanged, per the separate-from-URLs/storage constraint.
+
+## Browser runtime investigation
+
+- [ ] Evaluate WASIX for shared command-line tools. Prove a browser Xet
+  download, a WASIX command and wllama can read the same multi-GB OPFS
+  model without a second full copy. Measure cold start, disk, peak memory
+  and throughput. Keep Fetch, WebNN, WebGPU and inference browser-native.
+  Preserve the static PWA boundary. No required WISP relay or backend.
