@@ -25,7 +25,9 @@ jobs:
       - uses: jdx/mise-action@v2
       - run: mise exec -- npm ci
       - run: mise exec -- npm run check:ui
-      - run: mise exec -- npm run test:unit
+      - run: |
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          mise exec -- npm run test:unit
       - name: Check composer and ONNX browser behavior
         run: |
           export CHROMIUM_PATH="$(command -v google-chrome)"
