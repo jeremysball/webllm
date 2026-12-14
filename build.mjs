@@ -119,7 +119,7 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
 }
-const entryPoints = ['public/pwa.ts', 'public/app.js', 'public/photo.js', 'public/npu.js'];
+const entryPoints = ['public/pwa.ts', 'public/app.js', 'public/photo.js', 'public/npu.js', 'public/vision-toys.js'];
 const { outputFiles, metafile } = await build({
   absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
   entryPoints,

@@ -519,6 +519,22 @@
       #settings-tabs > wa-tab { --wa-space-l:.6rem; --wa-space-m:.55rem }
     }
     #settings-toys > section { padding-block: .5rem 1rem }
+    #vision-toys { color: #e7e9ef; background: #050507; padding: 1rem; border: 1px solid #53545e; border-radius: .75rem; margin-block: .75rem 1.5rem }
+    #vision-toys h3 { margin: 0 }
+    #vision-toys .hint { color: #bec4d1; max-width: 65ch }
+    .vision-stage { margin-block: 1rem; border: 1px solid #363846; border-radius: .5rem; overflow: hidden; background: #000 }
+    .vision-stage canvas { aspect-ratio: 16 / 9; object-fit: contain }
+    .vision-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem }
+    .vision-controls label { display: grid; gap: .375rem; min-width: 0 }
+    .vision-controls select { width: 100%; min-height: 44px; color: #e7e9ef; background: #15151b; border-color: #686b78 }
+    .vision-controls input { width: 100%; min-height: 44px; accent-color: #bed5ef }
+    .vision-controls output { font-variant-numeric: tabular-nums; color: #cee3ff }
+    #vision-toys button { min-height: 44px; color: #e7e9ef; background: #16171e; border: 1px solid #686b78 }
+    #vision-toys button:hover { background: #292b37 }
+    #vision-toys button:disabled { opacity: .6; cursor: default }
+    #vision-toys :focus-visible { outline: 2px solid #c8d7ff; outline-offset: 3px }
+    #vision-toys [role=status] { color: #ced6e9; font-size: .875rem; line-height: 20px; min-height: 40px; margin-bottom: 0 }
+    @media (max-width: 480px) { .vision-controls { grid-template-columns: 1fr } #vision-toys { padding: .75rem } }
     .settings-panel:first-of-type { border-top: 0 }
     .settings, .diagnostics, .photo-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
     .settings, .diagnostics, .app-controls { padding-block: .5rem 1rem }
@@ -1298,6 +1314,34 @@
       </div>
     </wa-tab-panel>
     <wa-tab-panel id="settings-toys" name="toys">
+      <section id="vision-toys" aria-labelledby="vision-heading">
+        <h3 id="vision-heading">Light in motion</h3>
+        <p class="hint">Paint spectral trails or turn movement into a live sketch. An animated demo is ready to play.</p>
+        <div class="vision-stage">
+          <canvas width="320" height="180" role="img" aria-label="Live local motion trails or edge sketch"></canvas>
+        </div>
+        <div class="vision-controls">
+          <label>Effect
+            <select id="vision-effect">
+              <option value="motion">Motion trails</option>
+              <option value="edges">Edge sketch · Sobel</option>
+            </select>
+          </label>
+          <label>Threshold <output id="vision-threshold-value" for="vision-threshold">24</output>
+            <input id="vision-threshold" type="range" min="0" max="255" value="24">
+          </label>
+          <label id="vision-decay-control">Trail persistence <output id="vision-decay-value" for="vision-decay">0.92</output>
+            <input id="vision-decay" type="range" min="0" max="0.99" step="0.01" value="0.92">
+          </label>
+        </div>
+        <div class="actions">
+          <button id="vision-camera" type="button">Use camera</button>
+          <button id="vision-demo" type="button">Synthetic demo</button>
+          <button id="vision-pause" type="button">Pause</button>
+        </div>
+        <p class="hint">Camera starts only when you choose it. No audio. Pixels stay on this device, never uploaded or logged. Leaving Toys turns the camera off. Processing is capped at 320 × 180.</p>
+        <p role="status" aria-live="polite">Synthetic demo · no camera needed. Try both effects.</p>
+      </section>
       <section aria-labelledby="photo-heading">
         <h3 id="photo-heading">Detect edges in a photo</h3>
         <p class="hint">
