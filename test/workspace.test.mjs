@@ -119,8 +119,12 @@ test('desktop and mobile open old sessions as plain Chat and stream without tool
         await page.getByText('fixture-project', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => window.folderMode), 'read');
       }
-      await page.getByRole('button', { name: 'Back to chat' }).click();
+      const brand = page.getByRole('link', { name: 'Tabrun', exact: true });
+      await brand.press('Enter');
       assert.equal(await prompt.inputValue(), draft);
+      await page.locator('#terminal-tab').click();
+      if (!mobile) await page.getByText('fixture-project', { exact: true }).waitFor();
+      await brand.press('Enter');
       await page.getByRole('button', { name: 'Send' }).click();
       await page.getByText('Streamed', { exact: true }).waitFor();
       assert.equal(await page.locator('#status').textContent(), 'Writing answer');
@@ -142,6 +146,7 @@ test('desktop and mobile open old sessions as plain Chat and stream without tool
       await page.getByText('Streamed plain answer', { exact: true }).waitFor();
       assert.ok(await chat.isVisible());
       assert.equal(await prompt.inputValue(), '');
+      assert.equal(await page.locator('#prepare-feedback-home #prepare-feedback').isVisible(), false);
       assert.equal(await page.evaluate(async () =>
         (await fetch('./runtime/fixture.bin')).text()), 'offline fixture runtime');
       assert.deepEqual(errors, []);

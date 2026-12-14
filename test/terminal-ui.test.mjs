@@ -129,6 +129,14 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
   assert.equal(result.input,'pwd\r');
   assert.equal(result.model, false);
   assert.equal(await page.evaluate(() => window.modelInstances), 0);
+  await page.getByRole('link', {name:'Tabrun', exact:true}).press('Enter');
+  assert.equal(await page.locator('#prompt').inputValue(), 'Keep this Chat draft.');
+  await page.locator('#terminal-tab').click();
+  assert.equal(await page.locator('#terminal-mode-linux').isChecked(), true);
+  assert.match(await page.locator('.xterm-rows').textContent(), /tmp[/]workspace/);
+  await page.getByLabel('Terminal input').focus();
+  await page.keyboard.type('continued');
+  await page.waitForFunction(() => window.terminalFixture.input.endsWith('continued'));
   await page.locator('#terminal-inference summary').click();
   for (const outcome of ['cancel', 'fail', 'ready']) {
     await page.locator('#terminal-prepare').click();

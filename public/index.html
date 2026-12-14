@@ -680,6 +680,8 @@
       text-transform: uppercase;
     }
     .topbar button, .topbar nav { border: 0 }
+    .topbar h1 a { color: inherit; text-decoration: none }
+    .topbar h1 a:hover { text-decoration: underline; text-underline-offset: .2em }
     #theme-toggle { width: 2.75rem; justify-content: center }
     #theme-toggle .icon { height: 1.25rem; width: 1.25rem }
     #terminal-tab[aria-expanded=false]::before {
@@ -894,7 +896,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
 <body>
   <header class="topbar">
     <div class="frame">
-      <h1>Tabrun</h1>
+      <h1><a id="chat-link" href="#chat-heading">Tabrun</a></h1>
       <nav class="actions" aria-label="Workbench">
         <button id="terminal-tab" class="quiet" type="button" aria-controls="terminal-panel" aria-expanded="false">Terminal</button>
         <webllm-settings-menu>
@@ -942,7 +944,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
     </div>
     <section class="chat" aria-labelledby="chat-heading">
       <div class="section-head">
-        <h2 id="chat-heading">Chat</h2>
+        <h2 id="chat-heading" tabindex="-1">Chat</h2>
         <button id="new-chat" type="button" class="quiet"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14M10 3v14"/></svg>New chat</button>
       </div>
       <div class="history">
@@ -994,7 +996,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
             aria-label="Linux boot log"></pre>
         </details>
         <p id="folder-status" role="status"></p>
-        <details id="terminal-inference" hidden>
+        <details id="terminal-inference" open hidden>
           <summary>K2 Horizon Q4</summary>
           <label>Run K2 Horizon Q4 on
             <select id="terminal-device">

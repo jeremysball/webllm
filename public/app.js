@@ -604,7 +604,7 @@ syncFacet();
 function setModelBusy(busy) {
   threadBusy(busy);
   runtimePicker.disabled = button.disabled = newChat.disabled = busy;
-  terminalTab.disabled = busy;
+  terminalTab.disabled = busy && !terminalController && !ompController;
   updateTerminalEligibility();
   onnxSourcePanel.inert = busy;
   ggufTransportMode.disabled = busy;
@@ -1210,21 +1210,20 @@ function selectTerminal(show) {
   activity.parentElement.hidden = show;
   chatHeading.textContent = show ? 'Terminal' : 'Chat';
   document.querySelector('.state-strip').hidden = show;
-  if (show) {
-    selectTerminalMode('omp');
-  } else {
-    ++packageCheck;
-    clearBrowserTerminal();
-    modelController?.abort();
-    releaseTerminalModel();
-    if (!modelController) {
-      terminalPrepare.disabled = terminalDevice.disabled = false;
-      modelStatus.textContent = '';
-    }
-  }
+  updateTerminalEligibility();
+  if (show && terminalMode === 'linux') void checkTerminalPackage();
 }
 terminalTab.addEventListener('click', () => {
-  if (!request && !openingFolder) selectTerminal(!terminalVisible);
+  if ((!request && !openingFolder) || terminalController || ompController) {
+    selectTerminal(!terminalVisible);
+  }
+});
+document.querySelector('#chat-link').addEventListener('click', event => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey ||
+      event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (terminalVisible) selectTerminal(false);
+  chatHeading.focus({preventScroll: true});
 });
 terminalCancel.addEventListener('click', () => {
   modelController?.abort();
