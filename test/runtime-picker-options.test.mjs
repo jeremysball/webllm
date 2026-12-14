@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { models } from '../public/model-catalog.js';
 import {
-  restoreRuntime, runtimeBackendName, runtimeCapabilities, supportedRuntime,
+  restoreRuntime, runtimeBackendName, runtimeCapabilities,
+  RuntimePickerOptions, supportedRuntime,
 } from '../public/components/runtime-picker-options.ts';
 
 const none = { webnn: false, webgpu: false };
@@ -222,6 +223,45 @@ test('restoreRuntime falls back with a notice for non-preference saved JSON', ()
   // An actual missing preference (null, not the string) has no notice.
   assert.deepEqual(restoreRuntime(models, null, none),
     { selection: safe, notice: null });
+});
+
+// RuntimePickerOptions thinking view
+
+test('picker exposes on and off only for the supported K2 GGUF entry', () => {
+  const options = new RuntimePickerOptions();
+  options.setCatalog(models);
+  options.setPreference({ model: '0.9B/1B-Q4_K_M', backend: 'cpu' });
+  const supported = options.project(none);
+  assert.equal(supported.thinkingSupported, true);
+  assert.deepEqual(supported.thinkingModes, ['default', 'on', 'off']);
+  options.setPreference({ model: '0.9B/1B-Q8_0', backend: 'gpu' });
+  const supportedGpu = options.project(webgpuOnly);
+  assert.equal(supportedGpu.thinkingSupported, true);
+  assert.deepEqual(supportedGpu.thinkingModes, ['default', 'on', 'off']);
+});
+
+test('picker exposes no thinking modes for unsupported entries', () => {
+  const options = new RuntimePickerOptions();
+  options.setCatalog(models);
+  for (const preference of [
+    { model: 'qwen3-4b', backend: 'cpu' },
+    { model: 'qwen-coder-1.5b', backend: 'cpu' },
+    { model: 'llama-3.2-3b', backend: 'cpu' },
+    { model: '3.7B/4B-Q4_K_M', backend: 'cpu' },
+  ]) {
+    options.setPreference(preference);
+    const view = options.project(none);
+    assert.equal(view.thinkingSupported, false, preference.model);
+    assert.deepEqual(view.thinkingModes, ['default'], preference.model);
+  }
+  options.setPreference({ model: 'k2-onnx', backend: 'webnn' });
+  const onnx = options.project(webnnOnly);
+  assert.equal(onnx.thinkingSupported, false);
+  assert.deepEqual(onnx.thinkingModes, ['default']);
+  const idle = new RuntimePickerOptions();
+  idle.setCatalog(models);
+  assert.equal(idle.project(none).thinkingSupported, false);
+  assert.deepEqual(idle.project(none).thinkingModes, ['default']);
 });
 
 // runtimeBackendName and runtimeCapabilities

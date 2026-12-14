@@ -9,6 +9,13 @@ import { RuntimePickerOptions } from './runtime-picker-options.js';
 import type {
   RuntimeCapabilities, RuntimeCatalogEntry, RuntimeSelection,
 } from './runtime-picker-options.js';
+import type { ThinkingMode } from './thinking-options.ts';
+
+const thinkingLabels: Record<ThinkingMode, string> = {
+  default: 'Model default',
+  on: 'On',
+  off: 'Off',
+};
 
 export class WebllmRuntimePicker extends LitElement {
   static override properties = {
@@ -16,6 +23,7 @@ export class WebllmRuntimePicker extends LitElement {
     preference: { attribute: false },
     capabilities: { attribute: false },
     disabled: { type: Boolean },
+    thinking: { attribute: false },
   };
 
   static override styles = css`
@@ -82,6 +90,7 @@ export class WebllmRuntimePicker extends LitElement {
   declare preference: RuntimeSelection | undefined;
   declare capabilities: RuntimeCapabilities | undefined;
   declare disabled: boolean | undefined;
+  declare thinking: ThinkingMode | undefined;
 
   private readonly options = new RuntimePickerOptions();
 
@@ -109,6 +118,26 @@ export class WebllmRuntimePicker extends LitElement {
         'runtime-picker-change', { detail, bubbles: true, composed: true },
       ));
     }
+  }
+
+  private thinkingChange(event: Event): void {
+    event.stopPropagation();
+    this.requestUpdate();
+    if (this.disabled || !this.capabilities) return;
+    const view = this.options.project(this.capabilities);
+    if (!view.thinkingSupported) return;
+    const select = event.currentTarget;
+    if (!(select instanceof WaSelect) || typeof select.value !== 'string') {
+      return;
+    }
+    const raw = select.value;
+    const mode: ThinkingMode | undefined = raw === 'on' ? 'on'
+      : raw === 'off' ? 'off'
+      : raw === 'default' ? 'default' : undefined;
+    if (!mode || !view.thinkingModes.includes(mode)) return;
+    this.dispatchEvent(new CustomEvent<ThinkingMode>(
+      'thinking-change', { detail: mode, bubbles: true, composed: true },
+    ));
   }
 
   protected override render(): TemplateResult {
@@ -142,6 +171,17 @@ export class WebllmRuntimePicker extends LitElement {
           `)}
         </wa-select>
       ` : nothing}
+      <wa-select label="Thinking"
+        .value=${live(view.thinkingSupported
+          ? this.thinking ?? 'default' : 'default')}
+        hint=${view.thinkingSupported
+          ? '' : 'Thinking mode is not available for this configuration.'}
+        ?disabled=${this.disabled || !view.thinkingSupported}
+        @change=${(event: Event) => { this.thinkingChange(event); }}>
+        ${repeat(view.thinkingModes, mode => mode, mode => html`
+          <wa-option value=${mode}>${thinkingLabels[mode]}</wa-option>
+        `)}
+      </wa-select>
     `;
   }
 }
@@ -154,5 +194,6 @@ declare global {
   }
   interface HTMLElementEventMap {
     'runtime-picker-change': CustomEvent<RuntimeSelection>;
+    'thinking-change': CustomEvent<ThinkingMode>;
   }
 }

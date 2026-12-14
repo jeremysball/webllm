@@ -257,9 +257,9 @@ export function localModelLoadOptions(
     n_ctx: entry.contextTokens,
     jinja: true,
   };
-  if (entry.name.startsWith('K2 Horizon')) {
-    options.default_template_kwargs = { reasoning_effort: 'low' };
-  }
+  // No default_template_kwargs here: thinking mode is serialized per
+  // request (chat_template_kwargs), so the model default applies until
+  // the user picks on or off for a supported configuration.
   if (gpuLayers !== undefined) {
     const count = validGpuLayers(gpuLayers);
     if (device === 'cpu' && count > 0) {

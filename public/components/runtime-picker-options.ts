@@ -1,7 +1,11 @@
+import { thinkingModesFor, thinkingSupported } from './thinking-options.ts';
+import type { ThinkingMode, ThinkingSupport } from './thinking-options.ts';
+
 export interface RuntimeCatalogEntry {
   readonly id: string;
   readonly name: string;
   readonly backends: readonly string[];
+  readonly thinking?: ThinkingSupport;
 }
 
 const runtimeNames = {
@@ -75,6 +79,8 @@ interface PickerView {
   readonly backends: readonly BackendChoice[];
   readonly precisions: readonly Choice[];
   readonly selection: RuntimeSelection | null;
+  readonly thinkingModes: readonly ThinkingMode[];
+  readonly thinkingSupported: boolean;
 }
 
 type Control = 'model' | 'backend' | 'precision';
@@ -176,6 +182,9 @@ export class RuntimePickerOptions {
       ? model.entries.filter(({ backends }) =>
         backends.includes(selection.backend))
       : [];
+    const entry = selection ? model?.entries.find(candidate =>
+      candidate.id === selection.model) : undefined;
+    const supported = entry !== undefined && thinkingSupported(entry);
     return {
       models: this.models,
       model: model?.id ?? null,
@@ -186,6 +195,8 @@ export class RuntimePickerOptions {
       precisions: entries.length > 1 ? entries.map(({ id, name }) =>
         ({ id, name: k2Precisions[id] ?? name })) : [],
       selection,
+      thinkingModes: thinkingModesFor(entry),
+      thinkingSupported: supported,
     };
   }
 

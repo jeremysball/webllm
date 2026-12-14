@@ -16,6 +16,21 @@ test('sampling options are forwarded to the engine', async () => {
   assert.equal(seen.max_tokens, 99);
 });
 
+test('thinking chat template kwargs are forwarded when present', async () => {
+  const seen = [];
+  const engine = { createChatCompletion(options) {
+    seen.push(options);
+    options.onData({choices: [{delta: {content: 'Hi'},
+      finish_reason: 'stop'}]});
+  } };
+  await completeChat(engine, {messages: [], chat_template_kwargs: {
+    enable_thinking: false,
+  }});
+  assert.deepEqual(seen[0].chat_template_kwargs, { enable_thinking: false });
+  await completeChat(engine, {messages: []});
+  assert.equal('chat_template_kwargs' in seen[1], false);
+});
+
 test('streams chat text and reasoning without exposing model tool requests', async () => {
   const chunks = [
     { prompt_progress: { total: 30, processed: 12, cache: 4 }, choices: [] },

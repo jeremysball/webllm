@@ -1,19 +1,32 @@
 const wasmBackends = ['cpu', 'gpu'];
 const contextTokens = 4096;
 
-function gguf(id, name, bytes, repo, revision, file) {
-  return {
+function gguf(id, name, bytes, repo, revision, file, thinking) {
+  const entry = {
     id, name, bytes, contextTokens, backends: wasmBackends,
     url: `https://huggingface.co/${repo}/resolve/${revision}/${file}`,
   };
+  if (thinking) entry.thinking = thinking;
+  return entry;
 }
+
+// K2 Horizon 0.9B GGUF at revision 8055ef2dc1d1577663e03b64f0aaa06ac036d8ef:
+// the embedded chat template's generation-prompt branch closes an empty
+// think block when enable_thinking is false and opens one at
+// reasoning_effort high, and the publisher card instructs passing
+// reasoning_effort high via chat_template_kwargs on every request. No
+// other catalog entry has an inspected on/off thinking contract.
+const k2Thinking = {
+  on: { enable_thinking: true, reasoning_effort: 'high' },
+  off: { enable_thinking: false },
+};
 
 const onnx = {
   id: 'k2-onnx', name: 'K2 Horizon 0.9B FP16', bytes: 2158123700,
   contextTokens, backends: ['webnn', 'onnx-cpu'],
 };
 const k2Small = gguf('0.9B/1B-Q4_K_M', 'K2 Horizon 0.9B Q4', 666184064,
-  'IFM/K2-Horizon-0.9B-GGUF', '8055ef2dc1d1577663e03b64f0aaa06ac036d8ef', 'K2-Horizon-1B-Q4_K_M.gguf');
+  'IFM/K2-Horizon-0.9B-GGUF', '8055ef2dc1d1577663e03b64f0aaa06ac036d8ef', 'K2-Horizon-1B-Q4_K_M.gguf', k2Thinking);
 
 export const models = [
   onnx,
@@ -21,7 +34,7 @@ export const models = [
     contextTokens, backends: ['webnn'] },
   k2Small,
   gguf('0.9B/1B-Q8_0', 'K2 Horizon 0.9B Q8', 1148614016,
-    'IFM/K2-Horizon-0.9B-GGUF', '8055ef2dc1d1577663e03b64f0aaa06ac036d8ef', 'K2-Horizon-1B-Q8_0.gguf'),
+    'IFM/K2-Horizon-0.9B-GGUF', '8055ef2dc1d1577663e03b64f0aaa06ac036d8ef', 'K2-Horizon-1B-Q8_0.gguf', k2Thinking),
   gguf('3.7B/4B-Q4_K_M', 'K2 Horizon 3.7B Q4', 3156598144,
     'IFM/K2-Horizon-3.7B-GGUF', '839b82cdd4e8b7c824b509172ae0cd1fab56576e', 'K2-Horizon-4B-Q4_K_M.gguf'),
   gguf('7B/7B-Q4_K_M', 'K2 Horizon 7B Q4', 5592217984,

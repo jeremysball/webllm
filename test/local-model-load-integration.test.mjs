@@ -72,7 +72,7 @@ test('one page: unchanged reuse, changed count reloads exactly once',
     const { state, send } = fakeCaller();
     const legacyKey = await send(k2, 'gpu', undefined);
     assert.equal(legacyKey,
-      'gpu/k2/ctx:4096,jinja:1,kwargs:reasoning_effort=low');
+      'gpu/k2/ctx:4096,jinja:1');
     assert.equal(state.loads, 1);
     assert.equal(state.exits, 0);
 
@@ -87,7 +87,7 @@ test('one page: unchanged reuse, changed count reloads exactly once',
     const half = halfGpuLayerCount(28);
     const halfKey = await send(k2, 'gpu', half);
     assert.equal(halfKey,
-      'gpu/k2/ctx:4096,layers:14,jinja:1,kwargs:reasoning_effort=low');
+      'gpu/k2/ctx:4096,layers:14,jinja:1');
     assert.equal(state.loadOptions[1].n_gpu_layers, 14);
     assert.equal(state.loads, 2);
     assert.equal(state.exits, 1);
@@ -107,7 +107,7 @@ test('one page: unchanged reuse, changed count reloads exactly once',
     // Backend switch to CPU pins n_gpu_layers 0 in the effective load.
     const cpuKey = await send(k2, 'cpu', undefined);
     assert.equal(cpuKey,
-      'cpu/k2/ctx:4096,layers:0,jinja:1,kwargs:reasoning_effort=low');
+      'cpu/k2/ctx:4096,layers:0,jinja:1');
     assert.equal(state.loadOptions[3].n_gpu_layers, 0);
     assert.equal(state.loads, 4);
     assert.equal(state.exits, 3);
@@ -127,7 +127,7 @@ test('failed load clears state and the next send loads fresh', async () => {
 
   const key = await send(k2, 'gpu', 7);
   assert.equal(key,
-    'gpu/k2/ctx:4096,layers:7,jinja:1,kwargs:reasoning_effort=low');
+    'gpu/k2/ctx:4096,layers:7,jinja:1');
   assert.equal(state.loads, 3);
   assert.equal(state.exits, 1);
   assert.equal(state.engineLoaded, true);
@@ -141,7 +141,7 @@ test('half second send reuses loaded instance with zero cache resolution',
   async () => {
     const { state, send, sendHalf } = fakeCaller();
     const halfKey =
-      'gpu/k2/ctx:4096,layers:14,jinja:1,kwargs:reasoning_effort=low';
+      'gpu/k2/ctx:4096,layers:14,jinja:1';
     assert.equal(await sendHalf(k2, 'gpu'), halfKey);
     assert.equal(state.loads, 1);
     assert.equal(state.cacheResolutions, 1);

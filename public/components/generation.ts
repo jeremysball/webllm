@@ -39,6 +39,7 @@ interface ChatOptions {
   seed?: number;
   temp?: number;
   top_p?: number;
+  chat_template_kwargs?: Record<string, string | boolean>;
 }
 
 interface Chunk {

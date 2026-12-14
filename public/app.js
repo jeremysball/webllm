@@ -11,6 +11,10 @@ import {
   GENERATION_OPTION_KEY, readGenerationOptions, savedGenerationOptions,
 } from './components/generation-options.ts';
 import {
+  THINKING_OPTION_KEY, savedThinkingOptions, thinkingChatTemplateKwargs,
+  thinkingModeFor, withThinkingMode,
+} from './components/thinking-options.ts';
+import {
   browserAvailabilityText, linuxAvailabilityText,
 } from './components/terminal-availability.ts';
 import {
@@ -154,6 +158,19 @@ for (const input of [generationTemperature, generationTopP,
     updateGenerationLabels();
     saveGenerationOptions();
   });
+}
+// Thinking mode is persisted per model+backend configuration. Absent
+// means the model default; unsupported configurations never serialize.
+let thinkingOptions = (() => {
+  try {
+    return savedThinkingOptions(JSON.parse(
+      localStorage.getItem(THINKING_OPTION_KEY) ?? 'null'));
+  } catch { return {}; }
+})();
+function saveThinkingOptions() {
+  try {
+    localStorage.setItem(THINKING_OPTION_KEY, JSON.stringify(thinkingOptions));
+  } catch {}
 }
 const terminalModelId = '0.9B/1B-Q4_K_M';
 const terminalStop = document.querySelector('#terminal-stop');
@@ -504,6 +521,8 @@ function updateBackend(selection, changed) {
     input.disabled = update.generationDisabled;
   }
   runtimePicker.preference = selection;
+  runtimePicker.thinking = thinkingModeFor(thinkingOptions,
+    selection.model, selection.backend);
   onnxSourcePanel.hidden = update.onnxPanelHidden;
   updateInt4SourcePanel();
   document.querySelector('#model-name').textContent = update.entry.name;
@@ -522,6 +541,15 @@ runtimePicker.addEventListener('runtime-picker-change', event => {
   if (runtimePicker.disabled) return;
   const selection = supportedRuntime(models, event.detail, browserCapabilities);
   if (selection) updateBackend(selection, true);
+});
+runtimePicker.addEventListener('thinking-change', event => {
+  if (runtimePicker.disabled) return;
+  const mode = event.detail;
+  if (mode !== 'default' && mode !== 'on' && mode !== 'off') return;
+  thinkingOptions = withThinkingMode(thinkingOptions,
+    runtime.model.id, runtime.backend, mode);
+  saveThinkingOptions();
+  runtimePicker.thinking = mode;
 });
 const restored = restoreRuntime(models, savedPreference, browserCapabilities);
 updateBackend(restored.selection);
@@ -1358,9 +1386,12 @@ form.addEventListener('submit', async (event) => {
 
     modelGlass.process();
     setStatus('Processing prompt…');
+    const thinkingKwargs = thinkingChatTemplateKwargs(entry,
+      thinkingModeFor(thinkingOptions, entry.id, device));
     const result = await completeChat(engine, {
       messages: context, abortSignal: request.signal, seed: 42,
       ...generationOptions(),
+      ...(thinkingKwargs ? { chat_template_kwargs: thinkingKwargs } : {}),
     }, generationProgress);
     output.textContent = result.choices[0].message.content ?? '';
     const limited = result.choices[0].finish_reason === 'length';

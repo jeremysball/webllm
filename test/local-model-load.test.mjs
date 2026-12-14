@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   effectivePlacementIdentity, ggufBlockCount, gpuLayersCacheIdentity,
-  halfGpuLayerCount, localModelDecision, localModelLoadOptions,
-  missingChatTemplateError, probeGpuPlacement,
+  halfGpuLayerCount, loadOptionsCacheIdentity, localModelDecision,
+  localModelLoadOptions, missingChatTemplateError, probeGpuPlacement,
   rememberHalfGpuLayers, rememberedHalfGpuLayers,
   scanGGUFBlockCount, webgpuAdapterError,
 } from '../public/components/local-model-load.ts';
@@ -72,7 +72,7 @@ test('remembered half count is a validated scalar per entry id', () => {
     /layer count/);
 });
 
-test('effective identity records context, layers, jinja, and kwargs', () => {
+test('effective identity records context, layers, and jinja', () => {
   const k2 = {
     id: 'k2', name: 'K2 Horizon 0.9B Q4', contextTokens: 4096,
   };
@@ -80,21 +80,27 @@ test('effective identity records context, layers, jinja, and kwargs', () => {
     id: 'qwen', name: 'Qwen2.5-Coder 1.5B Instruct Q4',
     contextTokens: 4096,
   };
+  // Load options carry no template kwargs: thinking mode travels
+  // per request, so toggling it never changes the loaded identity.
   assert.equal(effectivePlacementIdentity(k2, 'gpu'),
-    'ctx:4096,jinja:1,kwargs:reasoning_effort=low');
+    'ctx:4096,jinja:1');
   assert.equal(effectivePlacementIdentity(k2, 'gpu', 14),
-    'ctx:4096,layers:14,jinja:1,kwargs:reasoning_effort=low');
+    'ctx:4096,layers:14,jinja:1');
   assert.equal(effectivePlacementIdentity(k2, 'cpu'),
-    'ctx:4096,layers:0,jinja:1,kwargs:reasoning_effort=low');
+    'ctx:4096,layers:0,jinja:1');
   assert.equal(effectivePlacementIdentity(other, 'gpu', 14),
     'ctx:4096,layers:14,jinja:1');
-  const renamed = {
-    id: 'k2', name: 'Other', contextTokens: 4096,
-  };
-  assert.notEqual(effectivePlacementIdentity(renamed, 'gpu'),
-    effectivePlacementIdentity(k2, 'gpu'));
+  assert.notEqual(effectivePlacementIdentity(
+    { ...k2, contextTokens: 8192 }, 'gpu'),
+  effectivePlacementIdentity(k2, 'gpu'));
   assert.throws(() => effectivePlacementIdentity(k2, 'cpu', 3),
     /GPU layers/);
+  // The identity format still records load-time template kwargs when
+  // a caller supplies them.
+  assert.equal(loadOptionsCacheIdentity({
+    n_ctx: 4096, jinja: true,
+    default_template_kwargs: { reasoning_effort: 'low' },
+  }), 'ctx:4096,jinja:1,kwargs:reasoning_effort=low');
 });
 
 test('load options pin context and jinja for a K2 model on CPU', () => {
@@ -104,12 +110,11 @@ test('load options pin context and jinja for a K2 model on CPU', () => {
   assert.deepEqual(localModelLoadOptions(entry, 'cpu'), {
     n_ctx: 8192,
     jinja: true,
-    default_template_kwargs: { reasoning_effort: 'low' },
     n_gpu_layers: 0,
   });
 });
 
-test('load options omit GPU layers off CPU and kwargs off K2 names', () => {
+test('load options omit GPU layers off CPU for every entry', () => {
   const k2 = {
     id: 'k2', name: 'K2 Horizon 0.9B Q4', contextTokens: 4096,
   };
@@ -120,7 +125,6 @@ test('load options omit GPU layers off CPU and kwargs off K2 names', () => {
   assert.deepEqual(localModelLoadOptions(k2, 'gpu'), {
     n_ctx: 4096,
     jinja: true,
-    default_template_kwargs: { reasoning_effort: 'low' },
   });
   assert.deepEqual(localModelLoadOptions(other, 'cpu'), {
     n_ctx: 4096,
@@ -169,7 +173,6 @@ test('load options set an explicit GPU layer count only when given', () => {
   assert.deepEqual(localModelLoadOptions(entry, 'gpu', 14), {
     n_ctx: 4096,
     jinja: true,
-    default_template_kwargs: { reasoning_effort: 'low' },
     n_gpu_layers: 14,
   });
   assert.throws(() => localModelLoadOptions(entry, 'cpu', 3),
