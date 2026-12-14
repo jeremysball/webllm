@@ -21,17 +21,28 @@ Never log either secret or send the benchmark token to the laptop.
   announced digest. Run node tools/benchmark-loop/lan.mjs serve with
   those values and both keys. Bind only the named LAN interface on
   port 8798. No router port forwarding. Stop the process when done.
-- On the laptop, open the updated PWA. Choose Settings, Device
-  diagnostics, Debug and updates, then LAN diagnostics only. Enter
+- On the laptop, open the updated PWA. In Settings → Developer, choose
+  LAN diagnostics only. Enter
   http:// followed by the LAN address and :8798 without a trailing
   slash. Enter the LAN key privately and connect. Wait for the
   receiver acknowledgement. Stop to disconnect. Pair again after a
   reload. Credentials stay in memory.
-- Read events with node tools/benchmark-loop/agent.mjs logs on the
-  host. Only 256 events are retained in memory. Event codes, release
-  hashes and timings are allowed. No console content, prompts,
-  credentials, files, guest commands or benchmark jobs over LAN.
-- Publish reviewed app changes via the normal Pages workflow. Once
+- To report Chat, model preparation and locally started benchmarks,
+  check **Share runtime diagnostics for this pairing** before connecting.
+  This also shares fixed error and app warning categories, logical CPU
+  count, and approximate memory when the browser exposes it. No raw
+  console text, prompts, answers, URLs, paths or credentials are sent.
+  Requested backend and observed device placement are separate. Missing
+  placement is unknown; a mismatch alone does not prove a fallback.
+  GPU and NPU utilization are unknown. Developer shows whether the
+  receiver acknowledged each event; delivery may fail without affecting Chat.
+- Read events with `node tools/benchmark-loop/agent.mjs logs` on the
+  host. Only 256 events are retained in memory. LAN cannot start a
+  benchmark or run commands. Benchmarks can only be started locally in
+  the PWA or through the separate loopback collector.
+- Upgrade the collector and LAN receiver together before publishing
+  the PWA. Check legacy pairing and a test event, then publish reviewed
+  app changes via the normal Pages workflow. Once
   the new build is live, run node tools/benchmark-loop/lan.mjs notify
   with the same release file. The tool verifies the served HTML and
   worker agree. The visible tab polls every three seconds, passes a
@@ -55,6 +66,13 @@ files before announcing on loopback. paired-browser.mjs is an optional
 disposable Chromium tab which clicks the same guarded button. Never
 run it on a user's profile. Its browser must be installed with the
 matching playwright-core CLI. No LAN service is needed for local mode.
+
+To exercise encrypted Chat diagnostics with a simulated WebNN model, run
+`test/lan-chat-diagnostics.test.mjs` in a disposable Linux network namespace
+with loopback up and a private IPv4 assigned to it. Set
+`LAN_DIAGNOSTICS_TEST_IP` to that address and `CHROMIUM_PATH` to the test
+browser. The test creates its own temporary collector, receiver and keys.
+Do not run it in the host network namespace.
 
 Run node --test test/debug-link.test.mjs test/benchmark-loop.test.mjs.
 After node build.mjs, run node --test test/paired-update.test.mjs in a
