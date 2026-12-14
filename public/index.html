@@ -784,9 +784,20 @@
     #chat-feedback #status { font-size: .875rem }
     #model-rate { font: .8125rem var(--mono); color: var(--muted); float: right }
     .send-actions:has(#stop-chat:enabled) kbd { display: none }
-    #prepare-feedback #model-activity { flex: none; width: 3rem; height: 3rem }
-    #prepare-feedback .prepare-heading { align-items: center }
-    #prepare-feedback:has(#model-activity) #prepare-status { flex-basis: 8rem }
+    #model-activity { touch-action: pan-y pinch-zoom; user-select: none; -webkit-touch-callout: none }
+    #orb-fullscreen {
+      position: fixed; inset: 0; margin: 0; padding: 0; border: 0;
+      width: 100vw; height: 100dvh; max-width: none; max-height: none;
+      background: black; color: white; overflow: hidden;
+    }
+    #orb-fullscreen::backdrop { background: black }
+    #orb-fullscreen > button {
+      display: block; width: 100%; height: 100%; padding: 0;
+      border: 0; background: black; color: white; border-radius: 0;
+      outline-offset: -4px;
+    }
+    #orb-fullscreen > button:focus-visible { outline: 2px solid currentColor }
+    #orb-fullscreen canvas { display: block; width: 100%; height: 100% }
     .chat:has(#empty-chat[hidden]) .state-strip { position: relative }
     @media(prefers-reduced-motion:no-preference) {
       .chat:has(#empty-chat[hidden]) #model-switch {
@@ -1056,7 +1067,8 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
           <dt class="sr-only">Model</dt>
           <dd>
             <button id="model-switch" type="button" aria-haspopup="dialog"
-              aria-controls="settings-dialog">
+              aria-controls="settings-dialog" aria-keyshortcuts="Shift+Enter"
+              aria-describedby="orb-shortcut">
               <span class="sr-only">Model settings for </span>
               <canvas width="360" height="240" id="model-activity"
                 role="img" aria-label="Model activity: Idle"></canvas>
@@ -1068,6 +1080,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
                 <verified-badge id="model-verified"></verified-badge>
               </span>
             </button>
+            <span class="sr-only" id="orb-shortcut">Shift+Enter, double-click the orb, or touch and hold it to view model activity fullscreen.</span>
             <lw-model-glass></lw-model-glass>
           </dd>
         </div>
@@ -1103,6 +1116,9 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
       </div>
     </section>
   </main>
+  <dialog id="orb-fullscreen" aria-label="Model activity">
+    <button type="button" aria-label="Exit fullscreen"><canvas aria-hidden="true"></canvas></button>
+  </dialog>
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <header class="settings-header">
       <h2 id="settings-title" tabindex="-1" autofocus>Settings</h2>

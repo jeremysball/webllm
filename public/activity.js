@@ -2,6 +2,7 @@ import {arrivalTrace,createStandingWave,paintCurrent,paintTrace,spectrum} from '
 import {bindGlass,previewFrame} from './glass-settings.js';
 import {MOTION} from './overdrive.mjs';
 import {modelLens} from './model-lens.js';
+import {bindOrbFullscreen} from './orb-fullscreen.js';
 
 // Keep only counters. Some backends send cumulative counts, others deltas.
 export function activity(changed = () => {}) {
@@ -70,6 +71,19 @@ export function attachActivity(canvas) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const contrast = matchMedia('(forced-colors: active)');
   const paint = modelLens(g);
+  const fullscreen = bindOrbFullscreen(canvas, schedule);
+  const fullCanvas = fullscreen.dialog.querySelector('canvas');
+  const fullContext = fullCanvas.getContext('2d');
+  const fullPaint = fullContext && modelLens(fullContext);
+  new ResizeObserver(schedule).observe(fullCanvas);
+  function watchDpr() {
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
+      watchDpr();
+      sizeInline();
+      schedule();
+    }, {once: true});
+  }
+  watchDpr();
   const wave = createStandingWave();
   const arrivals = arrivalTrace();
   const trace = document.querySelector('#arrival-trace')?.getContext('2d');
@@ -167,7 +181,8 @@ export function attachActivity(canvas) {
   });
   function draw(time) {
     frame = 0;
-    if (!visible || broken || document.hidden || contrast.matches) return;
+    const expanded = fullscreen.dialog.open;
+    if ((!visible && !expanded) || broken || document.hidden || (contrast.matches && !expanded)) return;
     const motion = reduced.matches ? 0 : settings.motion/100;
     const still = !motion;
     const sample = preview===null ? null : previewFrame(Math.max(0,time-preview));
@@ -203,7 +218,26 @@ export function attachActivity(canvas) {
         intensity:settings.intensity/100,
         progress: state.fraction, energy: still ? 0 : energy,
       };
-      if (observed.has(canvas)) {
+      if (expanded && fullPaint) {
+        const {clientWidth, clientHeight} = fullCanvas;
+        const dpr = devicePixelRatio || 1;
+        const w = Math.round(clientWidth * dpr);
+        const h = Math.round(clientHeight * dpr);
+        if (fullCanvas.width !== w) fullCanvas.width = w;
+        if (fullCanvas.height !== h) fullCanvas.height = h;
+        const start = fullscreen.origin();
+        const elapsed = Math.max(0, time - start.time);
+        const amount = still || contrast.matches ? 1 : 1 - (1 - Math.min(1, elapsed / 360)) ** 3;
+        const radius = Math.min(w,h) * .29;
+        if (radius > 0) {
+          fullPaint({...options, paper:false, stage:{
+            x: start.x * dpr * (1 - amount) + w / 2 * amount,
+            y: start.y * dpr * (1 - amount) + h / 2 * amount,
+            radius: start.radius * dpr * (1 - amount) + radius * amount,
+          }});
+        }
+        if (amount < 1) schedule();
+      } else if (observed.has(canvas)) {
         if (g.canvas.width>1.45*g.canvas.height) wave(g,options);
         else paintSeal(options);
       }
@@ -211,7 +245,7 @@ export function attachActivity(canvas) {
         paintTrace(trace,bins,options.finish,options.paper);
         lastTrace=bins;
       }
-      if (current) {
+      if (current && !expanded) {
         if (edge.dataset.phase!==phase) edge.dataset.phase=phase;
         paintCurrent(current,{...options,
           ember:press.dataset.facet==='ember',
@@ -237,7 +271,8 @@ export function attachActivity(canvas) {
       schedule();
   }
   function schedule() {
-    if (visible && !frame && !document.hidden && !broken && !contrast.matches)
+    if ((fullscreen.dialog.open || (visible && !contrast.matches)) &&
+        !frame && !document.hidden && !broken)
       frame = requestAnimationFrame(draw);
   }
   const state = activity(({phase, pulses}) => {
@@ -285,14 +320,15 @@ export function attachActivity(canvas) {
   });
   observer.observe(canvas);
   if (edge) observer.observe(edge);
-  new ResizeObserver(([entry]) => {
-    const {width,height} = entry.contentRect;
+  function sizeInline() {
+    const {clientWidth: width, clientHeight: height} = canvas;
     if (!width || !height) return;
     const scale = Math.min(2, devicePixelRatio || 1, 1280/width);
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     schedule();
-  }).observe(canvas);
+  }
+  new ResizeObserver(sizeInline).observe(canvas);
   new MutationObserver(schedule).observe(root, {attributeFilter:['data-lw-surface']});
   canvas.addEventListener('pointermove', event =>
     lean(event.offsetX / canvas.clientWidth * 2 - 1));
