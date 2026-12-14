@@ -14,7 +14,7 @@
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import {canTime, corruptControlOk, p95} from './ort-ab.mjs';
+import {canTime, corruptControlOk, p95, TIMING_PROTOCOL, timingOrderForPair} from './ort-ab.mjs';
 import {TAP_ORDER} from './matrix.mjs';
 import {median} from './reference.mjs';
 
@@ -30,7 +30,7 @@ if (!evidenceDir || !out) {
 }
 
 const cases = new Map(); // key -> case record
-const timing = new Map(); // label|rows -> timing record
+const timing = new Map(); // label|rows -> timing evidence
 const artifactLogs = [];
 const unparsed = [];
 const logicalKey = c => [c.version, c.backend, c.kind, c.variant, c.repeat].join('|');
@@ -64,6 +64,19 @@ function tapVerdict(rec) {
     serialVsBatchMaxAbs: rec.sb?.max,
     serialVsRefMae: rec.sr?.mae, batchVsRefMae: rec.br?.mae,
   };
+}
+
+function validTiming(row) {
+  const {rows, repeat, threads, warmups, pairs, pairFirst, fp16deqMs, int4Ms} = row;
+  const samples = values => Array.isArray(values) && values.length === pairs &&
+    values.every(ms => Number.isFinite(ms) && ms >= 0);
+  return row.backend === 'wasm' && (rows === 1 || rows === 32) &&
+    Number.isSafeInteger(repeat) && repeat >= 1 &&
+    threads === TIMING_PROTOCOL.threads && warmups === TIMING_PROTOCOL.warmups &&
+    Number.isSafeInteger(pairs) && pairs >= TIMING_PROTOCOL.minPairs &&
+    samples(fp16deqMs) && samples(int4Ms) &&
+    Array.isArray(pairFirst) && pairFirst.length === pairs &&
+    pairFirst.every((first, pair) => first === timingOrderForPair(pair)[0]);
 }
 
 for (const file of await readdir(evidenceDir)) {
@@ -106,6 +119,9 @@ for (const file of await readdir(evidenceDir)) {
   let host;
   const launchErrors = new Set();
   let starts = 0;
+  let start;
+  let timingBlocked = false;
+  const launchTiming = [];
   function browserCase(row) {
     const rec = caseRecord({
       version: label, backend, kind: row.kind, variant: row.variant,
@@ -117,11 +133,18 @@ for (const file of await readdir(evidenceDir)) {
     return rec;
   }
   for (const line of text.split('\n')) {
-    if (line.startsWith('START ')) ++starts;
+    if (line.startsWith('START ')) {
+      ++starts;
+      start = line.match(/^START \S+ (\S+) repeat (\d+) timing ([01])(?:\s|$)/);
+    }
     if (line.startsWith('ARTIFACTS ')) {
       try {
-        artifactLogs.push({file, label, backend,
-          ...JSON.parse(line.slice('ARTIFACTS '.length))});
+        const artifact = JSON.parse(line.slice('ARTIFACTS '.length));
+        artifactLogs.push({file, label, backend, ...artifact});
+        if (artifact.wasmMatch === false ||
+            (artifact.ortLabel != null && artifact.ortLabel !== label)) {
+          timingBlocked = true;
+        }
       } catch { unparsed.push(`${file}: ARTIFACTS`); }
       continue;
     }
@@ -158,13 +181,10 @@ for (const file of await readdir(evidenceDir)) {
     } else if (kind === 'VPROBE_ARM_ERROR') {
       const rec = browserCase(row);
       rec.blocked.push(row.error);
-    } else if (kind === "VPROBE_TIMING" && backend === "wasm") {
-      const tkey = `${label}|${row.rows}`;
-      if (!timing.has(tkey)) {
-        timing.set(tkey, {version: label, rows: row.rows,
-          threads: row.threads, warmups: row.warmups, pairs: row.pairs,
-          fp16deqMs: row.fp16deqMs, int4Ms: row.int4Ms});
-      }
+    } else if (kind === 'VPROBE_TIMING' && backend === 'wasm') {
+      launchTiming.push(row);
+    } else if (kind === 'VPROBE_FATAL' || kind === 'VPROBE_VERSION_MISMATCH') {
+      timingBlocked = true;
     } else if (kind === 'VPROBE_DONE') {
       for (const b of row.blocked ?? []) {
         artifactLogs.push({file, label, backend, doneBlocked: b});
@@ -177,6 +197,24 @@ for (const file of await readdir(evidenceDir)) {
     rec.userAgent = host?.ua;
     rec.versionOk = host?.versionOk;
     rec.blocked.push(...launchErrors);
+  }
+  if (launchTiming.length && !launchErrors.size && !timingBlocked &&
+      host?.versionOk !== false && host?.crossOriginIsolated !== false &&
+      (host?.ortLabel == null || host.ortLabel === label) &&
+      (!starts || (start?.[1] === backend && start[3] === '1'))) {
+    const timingRepeats = new Set(repeats);
+    for (const row of launchTiming) {
+      if (row?.repeat !== undefined) timingRepeats.add(row.repeat);
+    }
+    if (timingRepeats.size === 1) {
+      for (const row of launchTiming) {
+        if (!row || (starts && row.repeat !== +start[2])) continue;
+        const key = `${label}|${row.rows}`;
+        const entry = timing.get(key);
+        if (!entry) timing.set(key, {label, row, conflict: false});
+        else if (!isDeepStrictEqual(entry.row, row)) entry.conflict = true;
+      }
+    }
   }
   if (text.includes('VPROBE_VERSION_MISMATCH')) {
     artifactLogs.push({file, label, backend,
@@ -223,7 +261,10 @@ for (const rec of cases.values()) {
 }
 verdicts.sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
 
-const timingStats = [...timing.values()].filter(t => canTime(t.version, verdicts)).map(t => {
+const timingStats = [...timing.values()].filter(({label, row, conflict}) =>
+  !conflict && validTiming(row) && canTime(label, verdicts)).map(({label, row}) => {
+  const {rows, threads, warmups, pairs, pairFirst, fp16deqMs, int4Ms} = row;
+  const t = {version: label, rows, threads, warmups, pairs, pairFirst, fp16deqMs, int4Ms};
   const deltas = t.int4Ms.map((v, i) => v - t.fp16deqMs[i]);
   return {
     ...t,

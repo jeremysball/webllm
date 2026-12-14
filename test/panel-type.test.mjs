@@ -18,6 +18,10 @@ test('matching panel headings use the loaded Offhand face on desktop and mobile'
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',args:['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage({serviceWorkers:'block'});
+  await page.route('**/*', route => {
+    const request = new URL(route.request().url());
+    return request.origin === new URL(url).origin ? route.continue() : route.abort();
+  });
   page.setDefaultTimeout(4000);
   await page.addInitScript(() => {
     if (localStorage.getItem('k2-horizon-chat-v1')) return;
@@ -54,7 +58,7 @@ test('matching panel headings use the loaded Offhand face on desktop and mobile'
   for (const actual of Object.values(evidence)) {
     assert.equal(actual.loaded, true);
     assert.deepEqual(actual.headings.map(([label])=>label), [
-      'Model settings', 'Prepacked INT4 source', 'Reading font',
+      'Model settings', 'Prepacked INT4 source', 'Generation', 'Reading font',
       'Terminal packages', 'App status', 'Device diagnostics',
     ]);
     for (const [label,family,size,weight,line] of actual.headings) {
@@ -68,7 +72,7 @@ test('matching panel headings use the loaded Offhand face on desktop and mobile'
   const prose = page.locator('#conversation .reading-prose');
   const code = page.locator('#conversation pre code');
   const codeSample = settings.locator('.typography-code-sample');
-  const metadata = page.locator('.state-strip dd');
+  const metadata = page.locator('#model-runtime');
   const unrelated = page.locator('html, #chat-heading, .message-label, ' +
     '#conversation .message-prose, #chat-form textarea');
   const headings = panels.locator('#settings-title, .settings-panel > summary');
@@ -90,6 +94,8 @@ test('matching panel headings use the loaded Offhand face on desktop and mobile'
   await sample.waitFor();
   const baseline = await typography(prose);
   assert.equal(baseline.length, 2);
+  assert.equal(await page.locator('html').getAttribute('data-reading-font'), 'lexica');
+  for (const [family] of baseline) assert.match(family, /^"Lexica Ultralegible",/);
   const codeBaseline = await typography(code);
   assert.equal(codeBaseline.length, 1);
   const headingBaseline = await typography(headings);
@@ -127,9 +133,14 @@ test('matching panel headings use the loaded Offhand face on desktop and mobile'
   await prose.last().waitFor();
   assert.deepEqual(await typography(prose), optedIn);
   await choose(reading, 'System');
-  await optedInRoot.waitFor({state: 'detached'});
-  assert.deepEqual(await typography(prose), baseline);
-  assert.deepEqual(await typography(sample), sampleBaseline);
+  await page.locator('html[data-reading-font]').waitFor({state: 'detached'});
+  const withoutLexica = rows => rows.map(([family, ...metrics]) =>
+    [family.replace(/^"Lexica Ultralegible", /, ''), ...metrics]);
+  assert.match(sampleBaseline[0][0], /^"Lexica Ultralegible", /);
+  assert.deepEqual(await typography(prose), withoutLexica(baseline));
+  assert.deepEqual(await typography(sample), withoutLexica(sampleBaseline));
+  assert.deepEqual(await typography(code), codeBaseline);
+  assert.deepEqual(await typography(headings), headingBaseline);
 
   for (const [label, family] of [
     ['IBM Plex Sans', 'IBM Plex Sans'],

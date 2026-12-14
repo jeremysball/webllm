@@ -121,8 +121,9 @@ usernames, or model data.
 ## Reading the result
 
 - `COLLECTED` — substantive pass + observed engine + trace attached +
-  negative control detected. The expected honest outcome of a guided
-  collection run. Phase A never emits `ATTRIBUTED`: JSON-supplied
+  negative control detected (a correctly sized, finite output outside
+  tolerance). With a passing substantive arm, a malformed control output
+  leaves the run `INVALID`. Phase A never emits `ATTRIBUTED`: JSON-supplied
   correlation/validation candidates are preserved raw untrusted, and
   actual independent target validation is a later gate — not a toggle.
 - `CONTROL_UNVERIFIED` — disabled-engine and corrupted-control arms:

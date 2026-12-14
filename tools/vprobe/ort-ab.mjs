@@ -102,6 +102,8 @@ export function corruptControlOk(verdicts) {
     corrupt.every(c => c.verdict === 'EXPECTED-FAIL (corrupt control)');
 }
 
+export const TIMING_PROTOCOL = Object.freeze({threads: 4, warmups: 2, minPairs: 5});
+
 // Timing pairs alternate which arm runs first so paired deltas are not
 // confounded by a systematic second-mover (cache/thermal) advantage.
 export function timingOrderForPair(pairIndex) {

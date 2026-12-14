@@ -217,9 +217,13 @@ test('summarizer does not stitch Windows launches or accept conflicting duplicat
   const dir = await mkdtemp(join(tmpdir(), 'ort-ab-launch-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   const out = join(dir, 'summary.json');
-  const timing = `TEST VPROBE_TIMING ${JSON.stringify({
-    rows: 1, pairs: 1, fp16deqMs: [1], int4Ms: [2],
-  })}`;
+  const timingRow = {
+    backend: 'wasm', repeat: 1, rows: 1, threads: 4, warmups: 2, pairs: 5,
+    pairFirst: ['fp16deq', 'int4', 'fp16deq', 'int4', 'fp16deq'],
+    fp16deqMs: [1, 2, 3, 4, 5], int4Ms: [2, 4, 6, 8, 10],
+  };
+  const timingLine = row => `TEST VPROBE_TIMING ${JSON.stringify(row)}`;
+  const timing = timingLine(timingRow);
   const log = (repeat, kinds) => kinds.flatMap(kind => ['raw', 'norm'].flatMap(variant =>
     ['normed', 'v_pre', 'v_new', 'present_value'].map(tap => {
       const pass = kind !== 'int4corrupt' || tap !== 'v_pre';
@@ -238,7 +242,43 @@ test('summarizer does not stitch Windows launches or accept conflicting duplicat
   await put('timing', [timing]);
   await put('control', log(3, ['int4corrupt']));
   for (const repeat of [1, 2]) await put(`r${repeat}`, log(repeat, kinds));
-  assert.deepEqual((await run()).timing.map(timing => timing.pairedDeltasMs), [[1]]);
+  const [stats] = (await run()).timing;
+  assert.deepEqual(stats.pairedDeltasMs, [1, 2, 3, 4, 5]);
+  assert.deepEqual([stats.fp16deqMedian, stats.int4P95], [3, 10]);
+  const start = 'START v26.0.0 wasm repeat 1 timing 1 available MiB 1000';
+  const host = 'TEST VPROBE_HOST {"backend":"wasm","repeat":1,"ortLabel":"stable","versionOk":true}';
+  for (const [label, lines] of [
+    ['one unlabelled pair', [timingLine({rows: 1, pairs: 1, fp16deqMs: [1], int4Ms: [2]})]],
+    ['wrong threads', [timingLine({...timingRow, threads: 1})]],
+    ['wrong warmups', [timingLine({...timingRow, warmups: 3})]],
+    ['missing order', [timingLine({...timingRow, pairFirst: undefined})]],
+    ['nonalternating order', [timingLine({...timingRow, pairFirst: Array(5).fill('fp16deq')})]],
+    ['unpaired samples', [timingLine({...timingRow, int4Ms: [1]})]],
+    ['invalid samples', [timingLine({...timingRow, int4Ms: [2, 4, null, 8, 10]})]],
+    ['wrong shape', [timingLine({...timingRow, rows: 2})]],
+    ['wrong backend', [timingLine({...timingRow, backend: 'webnn'})]],
+    ['multiple starts', [start, timing, start]],
+    ['wrong host repeat', [host.replace('"repeat":1', '"repeat":2'), timing]],
+    ['timing disabled', [start.replace('timing 1', 'timing 0'), timing]],
+    ['wrong start repeat', [start.replace('repeat 1', 'repeat 2'), timing]],
+    ['wrong start backend', [start.replace('wasm', 'webnn'), timing]],
+    ['no cross-origin isolation', [host.replace('}', ',"crossOriginIsolated":false}'), timing]],
+    ['artifact hash mismatch', ['ARTIFACTS {"wasmMatch":false}', timing]],
+    ['fatal launch', [timing, 'TEST VPROBE_FATAL {"error":"aborted"}']],
+    ['version mismatch', [host.replace('"versionOk":true', '"versionOk":false'), timing]],
+    ['conflicting duplicate', [timing, timingLine({...timingRow, int4Ms: [3, 4, 6, 8, 10]})]],
+  ]) {
+    await put('timing', lines);
+    assert.deepEqual((await run()).timing, [], label);
+  }
+  await put('timing', [start, host, timing, timingLine({
+    ...timingRow, rows: 32, pairs: 6, pairFirst: [...timingRow.pairFirst, 'int4'],
+    fp16deqMs: [...timingRow.fp16deqMs, 7], int4Ms: [...timingRow.int4Ms, 6],
+  })]);
+  assert.deepEqual((await run()).timing.map(t => [t.rows, t.pairedDeltasMs]), [
+    [1, [1, 2, 3, 4, 5]], [32, [1, 2, 3, 4, 5, -1]],
+  ]);
+  await put('timing', [start, host, timing]);
 
   const r1 = log(1, kinds);
   const conflict = r1[0].replace('"pass":true', '"pass":false');
@@ -296,7 +336,8 @@ test('summarizer withholds timings when a correctness matrix is incomplete', asy
           })}`;
         }));
     const timing = `TEST VPROBE_TIMING ${JSON.stringify({
-      rows: 1, threads: 4, warmups: 2, pairs: 5,
+      backend: 'wasm', repeat: 1, rows: 1, threads: 4, warmups: 2, pairs: 5,
+      pairFirst: ['fp16deq', 'int4', 'fp16deq', 'int4', 'fp16deq'],
       fp16deqMs: [1, 1, 1, 1, 1], int4Ms: [2, 2, 2, 2, 2],
     })}`;
     for (const repeat of [1, 2, 3, 4]) {

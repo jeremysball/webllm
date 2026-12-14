@@ -145,6 +145,64 @@ test('corrupted-input control is detected: corrupted result fails clean referenc
   assert.equal(res.pass, false, 'corrupted control must not pass clean reference');
 });
 
+test('only a finite numeric mismatch detects the negative control after trace attachment', async t => {
+  const clean = new Float16Array(makeProjectionFixture().expectedF64);
+  const mismatch = clean.slice();
+  mismatch[0] += 2;
+  const nan = mismatch.slice();
+  nan[1] = NaN;
+  const infinity = mismatch.slice();
+  infinity[1] = Infinity;
+  const outputs = [mismatch, clean.slice(1), nan, infinity, clean];
+  const window = {};
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  globalThis.window = window;
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.MLGraphBuilder;
+    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+    else delete globalThis.navigator;
+  });
+  globalThis.MLGraphBuilder = class {
+    input() {}
+    constant() {}
+    matmul() {}
+    build() { return {devices: ['npu']}; }
+  };
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {ml: {
+    createContext() {
+      let firstRead = true;
+      const corrupted = outputs.shift();
+      return {
+        createTensor: () => ({}),
+        writeTensor() {},
+        dispatch() {},
+        readTensor() {
+          const output = firstRead ? clean : corrupted;
+          firstRead = false;
+          return output.buffer;
+        },
+      };
+    },
+  }}});
+  t.mock.method(console, 'info', () => {});
+  await import('../tools/device-probe/probe.mjs');
+  const labels = ['mismatch', 'short', 'nan', 'infinity', 'unchanged'];
+  await window.runDeviceProbe({runs: labels.map(label => ({
+    label, request: {deviceType: 'npu'}, controlKind: 'substantive',
+  }))});
+  const record = window.attachDeviceTrace({...trace, markerFound: true});
+  assert.deepEqual(record.runs.map(run => [
+    run.label, run.substantive.pass, run.negativeControl.detected, run.classification.verdict,
+  ]), [
+    ['mismatch', true, true, 'COLLECTED'],
+    ['short', true, false, 'INVALID'],
+    ['nan', true, false, 'INVALID'],
+    ['infinity', true, false, 'INVALID'],
+    ['unchanged', true, false, 'INVALID'],
+  ]);
+});
+
 test('attachment alone never attributes: devices + trace + pass + control => COLLECTED pending correlation validation', () => {
   const v = classifyEngineRun(baseRun());
   assert.equal(v.verdict, 'COLLECTED');

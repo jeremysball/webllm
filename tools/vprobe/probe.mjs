@@ -18,9 +18,9 @@ import * as ort from 'onnxruntime-web/all';
 import {buildRefs, firstDivergent, runArm, TAP_ORDER} from './matrix.mjs';
 import {
   expectedOrtVersion, runtimeVersionOk, timingOrderForPair,
-  webnnFallbackBlock,
+  TIMING_PROTOCOL, webnnFallbackBlock,
 } from './ort-ab.mjs';
-import {median, seededHiddenBits} from './reference.mjs';
+import {seededHiddenBits} from './reference.mjs';
 
 const log = (kind, row) => console.info('TEST', kind, JSON.stringify(row));
 
@@ -61,7 +61,7 @@ if (typeof window !== 'undefined') window.run = async params => {
     log('VPROBE_VERSION_MISMATCH', {backend, repeat, reason});
     return {status: 'blocked', blocked: [reason]};
   }
-  ort.env.wasm.numThreads = 4;
+  ort.env.wasm.numThreads = TIMING_PROTOCOL.threads;
   ort.env.wasm.wasmPaths = {
     wasm: location.origin + '/runtime/ort-wasm-simd-threaded.jsep.wasm',
   };
@@ -253,27 +253,29 @@ if (typeof window !== 'undefined') window.run = async params => {
              graphOptimizationLevel: 'basic'});
         }
         try {
+          const {warmups, minPairs: pairs} = TIMING_PROTOCOL;
           const samples = {fp16deq: [], int4: []};
+          const pairFirst = [];
           for (const kind of ['fp16deq', 'int4']) {
-            for (let w = 0; w < 2; w++) await sessions[kind].run(feedsFor());
+            for (let w = 0; w < warmups; w++) {
+              const out = await sessions[kind].run(feedsFor());
+              out.y.dispose();
+            }
           }
-          for (let pair = 0; pair < 5; pair++) {
-            for (const kind of timingOrderForPair(pair)) {
+          for (let pair = 0; pair < pairs; pair++) {
+            const order = timingOrderForPair(pair);
+            pairFirst.push(order[0]);
+            for (const kind of order) {
               const start = performance.now();
               const out = await sessions[kind].run(feedsFor());
-              const ready = out.y.data[0]; // host tensor: ready on await
-              samples[kind].push({
-                pair, ms: performance.now() - start, first: ready,
-              });
+              void out.y.data[0]; // host tensor: ready on await
+              samples[kind].push(performance.now() - start);
               out.y.dispose();
             }
           }
           log('VPROBE_TIMING', {
-            backend, rows, threads: 4, warmups: 2, pairs: 5,
-            fp16deqMs: samples.fp16deq.map(s => s.ms),
-            int4Ms: samples.int4.map(s => s.ms),
-            fp16deqMedian: median(samples.fp16deq.map(s => s.ms)),
-            int4Median: median(samples.int4.map(s => s.ms)),
+            backend, repeat, rows, threads: ort.env.wasm.numThreads, warmups, pairs,
+            pairFirst, fp16deqMs: samples.fp16deq, int4Ms: samples.int4,
           });
         } finally {
           await sessions.fp16deq.release();

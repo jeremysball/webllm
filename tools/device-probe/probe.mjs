@@ -14,7 +14,8 @@
 //     reference under the frozen V-projection tolerances
 //     (tools/vprobe/COMPARISON-RULES.md, retained verbatim in core.mjs);
 //   - a corrupted-input negative control on the same graph, which must
-//     FAIL against the clean reference or the run is INVALID;
+//     produce a well-formed finite result outside tolerance against
+//     the clean reference or the run is INVALID;
 //   - requested deviceType and browser-observed devices
 //     (graph.devices / dispatch wrapper) recorded separately.
 // Attribution (core.mjs classifyEngineRun): graph.devices alone never
@@ -168,8 +169,10 @@ async function runSingleEngine(spec, fx, externalTrace, sessionId = 'local') {
         const corrupted = corruptProjectionInput(fx);
         const corruptRun = await runProjectionOnce(ctx, api, graph, corrupted.inputF16);
         const corruptCompare = compareProjection(corruptRun.values, fx.expectedF64);
-        run.negativeControl = {...corruptCompare, detected: !corruptCompare.pass};
-        run.negativeControlDetected = !corruptCompare.pass;
+        const detected = !corruptCompare.error && corruptCompare.nonfiniteCount === 0 &&
+          Number.isFinite(corruptCompare.maxRatio) && corruptCompare.maxRatio > 1;
+        run.negativeControl = {...corruptCompare, detected};
+        run.negativeControlDetected = detected;
         break;
       } catch (e) {
         run.lastFormError = {...errText(e), form};
