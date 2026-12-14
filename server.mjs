@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { lstat, readFile, readdir, stat } from 'node:fs/promises';
-import { searchWeb } from './search.mjs';
 import { optionalFontFiles, readingFontFiles, offhandFontFiles } from './shell-files.mjs';
 
 const files = new Map([
@@ -134,17 +133,6 @@ const server = createServer(async (request, response) => {
     response.writeHead(308, { Location: '/wllama/' }).end();
   } else if (!['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(404).end();
-  } else if (key === 'api/search' && request.method === 'GET') {
-    const provider = url.searchParams.get('provider');
-    const query = url.searchParams.get('query')?.trim();
-    try {
-      const result = await searchWeb(provider, query);
-      response.writeHead(200, { ...isolationHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      response.end(JSON.stringify(result));
-    } catch (error) {
-      response.writeHead(400, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({ error: error.message }));
-    }
   } else if (key === 'onnx/weights.json') {
     response.writeHead(200, { ...isolationHeaders, 'Content-Type': 'application/json' });
     response.end(request.method === 'HEAD' ? undefined : weightManifest);

@@ -21,7 +21,7 @@ const modelFiles = [
 ];
 
 test('WebNN model source keeps validated assets across reload and does not require the app and mirror on the same origin', { timeout: 60_000 }, async (t) => {
-  const modules = new Map(await Promise.all(['onnx-source.js', 'downloads.js', 'ui-checkpoint.js'].map(async (path) => [
+  const modules = new Map(await Promise.all(['onnx-source.js', 'onnx-manifest.js', 'downloads.js', 'ui-checkpoint.js'].map(async (path) => [
     `/wllama/${path}`, await readFile(new URL(`../public/${path}`, import.meta.url)),
   ])));
   let appAvailable = true;

@@ -10,7 +10,7 @@ import { test } from 'node:test';
 test('serves only generated Run Bun assets beneath the app scope', { timeout: 15000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'runbun-server-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const file of ['server.mjs', 'search.mjs', 'shell-files.mjs']) {
+  for (const file of ['server.mjs', 'shell-files.mjs']) {
     await cp(new URL('../' + file, import.meta.url), join(root, file));
   }
   await mkdir(join(root, 'public'), { recursive: true });

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -12,6 +12,35 @@ import {terminalDefines} from './scripts/terminal-loader.mjs';
 // Resolve the served base before any bundle, HTML, or release hashing so
 // every artifact agrees on it (see pages-base.mjs).
 const pagesBase = resolvePagesBase();
+
+// Explicit input inventory (brief §6/§7): required inputs fail the
+// build loudly, listing every missing input at once. Pinned inputs
+// below (model/Linux/Browser-OMP bytes) are restored independently by
+// Kit and never fetched here; their absence is recorded in the build
+// manifest as missingPinned evidence, not silently dropped.
+const requiredInputs = [
+  'node_modules/@wllama/wllama/esm/wasm/wllama.wasm',
+  'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm',
+  'node_modules/v86/build/v86.wasm',
+  'node_modules/v86/build/v86-fallback.wasm',
+  'node_modules/v86/build/libv86.mjs',
+  'public/index.html', 'public/sw.js', 'public/manifest.webmanifest',
+  'public/icon-192.png', 'public/icon-512.png',
+  'vendor/lustreware/foundations.css', 'vendor/xterm/xterm.css',
+  'vendor/fonts/offhand/Offhand-Regular.woff2',
+  'vendor/fonts/register-press/RegisterPress-Regular.woff2',
+  ...shellFiles.map(([, source]) => Array.isArray(source) ? source[0] : source),
+];
+const missingRequired = [...new Set(requiredInputs)]
+  .filter(path => !existsSync(new URL(path, import.meta.url)));
+if (missingRequired.length) {
+  throw new Error('Missing required build inputs (run `npm ci` and ' +
+    'restore the inputs above):\n' + missingRequired.map(path => '  ' + path).join('\n'));
+}
+const missingPinned = [];
+function notePinned(path, feature) {
+  if (!existsSync(new URL(path, import.meta.url))) missingPinned.push({path, feature});
+}
 
 const builtAt = new Date().toISOString();
 const buildTimestamp = '<time datetime="' + builtAt + '">' + builtAt.slice(0, 19).replace('T', ' ') + ' UTC</time>';
@@ -25,6 +54,13 @@ const onnxNames = await readdir(onnxDirectory).catch(error => {
 });
 const weights = onnxNames
   .filter((name) => /^model\.[a-z0-9_.]+\.weight$/.test(name)).sort();
+for (const name of ['model.onnx', 'tokenizer.json', 'tokenizer_config.json']) {
+  if (!onnxNames.includes(name)) {
+    notePinned('onnx-export/k2-horizon-0.9b-fp16/' + name, 'K2 FP16 model (onnx/)');
+  }
+}
+notePinned('onnx-export/k2-horizon-0.9b-int4/model.lm_head.weight.q4',
+  'Packed INT4 model (onnx-int4/)');
 const manifest = await Promise.all(['model.onnx', 'tokenizer.json', 'tokenizer_config.json', ...weights]
   .filter(path => onnxNames.includes(path)).map(async (path) => ({
   path,
@@ -40,6 +76,8 @@ const runBunWorker = await readFile(new URL('runbun/sw.js', publicDirectory))
   });
 const runBunVersion = runBunWorker
   ? createHash('sha256').update(runBunWorker).digest('hex') : null;
+if (!runBunVersion) notePinned('public/runbun/sw.js', 'Browser OMP (runbun/)');
+notePinned('vendor/omp-runtime/release.json', 'Browser OMP native runtime (omp-runtime/)');
 const cliBase = 'runbun/omp-cli/';
 const cliFiles = [];
 if (runBunVersion) {
@@ -70,6 +108,9 @@ const linuxFiles = (await Promise.all([
     return null;
   }
 }))).filter(Boolean);
+for (const name of ['seabios.bin', 'vgabios.bin', 'buildroot-bzimage68.bin']) {
+  notePinned('public/linux/' + name, 'Linux/v86 guest boot (linux/)');
+}
 // The INT4 layout JSON is gitignored like the FP16 export above.
 // Stub it when absent so clean checkouts still bundle; packing then
 // has no projections and fails closed at use.
@@ -191,9 +232,17 @@ const runtimeFiles = [
   ...['v86.wasm', 'v86-fallback.wasm', 'libv86.mjs'].map((name) => ['linux/' + name, 'node_modules/v86/build/' + name]),
   ['runtime/wasm/wllama.wasm', 'node_modules/@wllama/wllama/esm/wasm/wllama.wasm'],
   ['runtime/ort-wasm-simd-threaded.jsep.wasm', 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm'],
-  ...['model.onnx', 'tokenizer.json', 'tokenizer_config.json'].map((name) =>
-    ['onnx/' + name, 'onnx-export/k2-horizon-0.9b-fp16/' + name]),
+  // FP16 model files are deliberately NOT runtimeFiles: gitignored
+  // weights must not ship in the distributable just because they
+  // exist on disk. They are provisioned in-browser (Prepare model)
+  // or supplied by an explicitly approved pin; see excludedPresent.
 ].filter(([, source]) => existsSync(new URL(source, import.meta.url)));
+const unshippedModelFiles = ['model.onnx', 'tokenizer.json', 'tokenizer_config.json']
+  .filter(name => onnxNames.includes(name))
+  .map(name => ({
+    path: 'onnx-export/k2-horizon-0.9b-fp16/' + name,
+    reason: 'model weights provisioned in browser; not distributable',
+  }));
 const shellAssets = [...releaseShellFiles.map(([path]) => path),
   ...bundles.map(({ path }) => 'assets/' + basename(path))].sort();
 const runtimeAssets = runtimeFiles.map(([path]) => path);
@@ -211,10 +260,63 @@ for (const [path, source] of [...releaseShellFiles, ...runtimeFiles]) {
 const hash = createHash('sha256').update(JSON.stringify([html, worker, shellAssets, runtimeAssets, fileInfo]));
 const release = hash.digest('hex');
 const wasmHash = fileInfo['runtime/ort-wasm-simd-threaded.jsep.wasm'].hash;
-await publish(new URL('index.bundled.html', publicDirectory),
-  html.replace('<head>', `<head>
+const finalHtml = html.replace('<head>', `<head>
   <meta name="offline-release" content="${release}">
   <meta name="gguf-runtime-version" content="${fileInfo['runtime/wasm/wllama.wasm'].hash}">
-  <meta name="onnx-runtime-version" content="${wasmHash}">`));
-await publish(new URL('sw.bundled.js', publicDirectory),
-  `const release = ${JSON.stringify(release)};\nconst shellAssets = ${JSON.stringify(shellAssets)};\nconst runtimeAssets = ${JSON.stringify(runtimeAssets)};\nconst fileInfo = ${JSON.stringify(fileInfo)};\n${worker}`);
+  <meta name="onnx-runtime-version" content="${wasmHash}">`);
+const finalWorker = `const release = ${JSON.stringify(release)};\nconst shellAssets = ${JSON.stringify(shellAssets)};\nconst runtimeAssets = ${JSON.stringify(runtimeAssets)};\nconst fileInfo = ${JSON.stringify(fileInfo)};\n${worker}`;
+await publish(new URL('index.bundled.html', publicDirectory), finalHtml);
+await publish(new URL('sw.bundled.js', publicDirectory), finalWorker);
+
+// Canonical static output: one plain directory (dist/) holding exactly
+// the manifest files at their final URLs — real WASM bytes staged, no
+// server mapping or gzip .wasm.bin expansion required at any host.
+// Absent pinned features stay absent here and are named in
+// missingPinned; nothing private (omp-runtime/, initrds, packed INT4)
+// is ever materialized into this distributable directory.
+const distDirectory = new URL('./dist/', import.meta.url);
+await rm(distDirectory, {recursive: true, force: true});
+await mkdir(distDirectory, {recursive: true});
+const distFiles = new Set();
+async function distWrite(path, content) {
+  const target = new URL(path, distDirectory);
+  await mkdir(dirname(fileURLToPath(target)), {recursive: true});
+  await publish(target, content);
+  distFiles.add(path);
+}
+async function distCopy(path, source) {
+  const target = new URL(path, distDirectory);
+  await mkdir(dirname(fileURLToPath(target)), {recursive: true});
+  await cp(new URL(source, import.meta.url), target, {recursive: false});
+  distFiles.add(path);
+}
+await distWrite('index.html', finalHtml);
+await distWrite('latest/index.html', finalHtml);
+await distWrite('sw.js', finalWorker);
+for (const {path, contents} of bundles) {
+  await distWrite('assets/' + basename(path), contents);
+}
+for (const [path, source] of [...releaseShellFiles, ...runtimeFiles]) {
+  if (!distFiles.has(path)) await distCopy(path, source);
+}
+// Explicit approved Browser OMP artifacts only (manifest-hashable):
+// the service-worker entry plus the validated omp-cli file list
+// already in releaseShellFiles. Never bulk-copy public/runbun/ —
+// unreviewed or private content may exist there.
+if (runBunVersion) {
+  await distCopy('runbun/sw.js', 'public/runbun/sw.js');
+}
+const manifestFiles = [];
+for (const path of [...distFiles].sort()) {
+  const bytes = await readFile(new URL(path, distDirectory));
+  manifestFiles.push({path, bytes: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex')});
+}
+await distWrite('build-manifest.json', JSON.stringify({
+  schema: 1, release, base: pagesBase, builtAt,
+  completeShell: true, missingRequired: [], missingPinned,
+  excludedPresent: unshippedModelFiles, files: manifestFiles,
+}, null, 1) + '\n');
+console.log('Canonical static build: dist/ with', manifestFiles.length, 'files;',
+  missingPinned.length ? 'missing pinned: ' + missingPinned.map(f => f.path).join(', ')
+    : 'no pinned inputs missing');

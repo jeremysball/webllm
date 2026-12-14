@@ -331,6 +331,10 @@ const fixedOutput = 9; // prefill emits first logits; then eight measured steps
 const int4Slots = 544; // short Chat uses 32 prompt tokens + 512 output slots, rounded to 1,024
 
 async function cachedFP16(source, signal) {
+  // Empty catalog (build without the FP16 export): report "not cached"
+  // so callers show their Prepare-model recovery error instead of a
+  // reader that can only fail later.
+  if (!modelFiles.length) return undefined;
   const cache = await globalThis.caches.open('k2-onnx-export-v1');
   const saved = new Map();
   for (const file of modelFiles) {

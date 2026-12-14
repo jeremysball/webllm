@@ -106,6 +106,10 @@ test('interrupted saves resume, slow transfers report bytes, and Linux boots aft
   await page.getByRole('link', { name: 'Retry' }).click();
   const partial = () => page.waitForFunction(() => document.querySelector('#offline-status')?.textContent.startsWith('App saved. Offline files incomplete'), null, { timeout: transferDelay + 20_000 });
   await partial();
+  // Details are on demand now: hidden until the user asks, never
+  // auto-revealed by a background failure/retry.
+  assert.equal(await page.locator("#offline-detail").isHidden(), true);
+  await page.getByRole('link', { name: 'Details' }).click();
   assert.match(await page.locator("#offline-detail").textContent(), /wllama.wasm.*503/);
   assert.doesNotMatch(await page.locator("#offline-status").textContent(), /wllama.wasm.*503/);
   assert.equal(requests.filter(path => path.endsWith('/icon-192.png')).length, shellRequests);

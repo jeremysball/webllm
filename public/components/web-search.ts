@@ -6,16 +6,16 @@
 import { LitElement, css, html } from 'lit';
 import type { TemplateResult } from 'lit';
 import {
-  SEARCH_HOME_URL, searchWeb,
+  providerHomeUrl, searchWeb,
 } from './web-search-client.js';
 import type {
-  SearchOutcome, SearchResultItem,
+  SearchOutcome, SearchProvider, SearchResultItem,
 } from './web-search-client.js';
 
 type SearchPhase =
   | { phase: 'idle' }
   | { phase: 'searching' }
-  | { phase: 'error'; message: string }
+  | { phase: 'error'; message: string; link?: string }
   | {
     phase: 'done';
     results: readonly SearchResultItem[];
@@ -26,15 +26,18 @@ export class WebllmWebSearch extends LitElement {
   static override properties = {
     open: { attribute: false },
     phase: { attribute: false },
+    provider: { attribute: false },
   };
   declare open: boolean;
   declare phase: SearchPhase;
+  declare provider: SearchProvider;
   private controller: AbortController | undefined;
 
   constructor() {
     super();
     this.open = false;
     this.phase = { phase: 'idle' };
+    this.provider = 'duckduckgo';
   }
 
   static override styles = css`
@@ -143,20 +146,27 @@ export class WebllmWebSearch extends LitElement {
     event.preventDefault();
     const target = event.currentTarget;
     if (!(target instanceof HTMLFormElement)) return;
-    const value = new FormData(target).get('q');
+    const form = new FormData(target);
+    const value = form.get('q');
     const query = typeof value === 'string' ? value : '';
+    const chosen = form.get('provider');
+    this.provider = chosen === 'wikipedia'
+      ? 'wikipedia' : 'duckduckgo';
     this.controller?.abort();
     const controller = new AbortController();
     this.controller = controller;
     this.phase = { phase: 'searching' };
     const outcome: SearchOutcome = await searchWeb(query, {
       signal: controller.signal,
+      provider: this.provider,
     });
     if (this.controller !== controller) return;
     this.controller = undefined;
     this.phase = outcome.ok
       ? { phase: 'done', results: outcome.results, link: outcome.link }
-      : { phase: 'error', message: outcome.message };
+      : outcome.kind === 'external'
+        ? { phase: 'error', message: outcome.message, link: outcome.link }
+        : { phase: 'error', message: outcome.message };
   }
 
   override disconnectedCallback(): void {
@@ -173,7 +183,9 @@ export class WebllmWebSearch extends LitElement {
         <p class="status">No usable results found.</p>
         <p>
           <a class="home-link" href=${link} target="_blank"
-            rel="noopener noreferrer">View the search on You.com</a>
+            rel="noopener noreferrer">View the search on ${
+              this.provider === 'wikipedia'
+                ? 'Wikipedia' : 'DuckDuckGo'}</a>
         </p>`;
     }
     return html`
@@ -189,7 +201,9 @@ export class WebllmWebSearch extends LitElement {
       </ol>
       <p>
         <a class="home-link" href=${link} target="_blank"
-          rel="noopener noreferrer">View the search on You.com</a>
+          rel="noopener noreferrer">View the search on ${
+            this.provider === 'wikipedia'
+              ? 'Wikipedia' : 'DuckDuckGo'}</a>
       </p>`;
   }
 
@@ -214,6 +228,21 @@ export class WebllmWebSearch extends LitElement {
             <label class="sr-only" for="web-search-query">
               Web search query
             </label>
+            <label class="sr-only" for="web-search-provider">
+              Search provider
+            </label>
+            <select id="web-search-provider" name="provider"
+              .value=${this.provider}
+              @change=${(event: Event): void => {
+                if (!(event.currentTarget instanceof HTMLSelectElement)) {
+                  return;
+                }
+                this.provider = event.currentTarget.value === 'wikipedia'
+                  ? 'wikipedia' : 'duckduckgo';
+              }}>
+              <option value="duckduckgo">DuckDuckGo</option>
+              <option value="wikipedia">Wikipedia</option>
+            </select>
             <input id="web-search-query" name="q" type="search"
               maxlength="400" autocomplete="off" autocapitalize="off"
               placeholder="Search the web">
@@ -225,16 +254,25 @@ export class WebllmWebSearch extends LitElement {
               <button type="submit">Search</button>`}
           </form>
           <p class="note">
-            Uses <a href=${SEARCH_HOME_URL} target="_blank"
-              rel="noopener noreferrer">You.com</a>.
-            Only this query is sent; chat, files, and model stay
-            on this device.
+            Uses <a href=${providerHomeUrl(this.provider)} target="_blank"
+              rel="noopener noreferrer">${
+                this.provider === 'wikipedia'
+                  ? 'Wikipedia' : 'DuckDuckGo'}</a> directly in
+            this browser; if it blocks in-page results, you will be
+            offered an external search link instead.
+            Only this query is sent — never your chat or prompts;
+            chat, files, and model stay on this device.
           </p>
           ${phase.phase === 'searching' ? html`
             <p class="status" role="status">Searching…</p>` : ''}
           ${phase.phase === 'error' ? html`
             <p class="error" role="status">
-              Search unavailable: ${phase.message}</p>` : ''}
+              Search unavailable: ${phase.message}</p>
+            ${phase.link ? html`<p><a href=${phase.link}
+              target="_blank" rel="noopener noreferrer">Open results
+              on ${this.provider === 'wikipedia'
+                ? 'Wikipedia' : 'DuckDuckGo'}
+              (external site)</a></p>` : ''}` : ''}
           ${phase.phase === 'done'
             ? this.renderResults(phase.results, phase.link)
             : ''}

@@ -1,11 +1,23 @@
-export const SEARCH_ENDPOINT =
-  'https://tabrun-search.lordxarus.workers.dev/api/search';
-export const SEARCH_HOME_URL = 'https://you.com';
+// Browser-only web search (brief §3): no search Worker, no proxy, no
+// account or private key. The browser fetches DuckDuckGo's public HTML
+// results page directly and parses it locally. If the provider blocks
+// in-page requests (CORS/network), the outcome is an explicit
+// 'external' failure carrying a clearly-labelled external search link
+// — never a proxy, and never a claim that external results are
+// integrated citations.
+export const SEARCH_HOME_URL = 'https://duckduckgo.com';
+export const WIKIPEDIA_HOME_URL = 'https://en.wikipedia.org';
+
+export type SearchProvider = 'duckduckgo' | 'wikipedia';
+
+export function providerHomeUrl(provider: SearchProvider): string {
+  return provider === 'wikipedia' ? WIKIPEDIA_HOME_URL : SEARCH_HOME_URL;
+}
+export const SEARCH_ENDPOINT = 'https://html.duckduckgo.com/html/';
 
 const MAX_QUERY_LENGTH = 400;
 const MAX_RESULTS = 8;
 const SNIPPET_LENGTH = 280;
-const ERROR_MESSAGE_LENGTH = 200;
 const DEFAULT_TIMEOUT_MS = 10_000;
 const VALIDATION_MESSAGE =
   'Choose a provider and enter a query of up to 400 characters.';
@@ -25,36 +37,45 @@ export type SearchOutcome =
   | {
     readonly ok: false;
     readonly kind:
-      | 'validation' | 'rate-limit' | 'offline'
+      | 'validation' | 'rate-limit'
       | 'timeout' | 'cancelled' | 'error';
     readonly message: string;
+  }
+  | {
+    // Embedded results could not be loaded in-page; `link` opens the
+    // same search on the provider's own site. Labelled external in UI.
+    readonly ok: false;
+    readonly kind: 'external';
+    readonly message: string;
+    readonly link: string;
   };
-
-type FailureKind = Extract<SearchOutcome, { ok: false }>['kind'];
 
 export interface SearchOptions {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
+  readonly provider?: SearchProvider;
 }
 
-type Message = Readonly<Record<string, unknown>>;
+const entities: Readonly<Record<string, string>> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+};
 
-const parseJson: (text: string) => unknown = JSON.parse;
-
-function isRecord(value: unknown): value is Message {
-  return typeof value === 'object' && value !== null;
+function decodeEntities(value: string): string {
+  return value.replace(/&(amp|lt|gt|quot|apos|nbsp|#(?:[0-9]+|x[\da-f]+));/gi,
+    (entity, name: string) => {
+      const named = entities[name.toLowerCase()];
+      if (named !== undefined) return named;
+      const code = Number.parseInt(
+        name.startsWith('#x') || name.startsWith('#X')
+          ? name.slice(2) : name.slice(1),
+        name.startsWith('#x') || name.startsWith('#X') ? 16 : 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : entity;
+    });
 }
 
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
-
-function parseJsonSafe(text: string): unknown {
-  try {
-    return parseJson(text);
-  } catch {
-    return undefined;
-  }
+function textOf(value: string): string {
+  return decodeEntities(value.replace(/<[^>]*>/g, ''))
+    .replace(/\s+/g, ' ').trim();
 }
 
 export function safeHttpUrl(raw: string): string | undefined {
@@ -71,13 +92,73 @@ export function safeHttpUrl(raw: string): string | undefined {
   return url.href;
 }
 
-export function buildSearchUrl(query: string): string | undefined {
+function trimmedQuery(query: string): string | undefined {
   const trimmed = query.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_QUERY_LENGTH) {
-    return undefined;
+  return trimmed.length === 0 || trimmed.length > MAX_QUERY_LENGTH
+    ? undefined : trimmed;
+}
+
+export function buildSearchUrl(
+  query: string, provider: SearchProvider = 'duckduckgo',
+): string | undefined {
+  const trimmed = trimmedQuery(query);
+  if (trimmed === undefined) return undefined;
+  if (provider === 'wikipedia') {
+    // Wikipedia's API is CORS-enabled (origin=*): integrated results
+    // load in-page. Only the query is sent — no chat or prompt text.
+    return WIKIPEDIA_HOME_URL + '/w/api.php?action=query&list=search' +
+      '&format=json&origin=*&srlimit=8&srsearch=' +
+      encodeURIComponent(trimmed);
   }
-  const params = new URLSearchParams({ provider: 'you', query: trimmed });
-  return SEARCH_ENDPOINT + '?' + params.toString();
+  return SEARCH_ENDPOINT + '?q=' + encodeURIComponent(trimmed);
+}
+
+// User-facing provider search URL (opens on the provider itself).
+export function externalSearchUrl(
+  query: string, provider: SearchProvider = 'duckduckgo',
+): string | undefined {
+  const trimmed = trimmedQuery(query);
+  if (trimmed === undefined) return undefined;
+  if (provider === 'wikipedia') {
+    return WIKIPEDIA_HOME_URL + '/w/index.php?search=' +
+      encodeURIComponent(trimmed);
+  }
+  return SEARCH_HOME_URL + '/?q=' + encodeURIComponent(trimmed);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+export function parseWikipediaResults(
+  data: unknown,
+): {kind: 'results'; results: SearchResultItem[]} |
+  {kind: 'unrecognized'} {
+  const root = isRecord(data) ? data['query'] : undefined;
+  const list = isRecord(root) ? root['search'] : undefined;
+  if (!isUnknownArray(list)) return {kind: 'unrecognized'};
+  const results: SearchResultItem[] = [];
+  for (const entry of list) {
+    if (!isRecord(entry)) continue;
+    const title: unknown = entry['title'];
+    const snippet: unknown = entry['snippet'];
+    if (typeof title !== 'string' || !title) continue;
+    const url = safeHttpUrl(WIKIPEDIA_HOME_URL + '/wiki/' +
+      encodeURIComponent(title.replace(/ /g, '_')));
+    if (!url) continue;
+    results.push({
+      title,
+      url,
+      snippet: typeof snippet === 'string'
+        ? textOf(snippet).slice(0, SNIPPET_LENGTH) : '',
+    });
+    if (results.length >= MAX_RESULTS) break;
+  }
+  return {kind: 'results', results};
 }
 
 function hostnameLabel(url: string): string {
@@ -125,244 +206,132 @@ function finalize(items: SearchResultItem[]): SearchResultItem[] {
   return results;
 }
 
-function nestedResults(parsed: unknown): SearchResultItem[] | undefined {
-  if (!isRecord(parsed)) return undefined;
-  const resultsField: unknown = parsed['results'];
-  if (!isRecord(resultsField)) return undefined;
-  const web: unknown = resultsField['web'];
-  if (!isUnknownArray(web)) return undefined;
-  const items: SearchResultItem[] = [];
-  for (const entry of web) {
-    if (!isRecord(entry)) continue;
-    const rawUrl: unknown = entry['url'];
-    if (typeof rawUrl !== 'string') continue;
-    const rawTitle: unknown = entry['title'];
-    const rawSnippets: unknown = entry['snippets'];
-    const snippet = isUnknownArray(rawSnippets)
-      ? rawSnippets.flatMap((part) =>
-        typeof part === 'string' ? [part] : []).join(' ')
-      : '';
-    const item = makeItem(
-      rawUrl,
-      typeof rawTitle === 'string' ? rawTitle : undefined,
-      snippet,
-    );
-    if (item !== undefined) items.push(item);
-  }
-  return items;
-}
-
-interface JsonStringToken {
-  readonly value: string;
-  readonly end: number;
-}
-
-function readJsonString(
-  text: string,
-  quoteStart: number,
-): JsonStringToken | undefined {
-  let index = quoteStart + 1;
-  while (index < text.length) {
-    const char = text[index];
-    if (char === '\\') {
-      index += 2;
-      continue;
-    }
-    if (char === '"') {
-      const parsed = parseJsonSafe(text.slice(quoteStart, index + 1));
-      return typeof parsed === 'string'
-        ? { value: parsed, end: index + 1 }
-        : undefined;
-    }
-    index += 1;
-  }
-  return undefined;
-}
-
-interface KeyMatch {
-  readonly keyAt: number;
-  readonly valueAt: number;
-}
-
-function findKeyMatch(
-  text: string,
-  key: string,
-  from: number,
-  requireString: boolean,
-): KeyMatch | undefined {
-  const needle = '"' + key + '"';
-  let index = text.indexOf(needle, from);
-  while (index !== -1) {
-    let cursor = index + needle.length;
-    while (text[cursor] === ' ' || text[cursor] === '\t') cursor += 1;
-    if (text[cursor] !== ':') {
-      index = text.indexOf(needle, cursor);
-      continue;
-    }
-    cursor += 1;
-    while (text[cursor] === ' ' || text[cursor] === '\t'
-      || text[cursor] === '\n') {
-      cursor += 1;
-    }
-    if (!requireString || text[cursor] === '"') {
-      return { keyAt: index, valueAt: cursor };
-    }
-    index = text.indexOf(needle, cursor);
-  }
-  return undefined;
-}
-
-function salvageSnippets(segment: string): string {
-  const match = findKeyMatch(segment, 'snippets', 0, false);
-  if (match === undefined || segment[match.valueAt] !== '[') return '';
-  let cursor = match.valueAt + 1;
-  const parts: string[] = [];
-  for (;;) {
-    while (cursor < segment.length
-      && ' \t\n,'.includes(segment[cursor] ?? '')) {
-      cursor += 1;
-    }
-    if (segment[cursor] !== '"') break;
-    const token = readJsonString(segment, cursor);
-    if (token === undefined) break;
-    parts.push(token.value);
-    cursor = token.end;
-  }
-  return parts.join(' ');
-}
-
-function salvageJsonResults(text: string): SearchResultItem[] {
-  const items: SearchResultItem[] = [];
-  let from = 0;
-  for (;;) {
-    const urlMatch = findKeyMatch(text, 'url', from, true);
-    if (urlMatch === undefined) break;
-    const urlToken = readJsonString(text, urlMatch.valueAt);
-    if (urlToken === undefined) break;
-    const nextMatch = findKeyMatch(text, 'url', urlToken.end, true);
-    const segment = text.slice(
-      urlToken.end,
-      nextMatch?.keyAt ?? text.length,
-    );
-    const titleMatch = findKeyMatch(segment, 'title', 0, true);
-    const titleToken = titleMatch === undefined
-      ? undefined
-      : readJsonString(segment, titleMatch.valueAt);
-    const item = makeItem(
-      urlToken.value,
-      titleToken?.value,
-      salvageSnippets(segment),
-    );
-    if (item !== undefined) items.push(item);
-    if (nextMatch === undefined || items.length >= MAX_RESULTS) break;
-    from = nextMatch.keyAt;
-  }
-  return items;
-}
-
-function textResults(content: string): SearchResultItem[] {
-  const items: SearchResultItem[] = [];
-  let pendingTitle: string | undefined;
-  let currentUrl: string | undefined;
-  let currentTitle: string | undefined;
-  const snippetParts: string[] = [];
-  const flush = (): void => {
-    if (currentUrl !== undefined) {
-      const item = makeItem(currentUrl, currentTitle, snippetParts.join(' '));
-      if (item !== undefined) items.push(item);
-    }
-    currentUrl = undefined;
-    currentTitle = undefined;
-    snippetParts.length = 0;
-  };
-  const lines = content.split('\n')
-    .map((rawLine) => rawLine.trim())
-    .filter((line) => line !== '');
-  const urlLines = lines.map((line) =>
-    !/\s/.test(line) ? safeHttpUrl(line) : undefined);
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? '';
-    const urlOnly = urlLines[index];
-    if (urlOnly !== undefined) {
-      flush();
-      currentUrl = urlOnly;
-      currentTitle = pendingTitle;
-      pendingTitle = undefined;
-      continue;
-    }
-    if (urlLines[index + 1] !== undefined) {
-      flush();
-      pendingTitle = line;
-      continue;
-    }
-    if (currentUrl !== undefined) {
-      snippetParts.push(line);
-      continue;
-    }
-    const token = line.split(/\s+/).find((part) =>
-      safeHttpUrl(part) !== undefined);
-    if (token !== undefined) {
-      const item = makeItem(token, pendingTitle, line.replace(token, ''));
-      if (item !== undefined) items.push(item);
-      pendingTitle = undefined;
-      continue;
-    }
-    pendingTitle = line;
-  }
-  flush();
-  return items;
-}
-
-export function parseSearchContent(
-  content: string,
-): readonly SearchResultItem[] {
-  const trimmed = content.trim();
-  if (trimmed === '') return [];
-  if (trimmed.startsWith('{')) {
-    const parsed = parseJsonSafe(trimmed);
-    const complete = parsed === undefined
-      ? undefined
-      : nestedResults(parsed);
-    return finalize(complete ?? salvageJsonResults(trimmed));
-  }
-  return finalize(textResults(content));
-}
-
-function failure(kind: FailureKind, message: string): SearchOutcome {
-  return { ok: false, kind, message };
-}
-
-async function serverErrorMessage(response: Response): Promise<string> {
+function resultURL(href: string | undefined, base: string): string | undefined {
+  if (!href) return undefined;
+  let link: URL;
   try {
-    const parsed = parseJsonSafe(await response.text());
-    if (isRecord(parsed)) {
-      const message: unknown = parsed['error'];
-      if (typeof message === 'string' && message.trim() !== '') {
-        return message.trim().slice(0, ERROR_MESSAGE_LENGTH);
-      }
-    }
+    link = new URL(decodeEntities(href), base);
   } catch {
-    // Fall through to the status based message.
+    return undefined;
   }
-  return '';
+  const redirect = (link.hostname === 'duckduckgo.com' ||
+    link.hostname === 'html.duckduckgo.com') && link.pathname === '/l/';
+  let url = link;
+  if (redirect) {
+    const target = link.searchParams.get('uddg');
+    if (!target) return undefined;
+    try {
+      url = new URL(target);
+    } catch {
+      return undefined;
+    }
+  } else if (!/^(?:https?:)?\/\//i.test(href.trim())) {
+    return undefined;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
+  if (url.username !== '' || url.password !== '') return undefined;
+  return url.href;
+}
+
+export type HtmlParse =
+  | { readonly kind: 'results'; readonly results: readonly SearchResultItem[] }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'challenge' }
+  | { readonly kind: 'unrecognized' };
+
+// Parse DuckDuckGo HTML results locally (title anchors + snippets).
+// Regex tag scan, mirroring the former server parser's behaviour but
+// running entirely in the browser over the already-fetched page.
+export function parseHtmlResults(html: string, base: string): HtmlParse {
+  const items: SearchResultItem[] = [];
+  let pending: { title: string; url: string } | undefined;
+  let noResults = false;
+  for (const match of html.matchAll(
+    /<!--[\s\S]*?-->|<(a|div|form)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi)) {
+    if (!match[1]) continue;
+    const attrs: Record<string, string> = {};
+    for (const [, name, double, single, bare] of
+      (match[2] ?? '').matchAll(
+        /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+      if (!name) continue;
+      const key = name.toLowerCase();
+      attrs[key] ??= double ?? single ?? bare ?? '';
+    }
+    const tag = match[1].toLowerCase();
+    const classes = (attrs['class'] ?? '').split(/\s+/);
+    if ((tag === 'form' && (attrs['id'] === 'challenge-form' ||
+        /\/anomaly\.js(?:[?#]|$)/.test(attrs['action'] ?? ''))) ||
+        classes.includes('anomaly-modal__modal')) {
+      return {kind: 'challenge'};
+    }
+    if (classes.includes('no-results') ||
+        classes.includes('result--no-result')) {
+      noResults = true;
+    }
+    if (tag !== 'a') continue;
+    const end = match.index + match[0].length;
+    const close = /<\/a\s*>/gi;
+    close.lastIndex = end;
+    const closing = close.exec(html);
+    if (!closing) continue;
+    const label = textOf(html.slice(end, closing.index));
+    if (!label) continue;
+    if (classes.includes('result__snippet')) {
+      if (pending) {
+        const item = makeItem(pending.url, pending.title, label);
+        if (item) items.push(item);
+        pending = undefined;
+      }
+      continue;
+    }
+    if (classes.includes('result__a')) {
+      if (pending) {
+        const item = makeItem(pending.url, pending.title, '');
+        if (item) items.push(item);
+      }
+      const url = resultURL(attrs['href'], base);
+      pending = url ? {title: label, url} : undefined;
+    }
+  }
+  if (pending) {
+    const item = makeItem(pending.url, pending.title, '');
+    if (item) items.push(item);
+  }
+  if (items.length) return {kind: 'results', results: finalize(items)};
+  return noResults ? {kind: 'none'} : {kind: 'unrecognized'};
+}
+
+function externalFailure(
+  query: string, message: string, provider: SearchProvider,
+): SearchOutcome {
+  const link = externalSearchUrl(query, provider) ??
+    providerHomeUrl(provider);
+  return {ok: false, kind: 'external', message, link};
+}
+
+function providerName(provider: SearchProvider): string {
+  return provider === 'wikipedia' ? 'Wikipedia' : 'DuckDuckGo';
 }
 
 export async function searchWeb(
   query: string,
   options: SearchOptions = {},
 ): Promise<SearchOutcome> {
-  const url = buildSearchUrl(query);
-  if (url === undefined) return failure('validation', VALIDATION_MESSAGE);
+  const provider: SearchProvider = options.provider ?? 'duckduckgo';
+  const url = buildSearchUrl(query, provider);
+  if (url === undefined) {
+    return {ok: false, kind: 'validation', message: VALIDATION_MESSAGE};
+  }
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const controller = new AbortController();
   const callerSignal: AbortSignal | undefined = options.signal;
-  const timeoutState: { timedOut: boolean } = { timedOut: false };
+  const timeoutState: { timedOut: boolean } = {timedOut: false};
   const onCallerAbort = (): void => {
     controller.abort();
   };
   if (callerSignal !== undefined) {
     if (callerSignal.aborted) controller.abort();
-    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    else callerSignal.addEventListener('abort', onCallerAbort, {once: true});
   }
   const timer = setTimeout(() => {
     timeoutState.timedOut = true;
@@ -376,56 +345,85 @@ export async function searchWeb(
     });
   } catch (error) {
     if (timeoutState.timedOut) {
-      return failure('timeout', 'Search timed out. Try again.');
+      return {
+        ok: false, kind: 'timeout', message: 'Search timed out. Try again.',
+      };
     }
     if (callerSignal?.aborted === true) {
-      return failure('cancelled', 'Search cancelled.');
+      return {ok: false, kind: 'cancelled', message: 'Search cancelled.'};
     }
     if (error instanceof TypeError) {
-      return failure(
-        'offline',
-        'You are offline. Web search needs a connection; '
-          + 'local chat still works offline.',
-      );
+      // Offline and CORS-blocked fetches both surface as TypeError;
+      // do not guess which — say both, and offer the external link.
+      // Local chat still works offline.
+      return externalFailure(query,
+        'This browser could not load embedded search results ' +
+        '(you may be offline, or the provider blocks in-page ' +
+        'requests). Open the search on ' + providerName(provider) +
+        ' instead; that is an external site, not embedded results. ' +
+        'Local chat still works offline.', provider);
     }
-    return failure('error', 'Search failed. Try again.');
+    return {ok: false, kind: 'error', message: 'Search failed. Try again.'};
   } finally {
     clearTimeout(timer);
     callerSignal?.removeEventListener('abort', onCallerAbort);
   }
   if (!response.ok) {
     if (response.status === 429) {
-      return failure(
-        'rate-limit',
-        'Search rate limit reached. Wait about a minute, then try again.',
-      );
+      return {
+        ok: false, kind: 'rate-limit',
+        message: 'Search rate limit reached. Wait about a minute, ' +
+          'then try again.',
+      };
     }
-    const serverMessage = await serverErrorMessage(response);
-    if (response.status === 400) {
-      return failure('validation', serverMessage || VALIDATION_MESSAGE);
+    if (response.status === 403 && provider === 'duckduckgo') {
+      return externalFailure(query,
+        'DuckDuckGo wants human verification before showing results ' +
+        'in-page. Open the search on DuckDuckGo instead; that is an ' +
+        'external site, not embedded results.', provider);
     }
-    return failure(
-      'error',
-      serverMessage || 'Search failed (HTTP ' + String(response.status)
-        + '). Try again.',
-    );
+    return {
+      ok: false, kind: 'error',
+      message: 'Search failed (HTTP ' + String(response.status) +
+        '). Try again.',
+    };
   }
-  const parsed = parseJsonSafe(await response.text());
-  if (!isRecord(parsed)) return failure('error', 'Search failed. Try again.');
-  const rawError: unknown = parsed['error'];
-  if (typeof rawError === 'string' && rawError.trim() !== '') {
-    return failure(
-      'error',
-      rawError.trim().slice(0, ERROR_MESSAGE_LENGTH),
-    );
+  const link = externalSearchUrl(query, provider) ??
+    providerHomeUrl(provider);
+  if (provider === 'wikipedia') {
+    let data: unknown;
+    try {
+      const payload: {json(): Promise<unknown>} = response;
+      data = await payload.json();
+    } catch {
+      return {ok: false, kind: 'error',
+        message: 'Wikipedia returned unreadable results. Try again.'};
+    }
+    const parsed = parseWikipediaResults(data);
+    if (parsed.kind === 'unrecognized') {
+      return externalFailure(query,
+        'Wikipedia returned a response this browser could not read ' +
+        'as results. Open the search on Wikipedia instead; that is ' +
+        'an external site, not embedded results.', provider);
+    }
+    return {ok: true, results: parsed.results, link};
   }
-  const content: unknown = parsed['content'];
-  if (typeof content !== 'string') {
-    return failure('error', 'Search failed. Try again.');
+  const parsed = parseHtmlResults(await response.text(), url);
+  if (parsed.kind === 'challenge') {
+    return externalFailure(query,
+      'DuckDuckGo requires human verification before showing results ' +
+      'in-page. Open the search on DuckDuckGo instead; that is an ' +
+      'external site, not embedded results.', provider);
   }
-  const rawLink: unknown = parsed['link'];
-  const link = typeof rawLink === 'string'
-    ? safeHttpUrl(rawLink) ?? SEARCH_HOME_URL
-    : SEARCH_HOME_URL;
-  return { ok: true, results: parseSearchContent(content), link };
+  if (parsed.kind === 'unrecognized') {
+    return externalFailure(query,
+      'The search provider returned a page this browser could not ' +
+      'read as results. Open the search on DuckDuckGo instead; that ' +
+      'is an external site, not embedded results.', provider);
+  }
+  return {
+    ok: true,
+    results: parsed.kind === 'results' ? parsed.results : [],
+    link,
+  };
 }

@@ -6,7 +6,7 @@ export default defineConfig([
     files: [
       'public/components/**/*.ts',
       'public/pwa.ts',
-      'worker/tabrun-search/**/*.ts',
+      'public/offline-retry.ts',
     ],
     extends: [tseslint.configs.strictTypeChecked],
     languageOptions: { parserOptions: { project: ['./tsconfig.json', './public/components/omp-native/tsconfig.json'] } },

@@ -15,7 +15,7 @@
   "include": [
     "public/components/**/*.ts",
     "public/pwa.ts",
-    "worker/tabrun-search/index.ts"
+    "public/offline-retry.ts"
   ],
   "exclude": ["public/components/omp-native/**"]
 }

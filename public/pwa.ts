@@ -1,3 +1,7 @@
+import {
+  MAX_SILENT_RETRIES, silentRetryDelayMs,
+} from './offline-retry.js';
+
 interface InstallPromptEvent extends Event {
   prompt(): Promise<void>;
 }
@@ -15,12 +19,6 @@ function query(selector: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(selector);
   if (!element) throw new Error(`Missing element: ${selector}`);
   return element;
-}
-
-function parentOf(element: HTMLElement): HTMLElement {
-  const parent = element.parentElement;
-  if (!parent) throw new Error('Missing parent element');
-  return parent;
 }
 
 function isInstallPrompt(event: Event): event is InstallPromptEvent {
@@ -86,6 +84,7 @@ const offlineStatus = document.querySelector<HTMLElement>(
   '#offline-status');
 const offlineReady = query('#offline-ready');
 const offlineDetail = query('#offline-detail');
+const offlineDetailToggle = query('#offline-detail-toggle');
 const updateStatus = document.querySelector<HTMLElement>(
   '#update-status');
 const pageRelease = document.querySelector<HTMLMetaElement>(
@@ -186,6 +185,9 @@ if (location.pathname !== appBaseNoSlash && offlineStatus) {
     const workerURL = new URL('sw.js', scope).href;
     let checking = false;
     let settled = false;
+    let failed = false;
+    let silentAttempts = 0;
+    let reportProgress = true;
     let retry: TimerHandle | undefined;
     let lastUpdate = -Infinity;
     let updating = false;
@@ -199,17 +201,36 @@ if (location.pathname !== appBaseNoSlash && offlineStatus) {
     const latestLink = document.querySelector<HTMLAnchorElement>(
       '#open-latest');
     updateActions.hidden = false;
+    // Zero movement (brief §7): status DOM is written only when the
+    // value actually changes, and the offline status element is never
+    // moved between parents. Unchanged status = zero mutations.
+    function setStatusText(text: string): void {
+      if (status.textContent !== text) status.textContent = text;
+    }
+    function show(element: HTMLElement): void {
+      if (element.hidden) element.hidden = false;
+    }
+    function hide(element: HTMLElement): void {
+      if (!element.hidden) element.hidden = true;
+    }
     function updateMessage(text: string, escape = false): void {
       if (!updateStatus) return;
       const destination = escape || updateReady ? appNotices : statusPanel;
+      const linkHidden = !escape && !updateReady;
+      if (updateStatus.parentElement === destination &&
+        updateStatus.textContent === text && !updateStatus.hidden &&
+        (!latestLink || latestLink.hidden === linkHidden) &&
+        updateNoticeActions.hidden === linkHidden) {
+        return;
+      }
       if (updateStatus.parentElement !== destination) {
         destination.insertBefore(updateStatus, destination === appNotices ?
           updateNoticeActions : destination.firstChild);
       }
-      updateStatus.textContent = text;
+      if (updateStatus.textContent !== text) updateStatus.textContent = text;
       updateStatus.hidden = false;
-      if (latestLink) latestLink.hidden = !escape && !updateReady;
-      updateNoticeActions.hidden = !escape && !updateReady;
+      if (latestLink) latestLink.hidden = linkHidden;
+      updateNoticeActions.hidden = linkHidden;
     }
     async function controllerVersion(): Promise<string | undefined> {
       const current = workers.controller;
@@ -256,8 +277,9 @@ if (location.pathname !== appBaseNoSlash && offlineStatus) {
     });
     const mib = (bytes: number): string => (bytes / 1024 ** 2).toFixed(1);
     function progress(label: string, data: ProgressData): void {
-      status.textContent = label + ' \u00b7 ' + mib(data.loaded) +
-        ' / ' + mib(data.total) + ' MiB';
+      if (!reportProgress) return;
+      setStatusText(label + ' \u00b7 ' + mib(data.loaded) +
+        ' / ' + mib(data.total) + ' MiB');
     }
     // A first navigation or a hard refresh can be in scope without a
     // controller. Confirm the activated registration directly then.
@@ -310,22 +332,64 @@ if (location.pathname !== appBaseNoSlash && offlineStatus) {
         }
       });
     }
-    async function check(): Promise<void> {
+    // One stable failure notice: established once, in place, with
+    // Retry + Details controls. Automatic recovery after that is
+    // silent (no DOM writes at all while an attempt runs, none on a
+    // repeated failure) and bounded; only a real transition to ready
+    // changes the notice, exactly once. Details stay hidden until the
+    // user asks for them, and are never auto-hidden again.
+    function scheduleSilentRetry(): void {
+      clearTimeout(retry);
+      if (silentAttempts >= MAX_SILENT_RETRIES) return;
+      const delay = silentRetryDelayMs(silentAttempts);
+      if (delay === null) return;
+      retry = setTimeout(() => {
+        void check();
+      }, delay);
+    }
+    function enterFailedState(detail: string, shellSaved: boolean): void {
+      if (status.dataset.state !== 'error') status.dataset.state = 'error';
+      setStatusText(shellSaved ?
+        'App saved. Offline files incomplete.' : 'Offline setup paused.');
+      const text = 'Offline setup details: ' + detail;
+      if (offlineDetail.textContent !== text) offlineDetail.textContent = text;
+      show(retryLink);
+      show(offlineDetailToggle);
+      if (!failed) {
+        failed = true;
+        silentAttempts = 0;
+      }
+      scheduleSilentRetry();
+    }
+    function enterReadyState(): void {
+      settled = true;
+      failed = false;
+      clearTimeout(retry);
+      offlineReady.hidden = false;
+      setStatusText(offlineReady.textContent);
+      if (status.dataset.state !== 'ready') status.dataset.state = 'ready';
+      hide(retryLink);
+      hide(offlineDetailToggle);
+      hide(offlineDetail);
+    }
+    async function check(manual = false): Promise<void> {
       if (checking || settled) return;
       checking = true;
       clearTimeout(retry);
-      if (parentOf(parentOf(status)) !== statusPanel) {
-        statusPanel.prepend(parentOf(status));
+      // Automatic attempts after a failure are silent; a manual Retry
+      // click is foreground work and may report progress.
+      const silent = failed && !manual;
+      reportProgress = !silent;
+      if (!silent && status.dataset.state !== 'working') {
+        status.dataset.state = 'working';
       }
-      retryLink.hidden = true;
-      status.dataset.state = 'working';
-      offlineDetail.hidden = true;
+      if (manual) silentAttempts = 0;
       let shellSaved = false;
       try {
         let worker = workers.controller?.scriptURL === workerURL ?
           workers.controller : undefined;
         if (!worker) {
-          status.textContent = 'Checking offline installation\u2026';
+          if (!silent) setStatusText('Checking offline installation\u2026');
           let registration = await deadline(
             workers.getRegistration(scope), 15_000);
           if (registration?.scope !== scope ||
@@ -339,48 +403,55 @@ if (location.pathname !== appBaseNoSlash && offlineStatus) {
         }
         const release = await askWorker(worker, 'offline-release');
         if (release !== pageRelease) {
-          status.dataset.state = 'error';
-          status.textContent =
-            'A different app version is saved. Reload to open it.';
+          if (status.dataset.state !== 'error') status.dataset.state = 'error';
+          setStatusText('A different app version is saved. Reload to open it.');
           retryLink.textContent = 'Reload';
-          appNotices.prepend(parentOf(status));
-          retryLink.hidden = false;
+          show(retryLink);
           settled = true;
           return;
         }
         shellSaved = true;
-        status.textContent = 'Checking saved app files\u2026';
+        if (!silent) setStatusText('Checking saved app files\u2026');
         const result = await askWorker(worker, 'save-runtime-progress',
-          data => {
+          silent ? undefined : data => {
             progress('Saving offline files', data);
           });
         const saved = typeof result === 'object' && result !== null &&
           'ready' in result && result.ready === true;
         if (!saved) throw new Error('some app files are missing');
-        offlineReady.hidden = false;
-        status.textContent = offlineReady.textContent;
-        status.dataset.state = 'ready';
-        settled = true;
+        enterReadyState();
       } catch (error) {
-        status.dataset.state = 'error';
-        status.textContent = shellSaved ?
-          'App saved. Offline files incomplete.' : 'Offline setup paused.';
-        appNotices.prepend(parentOf(status));
         const detail = error instanceof Error ? error.message : String(error);
-        offlineDetail.textContent = 'Offline setup details: ' + detail;
-        offlineDetail.hidden = false;
-        retryLink.hidden = false;
-        retry = setTimeout(() => {
-          void check();
-        }, 20_000);
+        if (failed) {
+          // Repeated silent failure: update hidden detail text only if
+          // it changed; the visible notice does not cycle or move.
+          // (A shellSaved transition is a real change and updates once.)
+          setStatusText(shellSaved ?
+            'App saved. Offline files incomplete.' : 'Offline setup paused.');
+          const text = 'Offline setup details: ' + detail;
+          if (offlineDetail.textContent !== text) {
+            offlineDetail.textContent = text;
+          }
+          silentAttempts++;
+          scheduleSilentRetry();
+        } else {
+          enterFailedState(detail, shellSaved);
+        }
       } finally {
         checking = false;
+        reportProgress = true;
       }
     }
     retryLink.addEventListener('click', event => {
       if (settled) return;
       event.preventDefault();
-      void check();
+      void check(true);
+    });
+    offlineDetailToggle.addEventListener('click', event => {
+      event.preventDefault();
+      offlineDetail.hidden = !offlineDetail.hidden;
+      offlineDetailToggle.setAttribute('aria-expanded',
+        String(!offlineDetail.hidden));
     });
     async function checkForUpdate(force = false): Promise<void> {
       if (!navigator.onLine) {
@@ -455,8 +526,10 @@ if (location.pathname !== appBaseNoSlash && offlineStatus) {
       void check();
       void checkForUpdate();
     });
+    // Focus never re-runs offline setup: regaining focus must not
+    // flash, move, or reset anything. The 300s update poll stays
+    // separately gated inside checkForUpdate.
     window.addEventListener('focus', () => {
-      void check();
       void checkForUpdate();
     });
     setInterval(() => void checkForUpdate(), 300_000);

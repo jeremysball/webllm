@@ -1,4 +1,5 @@
 import { downloadFiles, fetchAsset } from './downloads.js';
+import { manifestFromFolder, manifestFromMirror } from './onnx-manifest.js';
 
 const preferencesKey = 'k2-onnx-source-v1';
 export const packedGitHubRef = '5be7df04c9fcadd130881f67889710cf7627ba09';
@@ -93,8 +94,52 @@ export async function openONNXAsset(source, path, signal, onVerified) {
   return new Response(await file.arrayBuffer());
 }
 
+// A build without the FP16 export has an empty catalog. The selected
+// source supplies the manifest instead: the unpacked folder's own
+// files, or a mirror's published manifest.json. Without either, fail
+// closed here (naming the missing inputs) rather than returning a
+// reader whose first lookup destructures undefined.
+export async function sourceManifest(source, catalog, signal) {
+  if (catalog?.length) return catalog;
+  if (source.local) {
+    return manifestFromFolder([...source.local.values()]);
+  }
+  if (source.base) {
+    const url = new URL('manifest.json', source.base);
+    let response;
+    try {
+      response = await fetch(url, { signal, credentials: 'omit' });
+    } catch (error) {
+      if (error instanceof TypeError && !signal?.aborted) {
+        throw new Error(`Could not reach ${source.base.host} for ` +
+          'manifest.json. Check the connection and mirror CORS ' +
+          'settings, then retry.', { cause: error });
+      }
+      throw error;
+    }
+    if (!response.ok) {
+      throw new Error(`No manifest.json at ${url.href}. Publish one ` +
+        '([{path, bytes}]) beside the FP16 files in the mirror ' +
+        'directory, or select the local folder source, then Prepare ' +
+        'model again.');
+    }
+    let data;
+    try { data = await response.json(); }
+    catch {
+      throw new Error(`The manifest at ${url.href} is not valid JSON. ` +
+        'Republish it beside the FP16 files, then Prepare model again.');
+    }
+    return manifestFromMirror(data);
+  }
+  throw new Error('K2 FP16 model files are missing from this build ' +
+    'and this source cannot supply them. In Models, select the ' +
+    'unpacked FP16 folder or a mirror directory with manifest.json, ' +
+    'choose Prepare model, then send again.');
+}
+
 export async function stageONNXFiles(source, files, onProgress, signal, preparation) {
   signal.throwIfAborted();
+  files = await sourceManifest(source, files, signal);
   const cache = await caches.open('k2-onnx-export-v1');
   // Cache keys belong to the app origin, not to a mirror or the service worker shell.
   const key = file => onnxCacheKey(source.id, file);
@@ -159,5 +204,12 @@ export async function stageONNXFiles(source, files, onProgress, signal, preparat
       idleTimeout: source.local ? undefined : (source.idleTimeout ?? 20_000),
     });
   }
-  return (path) => cache.match(key(manifest.get(path)));
+  return (path) => {
+    const file = manifest.get(path);
+    if (!file) {
+      throw new Error(path + ' is not part of this model. Prepare model ' +
+        'in Models for this source, then retry.');
+    }
+    return cache.match(key(file));
+  };
 }
