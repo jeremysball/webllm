@@ -131,9 +131,20 @@ export function webnnFallbackBlock(
 
 export function canTime(version, cases) {
   const rows = cases.filter(c => c.version === version && c.backend === 'wasm');
-  return corruptControlOk(rows) && ['int4','fp16deq'].every(kind =>
-    ['raw','norm'].every(variant => {
-      const matching = rows.filter(c => c.kind === kind && c.variant === variant);
-      return matching.length > 0 && matching.every(c => c.verdict === 'PASS');
+  const variants = ['raw', 'norm'];
+  if (!corruptControlOk(rows) ||
+      !variants.every(variant =>
+        rows.some(c => c.kind === 'int4corrupt' && c.variant === variant))) {
+    return false;
+  }
+  return ['seeded', 'int4', 'fp16deq'].every(kind =>
+    variants.every(variant => {
+      const repeats = new Set();
+      for (const c of rows) {
+        if (c.kind !== kind || c.variant !== variant) continue;
+        if (c.verdict !== 'PASS') return false;
+        if (Number.isInteger(c.repeat) && c.repeat > 0) repeats.add(c.repeat);
+      }
+      return repeats.size >= 2;
     }));
 }

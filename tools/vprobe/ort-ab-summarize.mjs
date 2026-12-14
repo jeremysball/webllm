@@ -14,6 +14,7 @@
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {canTime, corruptControlOk, p95} from './ort-ab.mjs';
+import {TAP_ORDER} from './matrix.mjs';
 import {median} from './reference.mjs';
 
 const args = process.argv.slice(2);
@@ -161,9 +162,17 @@ for (const file of await readdir(evidenceDir)) {
 const verdicts = [];
 for (const rec of cases.values()) {
   const taps = Object.values(rec.taps);
+  const incomplete = TAP_ORDER.filter(tap => {
+    const result = rec.taps[tap];
+    return !result || !['serialVsRefPass', 'batchVsRefPass', 'serialVsBatchPass']
+      .every(field => typeof result[field] === 'boolean');
+  });
+  if (incomplete.length) {
+    rec.blocked.push(`incomplete tap evidence: ${incomplete.join(', ')}`);
+  }
   const expectedFail = rec.kind === 'int4corrupt';
   let verdict;
-  if (rec.blocked.length || taps.length === 0) {
+  if (rec.blocked.length) {
     verdict = 'BLOCKED';
   } else if (taps.every(t => t.serialVsRefPass && t.batchVsRefPass)) {
     verdict = expectedFail ? 'INVALID (corrupt control passed)' : 'PASS';

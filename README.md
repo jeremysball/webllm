@@ -109,3 +109,11 @@ events per second after caching the glass sheets. A simultaneous build
 and test run brought it down to 33.7. Live CPU inference measured 58.4
 in one run and 49.2 under load. These traces measure browser work.
 Physical display cadence and touch latency still need device testing.
+
+### Experimental INT4 prompt batching
+
+The default processes one token at a time. Append `?prefill=32` to the
+app URL to try the causal 32-row WebNN path. Compilation or allocation
+failure can fall back to single-token execution. Check promptBatchSize
+in the diagnostic report. Compare identical inputs and weights before
+using timing results. Windows numerical parity remains unverified.

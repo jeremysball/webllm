@@ -125,15 +125,26 @@ test('summarizer reports corruptControlOk=false on empty/BLOCKED evidence', asyn
       firstDivergentSerial: -1, firstDivergentBatch: -1, taps: []}],
   }));
   assert.equal((await run('blocked.json')).corruptControlOk, false);
-  // A corrupt arm that ran and diverged from the reference: EXPECTED-FAIL.
-  await writeFile(join(dir, 'linux-stable-r1.json'), JSON.stringify({
+  // A complete corrupt arm that diverged from the reference is EXPECTED-FAIL.
+  const control = {
     env: {ort: '1.31.1'},
     summaries: [{kind: 'int4corrupt', variant: 'v1', repeat: 1,
       firstDivergentSerial: 0, firstDivergentBatch: 0,
-      taps: [{tap: 'v_pre', exactDiff: 3, exact: false,
-        serialVsRefPass: false, batchVsRefPass: true}]}],
-  }));
+      taps: ['normed', 'v_pre', 'v_new', 'present_value'].map(tap => ({
+        tap, exactDiff: 3, exact: false,
+        serialVsRefPass: tap !== 'v_pre', batchVsRefPass: true,
+        serialVsBatchPass: true,
+      }))}],
+  };
+  await writeFile(join(dir, 'linux-stable-r1.json'), JSON.stringify(control));
   assert.equal((await run('failed.json')).corruptControlOk, true);
+
+  // Missing comparison data must not masquerade as a failed corrupt control.
+  delete control.summaries[0].taps[0].serialVsBatchPass;
+  await writeFile(join(dir, 'linux-stable-r1.json'), JSON.stringify(control));
+  const incomplete = await run('incomplete.json');
+  assert.equal(incomplete.cases[0].verdict, 'BLOCKED');
+  assert.equal(incomplete.corruptControlOk, false);
 });
 
 test('timing pairs alternate fp16deq/int4 order', () => {
@@ -174,13 +185,77 @@ test('webnn silent fallback is blocked, never a pass', () => {
     backend: 'linux-wasm', dispatchCalls: 0, outputLocations: []}), null);
 });
 
-test('timing requires matching WASM acceptance for both shapes and a negative control', () => {
-  const rows = ['fp16deq', 'int4', 'int4corrupt'].flatMap(kind =>
-    ['raw','norm'].map(variant => ({version:'stable',backend:'wasm',kind,variant,
-      verdict: kind === 'int4corrupt' ? 'EXPECTED-FAIL (corrupt control)' : 'PASS'})));
+test('timing requires the complete repeated WASM matrix and both corrupt controls', () => {
+  const real = ['seeded', 'fp16deq', 'int4'].flatMap(kind =>
+    ['raw', 'norm'].flatMap(variant => [1, 2].map(repeat =>
+      ({version: 'stable', backend: 'wasm', kind, variant, repeat, verdict: 'PASS'}))));
+  const controls = ['raw', 'norm'].map(variant =>
+    ({version: 'stable', backend: 'wasm', kind: 'int4corrupt', variant, repeat: 1,
+      verdict: 'EXPECTED-FAIL (corrupt control)'}));
+  const rows = [...real, ...controls];
   assert.equal(ab.canTime('stable', rows), true);
   assert.equal(ab.canTime('dev', rows), false);
-  assert.equal(ab.canTime('stable', rows.slice(1)), false);
-  rows[0].verdict = 'FAIL';
-  assert.equal(ab.canTime('stable', rows), false);
+  assert.equal(ab.canTime('stable', rows.filter(c =>
+    !(c.kind === 'int4corrupt' && c.variant === 'norm'))), false);
+  assert.equal(ab.canTime('stable', rows.filter(c => c.kind !== 'seeded')), false);
+  assert.equal(ab.canTime('stable', rows.filter(c =>
+    !(c.kind === 'int4' && c.variant === 'norm' && c.repeat === 2))), false);
+  assert.equal(ab.canTime('stable', rows.map(c =>
+    c.kind === 'fp16deq' && c.variant === 'raw' ? {...c, repeat: 1} : c)), false);
+  assert.equal(ab.canTime('stable', rows.map(c =>
+    c.kind === 'seeded' && c.variant === 'raw' ? {...c, verdict: 'FAIL'} : c)), false);
+  assert.equal(ab.canTime('stable', rows.map(c =>
+    c.kind === 'int4corrupt' && c.variant === 'raw' ? {...c, verdict: 'BLOCKED'} : c)), false);
+});
+
+test('summarizer withholds timings when a correctness matrix is incomplete', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ort-ab-matrix-'));
+  const input = join(dir, 'win-stable-wasm-r1.log');
+  const out = join(dir, 'summary.json');
+  const script = new URL('../tools/vprobe/ort-ab-summarize.mjs', import.meta.url).pathname;
+  const real = ['seeded', 'fp16deq', 'int4'].flatMap(kind =>
+    ['raw', 'norm'].flatMap(variant => [1, 2].map(repeat => ({kind, variant, repeat}))));
+  const controls = ['raw', 'norm'].map(variant =>
+    ({kind: 'int4corrupt', variant, repeat: 1}));
+  const complete = [...real, ...controls];
+
+  async function summarize(rows, omitTap = () => false) {
+    const lines = rows.flatMap(c =>
+      ['normed', 'v_pre', 'v_new', 'present_value']
+        .filter(tap => !omitTap(c, tap))
+        .map(tap => {
+          const pass = c.kind !== 'int4corrupt' || tap !== 'v_pre';
+          return `TEST VPROBE_TAP ${JSON.stringify({
+            backend: 'wasm', ...c, tap,
+            sr: {pass}, br: {pass}, sb: {pass: true},
+          })}`;
+        }));
+    lines.push(`TEST VPROBE_TIMING ${JSON.stringify({
+      rows: 1, threads: 4, warmups: 2, pairs: 5,
+      fp16deqMs: [1, 1, 1, 1, 1], int4Ms: [2, 2, 2, 2, 2],
+    })}`);
+    await writeFile(input, `${lines.join('\n')}\n`);
+    await execFileAsync(process.execPath, [script, '--evidence', dir, '--out', out]);
+    return JSON.parse(await readFile(out, 'utf8'));
+  }
+
+  assert.equal((await summarize(complete)).timing.length, 1);
+  assert.equal((await summarize(complete.filter(c =>
+    !(c.kind === 'int4corrupt' && c.variant === 'norm')))).timing.length, 0);
+  assert.equal((await summarize(complete.filter(c => c.kind !== 'seeded'))).timing.length, 0);
+  assert.equal((await summarize(complete.filter(c =>
+    !(c.kind === 'int4' && c.variant === 'norm' && c.repeat === 2)))).timing.length, 0);
+
+  const missingRealTap = await summarize(complete, (c, tap) =>
+    c.kind === 'int4' && c.variant === 'norm' && c.repeat === 2 && tap === 'v_new');
+  assert.equal(missingRealTap.cases.find(c =>
+    c.kind === 'int4' && c.variant === 'norm' && c.repeat === 2).verdict, 'BLOCKED');
+  assert.equal(missingRealTap.timing.length, 0);
+
+  const missingControlTap = await summarize(complete, (c, tap) =>
+    c.kind === 'int4corrupt' && c.variant === 'norm' && tap === 'normed');
+  assert.equal(missingControlTap.cases.find(c =>
+    c.kind === 'int4corrupt' && c.variant === 'norm').verdict, 'BLOCKED');
+  assert.equal(missingControlTap.corruptControlOk, false);
+  assert.equal(missingControlTap.timing.length, 0);
 });

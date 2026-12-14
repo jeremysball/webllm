@@ -16,6 +16,10 @@ import {join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {chromium} from 'playwright-core';
 import {models} from '../public/model-catalog.js';
+import {
+  armBoundedExit, closeContextVerified, closePageBounded, reapOwnedBounded, runBoundedSteps,
+  settleBound, snapshotChildPids,
+} from './probe-browser-omp-bounded.mjs';
 
 assert.ok(process.env.WEBLLM_BROWSER_OMP_URL, 'Set WEBLLM_BROWSER_OMP_URL to the already-built app URL');
 const appURL = new URL(process.env.WEBLLM_BROWSER_OMP_URL);
@@ -32,6 +36,16 @@ const sha256 = '78bff592aeba235c767c93a0bda5870d5a4a8dca21c2a2d502930dd3078c79f2
 const timeout = Number(process.env.WEBLLM_BROWSER_OMP_TIMEOUT_MS ?? 180_000);
 assert.ok(Number.isSafeInteger(timeout) && timeout > 0,
   'WEBLLM_BROWSER_OMP_TIMEOUT_MS must be a positive integer');
+const closeTimeout = Number(process.env.WEBLLM_BROWSER_OMP_CLOSE_TIMEOUT_MS ?? 15_000);
+// The context teardown step adds 45_000 to this value; keep the sum
+// inside the helper's timer limit (2^31-1).
+assert.ok(Number.isSafeInteger(closeTimeout) && closeTimeout > 0
+  && closeTimeout <= 2_147_483_647 - 45_000,
+  'WEBLLM_BROWSER_OMP_CLOSE_TIMEOUT_MS must be a positive integer <= 2147433647');
+const diagnosticTimeout = Number(process.env.WEBLLM_BROWSER_OMP_DIAGNOSTIC_TIMEOUT_MS ?? 5_000);
+assert.ok(Number.isSafeInteger(diagnosticTimeout) && diagnosticTimeout > 0
+  && diagnosticTimeout <= 2_147_483_647,
+  'WEBLLM_BROWSER_OMP_DIAGNOSTIC_TIMEOUT_MS must be a positive integer <= 2147483647');
 const modelPath = '/model.gguf';
 const linuxAsset = /\/linux(?:[/?]|$)|webllm-terminal-assets|WebLLM-terminal-.*\.zip|\/(?:omp-guest-[^/]*\.js|libv86\.mjs|v86(?:-fallback)?\.wasm|seabios\.bin|vgabios\.bin|buildroot-bzimage[^/]*\.bin|omp-private\.initrd\.gz|terminal-layer\.gz)(?:\?|$)/i;
 const cors = {'access-control-allow-origin': '*'};
@@ -171,6 +185,10 @@ const diagnostics = [];
 const network = {trustedProxy: loopback, deniedExternal: false, deniedOtherLoopback: false,
   originBefore: null, originCutoff: null, originAfter: null};
 let scratch, localModel, proxy, context, page;
+let browserRoots = [];
+let childrenBeforeBrowser = [];
+let primaryError;
+let teardownFailures = [];
 try {
   scratch = await mkdtemp(join(tmpdir(), 'webllm-omp-probe-'));
   const modelFile = gguf ?? join(scratch, 'pinned-k2.gguf');
@@ -180,6 +198,7 @@ try {
   const controls = [`http://probe-denied.invalid/${nonce}`, `http://127.0.0.1:65534/${nonce}`];
   if (loopback) proxy = await allowlistedProxy(localModel.url, controls);
   // Use a disposable normal profile so OPFS gets the normal browser quota.
+  childrenBeforeBrowser = await snapshotChildPids();
   context = await chromium.launchPersistentContext(join(scratch, 'profile'), {
     executablePath: process.env.CHROMIUM_PATH,
     chromiumSandbox,
@@ -192,6 +211,10 @@ try {
     ] : [],
     viewport: {width: 1440, height: 960},
   });
+  browserRoots = (await snapshotChildPids())
+    .filter(record => !childrenBeforeBrowser.some(before => before.pid === record.pid));
+  console.error('Browser OMP probe: owned browser pids ' +
+    (browserRoots.map(record => record.pid).join(' ') || '(none discovered)'));
   context.setDefaultNavigationTimeout(timeout);
   context.on('request', request => requests.add(request.url()));
   // Redirect just the pinned artifact transport. The browser still downloads,
@@ -376,7 +399,17 @@ try {
   await context.setOffline(true);
   network.originAfter = await reachOrigin();
   assert.equal(network.originAfter, null, 'App origin still reachable at handoff');
-  await observer.close();
+  // The offline assertions above are already recorded. A close that never
+  // answers must not stall the probe before CLI launch: bound it, report
+  // it, and let the verified final teardown reap the owned browser if
+  // the page is still open.
+  const observerClose = await closePageBounded(observer, closeTimeout);
+  if (observerClose.status === 'fulfilled') {
+    console.error('Browser OMP probe: observer page closed');
+  } else {
+    console.error(`Browser OMP probe: observer close ${observerClose.status} within ${closeTimeout}ms` +
+      `${observerClose.error ? `: ${observerClose.error.message}` : ''}; continuing to CLI launch`);
+  }
 
   const start = page.locator('#omp-trust-start');
   const stop = page.locator('#terminal-omp-stop');
@@ -506,27 +539,92 @@ try {
     linuxVMWorkers: 0, modelIntegrity: {sha256, bytes: model.bytes, source: gguf ? 'local' : 'download'},
     network}, null, 2));
 } catch (error) {
+  primaryError = error;
   if (page && !page.isClosed()) {
-    const details = await page.evaluate(() => [
+    const diagnostic = async (label, work, fallback) => {
+      const settled = await settleBound(work, diagnosticTimeout);
+      if (settled.status === 'timeout') {
+        console.error(`Browser OMP probe: diagnostic ${label} timed out after ${diagnosticTimeout}ms`);
+      }
+      return settled.status === 'fulfilled' ? settled.value : fallback;
+    };
+    const details = await diagnostic('panel', () => page.evaluate(() => [
       '#offline-status', '#offline-detail', '#terminal-model-status', '#status',
-    ].map(id => `${id}: ${document.querySelector(id)?.textContent.trim()}`).join('\n'))
-      .catch(() => 'Terminal panel not available');
-    const progress = await page.locator('#terminal-model-transfer').evaluate(
-      element => `${element.value} / ${element.max}`)
-      .catch(() => 'Model transfer unavailable');
-    const rows = await page.locator('#terminal-omp-screen .xterm-rows > div')
-      .allTextContents().catch(() => []);
+    ].map(id => `${id}: ${document.querySelector(id)?.textContent.trim()}`).join('\n')),
+      'Terminal panel not available');
+    const progress = await diagnostic('model-transfer',
+      () => page.locator('#terminal-model-transfer').evaluate(
+        element => `${element.value} / ${element.max}`),
+      'Model transfer unavailable');
+    const rows = await diagnostic('terminal-rows',
+      () => page.locator('#terminal-omp-screen .xterm-rows > div').allTextContents(), []);
     console.error(`${details}\nModel transfer: ${progress}\n${rows.join('\n')}` +
       `\n${[...errors, ...diagnostics].join('\n')}`);
   }
-  throw error;
 } finally {
-  try { await context?.close(); }
-  finally {
-    try { await proxy?.stop(); }
-    finally {
-      try { await localModel?.stop(); }
-      finally { if (scratch) await rm(scratch, {recursive: true, force: true}); }
+  const ownedRoots = async () => browserRoots.length > 0 ? browserRoots
+    : (await snapshotChildPids())
+      .filter(record => !childrenBeforeBrowser.some(before => before.pid === record.pid));
+  const step = (label, timeoutMs, run, extra = {}) => ({
+    label, timeoutMs, run, ...extra,
+    onSettled: record => console.error(
+      `Browser OMP probe: teardown ${record.label} ${record.status}` +
+      `${record.error ? `: ${record.error.message}` : ''}`),
+  });
+  const teardown = await runBoundedSteps([
+    step('context close', closeTimeout + 45_000, async () => {
+      const roots = await ownedRoots();
+      const result = await closeContextVerified(context, roots, {
+        closeMs: closeTimeout, termMs: 5_000, killMs: 10_000, reapedMs: 10_000,
+      });
+      if (!result.ok) {
+        throw new Error(`browser context not verified closed ` +
+          `(graceful=${result.graceful.status}, survivors=` +
+          `${result.survivors.map(record => record.pid).join(' ') || 'none'})`);
+      }
+    }, {graceMs: 30_000}),
+    step('proxy stop', closeTimeout, () => proxy?.stop(), {graceMs: 10_000}),
+    step('local model stop', closeTimeout, () => localModel?.stop(), {graceMs: 10_000}),
+    // The profile is deleted only after the browser is verified dead;
+    // a timed-out or abandoned context step skips removal explicitly
+    // instead of racing the still-running cleanup.
+    step('scratch removal', closeTimeout,
+      () => (scratch ? rm(scratch, {recursive: true, force: true}) : undefined),
+      {graceMs: 30_000, requiresOk: ['context close']}),
+  ]);
+  // If the context step did not complete ok (timed out, possibly
+  // abandoned while its reaping was still pending), explicitly reap
+  // the recorded owned tree now — bounded — before any forced exit
+  // below can cut late reaping short. This never awaits the stuck
+  // step itself; terminateOwnedPids works only on pid records.
+  const contextRecord = teardown.results.find(record => record.label === 'context close');
+  if (contextRecord && contextRecord.status !== 'fulfilled') {
+    const roots = await ownedRoots();
+    const emergency = await reapOwnedBounded(roots, {termMs: 5_000, killMs: 10_000, budgetMs: 45_000});
+    console.error('Browser OMP probe: teardown context emergency reap ' +
+      `${emergency.reaped ? 'reaped' : emergency.status} roots=${roots.map(record => record.pid).join(' ') || 'none'} ` +
+      `survivors=${emergency.survivors.map(record => record.pid).join(' ') || 'none'}`);
+    if (!emergency.reaped) {
+      teardown.failures.push({
+        label: 'context emergency reap',
+        status: emergency.status === 'fulfilled' ? 'rejected' : emergency.status,
+        error: new Error('owned browser tree not verified reaped after emergency reap'),
+      });
     }
   }
+  if (teardown.failures.length > 0) {
+    console.error('Browser OMP probe: teardown incomplete: ' +
+      teardown.failures.map(failure => failure.label).join(', '));
+  }
+  teardownFailures = teardown.failures;
+}
+// Bound process exit itself: if abandoned teardown work retains a
+// handle (held-open server, stuck pipe), force exit after a grace
+// window; if the loop drains first, natural exit wins. Owned children
+// were already reaped above — this never substitutes for that.
+armBoundedExit(primaryError || teardownFailures?.length > 0 ? 1 : 0);
+if (primaryError) throw primaryError;
+if (teardownFailures?.length > 0) {
+  throw new Error('Browser OMP probe teardown incomplete: ' +
+    teardownFailures.map(failure => `${failure.label} (${failure.status})`).join(', '));
 }

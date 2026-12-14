@@ -26,3 +26,8 @@ jobs:
       - run: mise exec -- npm ci
       - run: mise exec -- npm run check:ui
       - run: mise exec -- npm run test:unit
+      - name: Check composer and ONNX browser behavior
+        run: |
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          mise exec -- node build.mjs
+          mise exec -- node --test --test-force-exit test/press.test.mjs test/webnn-benchmark-ui.test.mjs
