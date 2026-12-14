@@ -13,6 +13,7 @@ export interface BrowserOmpCliOptions {
   directory: FileSystemDirectoryHandle;
   screen: OmpTerminalScreen;
   model: Wllama;
+  quick?: boolean;
   signal?: AbortSignal;
   onPhase?: (label: string) => void;
   onProgress?: (loaded: number, files: number) => void;
@@ -22,6 +23,7 @@ export function openBrowserOmpCli(
   options: BrowserOmpCliOptions,
 ): Promise<OmpSession> {
   return openOmpSession({
+    quick: options.quick ?? false,
     directory: options.directory,
     screen: options.screen,
     connect: host => connectRunBun({

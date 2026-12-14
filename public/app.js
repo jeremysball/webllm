@@ -508,6 +508,8 @@ function updateTerminalEligibility() {
     hasOmpScreen: Boolean(ompScreen),
   });
   const {browser, canUse} = view;
+  document.querySelector('#omp-profile-label').hidden = !browser;
+  document.querySelector('#omp-profile').disabled = view.modesDisabled;
   ompTrust.hidden = view.trustHidden;
   ompStop.hidden = view.ompStopHidden;
   ompHost.hidden = view.ompHostHidden;
@@ -1158,6 +1160,7 @@ async function startBrowserOmp() {
     await showModelPhase('Loading OMP…', signal);
     const {openBrowserOmpCli} = await import('./components/omp-session/index.ts');
     session = await openBrowserOmpCli({
+      quick: document.querySelector('#omp-profile').value === 'quick',
       model: ompModel, directory: projectDirectory, screen: ompScreen, signal,
       onPhase: label => { if (!signal.aborted) setStatus(label); },
     });

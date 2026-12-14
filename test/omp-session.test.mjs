@@ -77,7 +77,8 @@ function fakeFetch() {
   };
 }
 
-test('mounts the CLI over a disposable project copy and relays terminal I/O',
+for (const quick of [true, false]) {
+test(`mounts the CLI over a disposable copy (quick=${quick})`,
   async () => {
     const calls = { stdin: [], resize: [] };
     let host;
@@ -106,7 +107,7 @@ test('mounts the CLI over a disposable project copy and relays terminal I/O',
       disconnect() { this.terminal = undefined; },
     };
     const session = await openOmpSession({
-      directory: fakeProject(),
+      quick, directory: fakeProject(),
       screen,
       connect,
       fetchModel: modelFetch,
@@ -115,7 +116,16 @@ test('mounts the CLI over a disposable project copy and relays terminal I/O',
     });
 
     assert.ok(start);
-    assert.deepEqual(start.args, ['--model', 'browser-k2/k2']);
+    const model = ['--model', 'browser-k2/k2'];
+    if (quick) {
+      assert.deepEqual(start.args.slice(0, -1), [
+        ...model, '--no-tools', '--tools', 'read,write,edit,bash',
+        '--system-prompt',
+      ]);
+      assert.match(start.args.at(-1), /project copy/);
+    } else {
+      assert.deepEqual(start.args, model);
+    }
     assert.equal(start.cwd, '/workspace');
     assert.equal(start.allowProjectScripts, false);
     assert.equal(start.env.OMP_SKIP_SETUP, '1');
@@ -160,6 +170,8 @@ test('mounts the CLI over a disposable project copy and relays terminal I/O',
     await session.close();
     assert.equal(closeCount, 1);
   });
+
+}
 
 test('an aborted startup rejects before touching the runtime',
   async () => {

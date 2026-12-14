@@ -16,6 +16,7 @@ export interface OmpSessionOptions {
   fetchModel: OmpModelFetch;
   modelsYaml: string;
   modelSelector: string;
+  quick?: boolean;
   signal?: AbortSignal;
   onPhase?: (label: string) => void;
   onProgress?: (loaded: number, files: number) => void;
@@ -37,7 +38,7 @@ function parentDirs(files: OmpFiles): string[] {
 
 export async function openOmpSession({
   directory, screen, connect, fetchModel, modelsYaml, modelSelector,
-  signal, onPhase, onProgress,
+  quick, signal, onPhase, onProgress,
 }: OmpSessionOptions): Promise<OmpSession> {
   signal?.throwIfAborted();
   onPhase?.('Loading OMP CLI…');
@@ -120,7 +121,13 @@ export async function openOmpSession({
     entry: `${ompCliMount}/${assets.entry}`,
     files,
     dirs: parentDirs(files),
-    args: ['--model', modelSelector],
+    args: ['--model', modelSelector, ...(quick ? [
+      '--no-tools', '--tools', 'read,write,edit,bash',
+      '--system-prompt', 'You are a coding assistant in a temporary ' +
+        'project copy. Follow project instructions. Use tools to inspect ' +
+        'files before answering. Never invent file contents. ' +
+        'Keep answers short. Do not access the network unless asked.',
+    ] : [])],
     cwd: ompProjectCwd,
     env: {
       PI_CODING_AGENT_DIR: ompAgentDir,

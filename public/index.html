@@ -1002,6 +1002,12 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
               <option value="gpu">WebGPU</option>
             </select>
           </label>
+          <label id="omp-profile-label" hidden>OMP tools
+            <select id="omp-profile">
+              <option value="quick">Quick · read, write, edit, bash</option>
+              <option value="full">Full</option>
+            </select>
+          </label>
           <button id="terminal-prepare" type="button">Prepare K2 Q4</button>
           <button id="terminal-cancel" type="button" hidden>Stop model loading</button>
           <progress id="terminal-model-transfer" hidden
