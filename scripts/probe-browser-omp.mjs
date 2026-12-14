@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import {createHash, randomInt, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {createWriteStream} from 'node:fs';
-import {mkdtemp, open, rm} from 'node:fs/promises';
+import {mkdtemp, rm} from 'node:fs/promises';
 import {createServer, request as requestHTTP} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -18,7 +18,7 @@ import {chromium} from 'playwright-core';
 import {models} from '../public/model-catalog.js';
 import {
   armBoundedExit, closeContextVerified, closePageBounded, reapOwnedBounded, runBoundedSteps,
-  descendantPids, settleBound, snapshotChildPids,
+  descendantPids, openProbeModel, settleBound, snapshotChildPids,
 } from './probe-browser-omp-bounded.mjs';
 
 assert.ok(process.env.WEBLLM_BROWSER_OMP_URL, 'Set WEBLLM_BROWSER_OMP_URL to the already-built app URL');
@@ -26,7 +26,7 @@ const appURL = new URL(process.env.WEBLLM_BROWSER_OMP_URL);
 assert.ok(/^https?:$/.test(appURL.protocol) && !appURL.username && !appURL.password, 'Invalid app URL');
 const loopback = appURL.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(appURL.hostname);
 const chromiumSandbox = process.env.OMP_CI_CHROMIUM_SANDBOX === '1';
-const gguf = process.env.WEBLLM_BROWSER_OMP_GGUF;
+const gguf = process.env.WEBLLM_BROWSER_OMP_GGUF || undefined;
 if (chromiumSandbox) assert.ok(gguf && loopback && appURL.pathname === '/wllama/'
   && !appURL.search && !appURL.hash, 'Sandboxed smoke requires a loopback /wllama/ URL and a pinned local GGUF');
 const profile = process.env.WEBLLM_BROWSER_OMP_PROFILE ?? 'stock';
@@ -82,7 +82,7 @@ async function downloadModel(path) {
 }
 
 async function serveModel(path, verifiedDownload) {
-  const file = await open(path, 'r');
+  const file = await openProbeModel(path, verifiedDownload);
   try {
     assert.equal((await file.stat()).size, model.bytes, 'Incorrect K2 GGUF size');
     if (!verifiedDownload) {

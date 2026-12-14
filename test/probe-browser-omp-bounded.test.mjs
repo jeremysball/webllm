@@ -710,3 +710,21 @@ test('real chromium: graceful close leaves no owned pid behind',
       await rm(scratch, {recursive: true, force: true});
     }
   });
+
+test('downloaded GGUF survives only through its server handle, supplied GGUF persists', async t => {
+  const {openProbeModel} = await import(HELPER_URL);
+  const scratch = await mkdtemp(join(tmpdir(), 'probe-model-test-'));
+  t.after(() => rm(scratch, {recursive: true, force: true}));
+  for (const downloaded of [false, true]) {
+    const path = join(scratch, downloaded ? 'pinned-k2.gguf' : 'owned.gguf');
+    await writeFile(path, 'gguf');
+    const file = await openProbeModel(path, downloaded);
+    try {
+      assert.equal(existsSync(path), !downloaded);
+      assert.equal(await file.readFile('utf8'), 'gguf');
+    } finally {
+      await file.close();
+    }
+    assert.equal(existsSync(path), !downloaded);
+  }
+});

@@ -21,7 +21,7 @@
 // read back, is not owned. Bare integer pids are not accepted anywhere;
 // callers pass records from snapshotChildPids/descendantPids.
 import {readFileSync} from 'node:fs';
-import {readdir, readFile} from 'node:fs/promises';
+import {open, readdir, readFile, unlink} from 'node:fs/promises';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // Node timers overflow past 2^31-1 ms and fire immediately; reject such
@@ -431,4 +431,20 @@ export function armBoundedExit(code, graceMs = 5_000) {
   const timer = setTimeout(() => process.exit(code), graceMs);
   timer.unref();
   return timer;
+}
+
+// This Linux probe serves ranges from an open file descriptor. Unlink
+// only our private download before launching the browser. The kernel
+// releases its storage on last close even if the profile must stay.
+export async function openProbeModel(path, downloaded) {
+  const file = await open(path, 'r');
+  if (downloaded) {
+    try {
+      await unlink(path);
+    } catch (error) {
+      await file.close();
+      throw error;
+    }
+  }
+  return file;
 }
