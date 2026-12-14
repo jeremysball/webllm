@@ -528,7 +528,21 @@
     .settings-note { grid-column: 1 / -1 }
     #onnx-source-panel, #photo-form { display: grid; gap: .75rem }
     #onnx-source-panel label:has(input:disabled) { display: none }
-    #prepare-feedback { border-inline-start: 2px solid var(--line) }
+    #prepare-feedback-home { position: relative; z-index: 2 }
+    #prepare-feedback-home > #prepare-feedback {
+      position: absolute; inset-inline: 0;
+      max-height: 65dvh; overflow: auto;
+      border: 1px solid var(--line);
+      box-shadow: 0 .5rem 1.5rem #0003;
+      transition: opacity 180ms, visibility 0s 180ms;
+    }
+    #prepare-feedback-home > #prepare-feedback[data-expired]:not(:focus-within, :has(details[open])),
+    #prepare-feedback-home > #prepare-feedback[data-dismissed] {
+      opacity: 0; visibility: hidden; pointer-events: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #prepare-feedback-home > #prepare-feedback { transition: none }
+    }
     .prepare-heading { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline }
     #prepare-status { flex: 1 1 14rem; overflow-wrap: anywhere }
     #prepare-elapsed { white-space: nowrap; font-variant-numeric: tabular-nums }
@@ -680,6 +694,8 @@
       text-transform: uppercase;
     }
     .topbar button, .topbar nav { border: 0 }
+    .topbar h1 a { color: inherit; text-decoration: none }
+    .topbar h1 a:hover { text-decoration: underline; text-underline-offset: .2em }
     #theme-toggle { width: 2.75rem; justify-content: center }
     #theme-toggle .icon { height: 1.25rem; width: 1.25rem }
     #terminal-tab[aria-expanded=false]::before {
@@ -768,9 +784,20 @@
     #chat-feedback #status { font-size: .875rem }
     #model-rate { font: .8125rem var(--mono); color: var(--muted); float: right }
     .send-actions:has(#stop-chat:enabled) kbd { display: none }
-    #prepare-feedback #model-activity { flex: none; width: 3rem; height: 3rem }
-    #prepare-feedback .prepare-heading { align-items: center }
-    #prepare-feedback:has(#model-activity) #prepare-status { flex-basis: 8rem }
+    #model-activity { touch-action: pan-y pinch-zoom; user-select: none; -webkit-touch-callout: none }
+    #orb-fullscreen {
+      position: fixed; inset: 0; margin: 0; padding: 0; border: 0;
+      width: 100vw; height: 100dvh; max-width: none; max-height: none;
+      background: black; color: white; overflow: hidden;
+    }
+    #orb-fullscreen::backdrop { background: black }
+    #orb-fullscreen > button {
+      display: block; width: 100%; height: 100%; padding: 0;
+      border: 0; background: black; color: white; border-radius: 0;
+      outline-offset: -4px;
+    }
+    #orb-fullscreen > button:focus-visible { outline: 2px solid currentColor }
+    #orb-fullscreen canvas { display: block; width: 100%; height: 100% }
     .chat:has(#empty-chat[hidden]) .state-strip { position: relative }
     @media(prefers-reduced-motion:no-preference) {
       .chat:has(#empty-chat[hidden]) #model-switch {
@@ -894,7 +921,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
 <body>
   <header class="topbar">
     <div class="frame">
-      <h1>Tabrun</h1>
+      <h1><a id="chat-link" href="#chat-heading">Tabrun</a></h1>
       <nav class="actions" aria-label="Workbench">
         <button id="terminal-tab" class="quiet" type="button" aria-controls="terminal-panel" aria-expanded="false">Terminal</button>
         <webllm-settings-menu>
@@ -932,6 +959,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
           <div class="prepare-actions">
             <button id="stop-preparing" type="button" hidden>Stop preparation</button>
             <wa-button id="retry-preparation" size="small" hidden>Retry preparation</wa-button>
+            <button id="dismiss-preparation" type="button" hidden>Dismiss</button>
             <details id="prepare-details">
               <summary>Details</summary>
               <webllm-model-prepare-details></webllm-model-prepare-details>
@@ -942,7 +970,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
     </div>
     <section class="chat" aria-labelledby="chat-heading">
       <div class="section-head">
-        <h2 id="chat-heading">Chat</h2>
+        <h2 id="chat-heading" tabindex="-1">Chat</h2>
         <button id="new-chat" type="button" class="quiet"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14M10 3v14"/></svg>New chat</button>
       </div>
       <div class="history">
@@ -994,7 +1022,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
             aria-label="Linux boot log"></pre>
         </details>
         <p id="folder-status" role="status"></p>
-        <details id="terminal-inference" hidden>
+        <details id="terminal-inference" open hidden>
           <summary>K2 Horizon Q4</summary>
           <label>Run K2 Horizon Q4 on
             <select id="terminal-device">
@@ -1039,7 +1067,8 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
           <dt class="sr-only">Model</dt>
           <dd>
             <button id="model-switch" type="button" aria-haspopup="dialog"
-              aria-controls="settings-dialog">
+              aria-controls="settings-dialog" aria-keyshortcuts="Shift+Enter"
+              aria-describedby="orb-shortcut">
               <span class="sr-only">Model settings for </span>
               <canvas width="360" height="240" id="model-activity"
                 role="img" aria-label="Model activity: Idle"></canvas>
@@ -1051,6 +1080,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
                 <verified-badge id="model-verified"></verified-badge>
               </span>
             </button>
+            <span class="sr-only" id="orb-shortcut">Shift+Enter, double-click the orb, or touch and hold it to view model activity fullscreen.</span>
             <lw-model-glass></lw-model-glass>
           </dd>
         </div>
@@ -1086,6 +1116,9 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
       </div>
     </section>
   </main>
+  <dialog id="orb-fullscreen" aria-label="Model activity">
+    <button type="button" aria-label="Exit fullscreen"><canvas aria-hidden="true"></canvas></button>
+  </dialog>
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <header class="settings-header">
       <h2 id="settings-title" tabindex="-1" autofocus>Settings</h2>
@@ -1124,29 +1157,30 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
           <p id="onnx-model" class="hint settings-note"></p>
           <div id="onnx-source-panel" class="settings-note" hidden>
             <details id="model-source-options">
-              <summary>Change model source</summary>
-            <label>K2 ONNX model source
-              <select id="onnx-source">
-                <option value="public">Hugging Face</option>
-                <option value="convert">Hugging Face · INT4 conversion (2.16 GB)</option>
-                <option value="drive">Google Drive · download and import ZIP</option>
-                <option value="local">Import unpacked model folder</option>
-                <option value="mirror">HTTPS mirror for legacy exports</option>
-              </select>
-            </label>
-
+              <summary>Advanced model sources</summary>
+              <button class="tip-trigger" type="button" aria-label="About model sources" popovertarget="help-onnx-source">i</button>
+              <span id="help-onnx-source" class="tip-copy" popover>INT4 uses a verified prepacked model by default. Conversion is optional and downloads 2.16 GB.</span>
+              <label>K2 ONNX model source
+                <select id="onnx-source">
+                  <option value="public">Automatic (recommended)</option>
+                  <option value="convert">Hugging Face · INT4 conversion (2.16 GB)</option>
+                  <option value="drive">Google Drive · download and import ZIP</option>
+                  <option value="local">Import unpacked model folder</option>
+                  <option value="mirror">HTTPS mirror for legacy exports</option>
+                </select>
+              </label>
+              <details class="settings-panel" id="int4-source-panel" hidden>
+                <summary>Prepacked INT4 source</summary>
+                <webllm-int4-source-settings></webllm-int4-source-settings>
+                <p class="hint" id="int4-pack-status" role="status"></p>
+                <wa-button id="check-int4-pack">Check saved INT4 pack</wa-button>
+              </details>
+              <p id="onnx-drive-help" class="hint" hidden><a href="https://drive.google.com/open?id=1O4uMeyO4hjoTS6hjhZCVOlgRDMm9vPkH" target="_blank" rel="noopener noreferrer">Download K2 Horizon FP16 ONNX from Google Drive</a>, extract the ZIP, and select its model folder below.</p>
+              <p class="hint" id="folder-requirement" hidden>Select the folder
+                containing model.onnx, tokenizer files and weights.</p>
+              <label>Unpacked K2 export <input id="onnx-folder" type="file" webkitdirectory multiple></label>
+              <label>Model directory URL <input id="onnx-mirror" type="url" placeholder="https://models.example.org/k2/" spellcheck="false"></label>
             </details>
-            <details class="settings-panel" id="int4-source-panel" hidden>
-              <summary>Prepacked INT4 source</summary>
-              <webllm-int4-source-settings></webllm-int4-source-settings>
-              <p class="hint" id="int4-pack-status" role="status"></p>
-              <wa-button id="check-int4-pack">Check saved INT4 pack</wa-button>
-            </details>
-            <p id="onnx-drive-help" class="hint" hidden><a href="https://drive.google.com/open?id=1O4uMeyO4hjoTS6hjhZCVOlgRDMm9vPkH" target="_blank" rel="noopener noreferrer">Download K2 Horizon FP16 ONNX from Google Drive</a>, extract the ZIP, and select its model folder below.</p>
-            <p class="hint" id="folder-requirement" hidden>Select the folder
-              containing model.onnx, tokenizer files and weights.</p>
-            <label>Unpacked K2 export <input id="onnx-folder" type="file" webkitdirectory multiple></label>
-            <label>Model directory URL <input id="onnx-mirror" type="url" placeholder="https://models.example.org/k2/" spellcheck="false"></label>
           </div>
           <div class="actions settings-note">
             <button id="prepare-model" type="button">Prepare model</button>

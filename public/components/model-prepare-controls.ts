@@ -23,6 +23,10 @@ interface Timer {
 interface PrepareControls {
   clear(): void;
   setBusy(busy: boolean): void;
+  observe(selection: PreparationSnapshot['selection'], initial: string): {
+    run: PreparationRun;
+    finish(outcome: 'done' | 'failed' | 'stopped', error?: string): void;
+  };
 }
 
 function required<T>(node: T | null | undefined): T {
@@ -54,7 +58,44 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
   const body = required(details.querySelector('webllm-model-prepare-details'));
   const summary = required(details.querySelector('summary'));
   const retry = required(doc.getElementById('retry-preparation'));
+  const dismiss = control('button', 'dismiss-preparation');
   let receipt: PreparationRun | undefined;
+  let expiry: number | undefined;
+
+  function resetExpiry(): void {
+    window.clearTimeout(expiry);
+    delete feedback.dataset.expired;
+    delete feedback.dataset.dismissed;
+  }
+
+  dismiss.addEventListener('click', () => {
+    feedback.dataset.dismissed = '';
+    dismiss.hidden = true;
+    if (feedback.parentElement?.id === 'prepare-feedback-home') {
+      doc.getElementById('chat-link')?.focus({preventScroll: true});
+    } else {
+      (retry.hidden ? summary : retry).focus({preventScroll: true});
+    }
+  });
+
+  function begin(run: PreparationRun): number {
+    resetExpiry();
+    receipt = run;
+    retry.hidden = dismiss.hidden = true;
+    feedback.hidden = false;
+    render(run, true);
+    return timer.setInterval(() => { render(run); }, prepareRefreshMs);
+  }
+  function end(run: PreparationRun, pulse: number, failed: boolean): void {
+    timer.clearInterval(pulse);
+    render(run, true);
+    dismiss.hidden = !failed;
+    if (!failed) {
+      expiry = window.setTimeout(() => {
+        feedback.dataset.expired = '';
+      }, 5000);
+    }
+  }
 
   function render(run: PreparationRun, immediate = false): void {
     const view = run.read(immediate);
@@ -100,7 +141,7 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
     if (!owner) return;
     const { signal } = owner;
     const { model, runtime, source, initial, execute, after } = deps.select();
-    const run = receipt = new PreparationRun({ model, runtime, source },
+    const run = new PreparationRun({ model, runtime, source },
       initial);
     const cancel = () => {
       if (signal.aborted) return;
@@ -110,14 +151,11 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
       owner.abort();
     };
     stop.addEventListener('click', cancel);
-    feedback.hidden = false;
-    retry.hidden = true;
+    const pulse = begin(run);
     chatStop.hidden = true;
     stop.hidden = stop.disabled = false;
     deps.setBusy(true);
     stop.focus({ preventScroll: true });
-    render(run, true);
-    const pulse = timer.setInterval(() => { render(run); }, prepareRefreshMs);
     try {
       await execute(run, signal);
       signal.throwIfAborted();
@@ -129,9 +167,8 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
         retry.hidden = false;
       }
     } finally {
-      timer.clearInterval(pulse);
       stop.removeEventListener('click', cancel);
-      render(run, true);
+      end(run, pulse, !retry.hidden);
       deps.release(owner);
       const restoreFocus = doc.activeElement === stop;
       stop.hidden = true;
@@ -149,8 +186,21 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
   start.addEventListener('click', onStart);
   retry.addEventListener('click', onStart);
   return {
+    observe(selection, initial) {
+      const run = new PreparationRun(selection, initial);
+      const pulse = begin(run);
+      return {
+        run,
+        finish(outcome, error) {
+          run.finish(outcome, error);
+          end(run, pulse, outcome === 'failed');
+        },
+      };
+    },
     clear(): void {
+      resetExpiry();
       receipt = undefined;
+      dismiss.hidden = true;
       feedback.hidden = true;
       retry.hidden = true;
     },

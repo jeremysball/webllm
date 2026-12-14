@@ -81,12 +81,14 @@ export function modelLens(g) {
   const face = createActivityGlass();
   const renderFinish = createModelFinish();
   return ({phase, time, progress, energy, tilt, paper, finish='original',
-    bloom=1, intensity=1, ages=[], drive=0, spin=0}) => {
+    bloom=1, intensity=1, ages=[], drive=0, spin=0, stage}) => {
     const {width:w,height:h} = g.canvas;
-    const wide = w > 1.45*h;
-    const r = min(w,h)*(wide?.377:.424);
+    const wide = !stage && w > 1.45*h;
+    const r = stage?.radius ?? min(w,h)*(wide?.377:.424);
+    const x = stage?.x ?? w/2;
+    const y = stage?.y ?? h/2;
     const t = phase==='idle' ? .41+tilt+spin*2 : time;
-    const finishPass = ()=>overdrive(g,{mode:drive,x:w/2,y:h/2,radius:r,
+    const finishPass = ()=>overdrive(g,{mode:drive,x,y,radius:r,
       span:Math.min(3.9,w/(2*r)),small:!wide,paper,energy,tilt,
       pair:palettes[finish],time:spin,bloom:bloom*intensity});
     const cool = phase==='processing' ? '#00c8ff' : '#4652ff';
@@ -94,14 +96,14 @@ export function modelLens(g) {
     g.clearRect(0,0,w,h);
     if (finish!=='original') {
       renderFinish(g,{finish,phase,time,progress,energy,tilt,paper,spin,
-        x:w/2,y:h/2,radius:r,small:!wide,bloom,intensity,ages});
+        x,y,radius:r,small:!wide,bloom,intensity,ages});
       finishPass();
-      if(!wide) softEdge(g,w,h);
+      if(!wide && !stage) softEdge(g,w,h);
       return;
     }
     g.save();
     try {
-      g.translate(w/2,h/2);
+      g.translate(x,y);
       if (wide) {
         g.save();
         g.globalCompositeOperation = paper?'source-over':'lighter';
@@ -168,6 +170,6 @@ export function modelLens(g) {
       }
     } finally { g.restore(); }
     finishPass();
-    if(!wide) softEdge(g,w,h);
+    if(!wide && !stage) softEdge(g,w,h);
   };
 }

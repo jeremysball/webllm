@@ -468,7 +468,7 @@ function updateReceipt() {
   modelHint.textContent = `${entry.name} · ${modelSize(entry.bytes)} · ` +
     `${source} · ${compatible} · ${entry.contextTokens.toLocaleString()} ` +
     'token context.';
-  onnxSourceMode.options[0].text = int4 ? 'Pinned INT4 pack' : 'Hugging Face';
+  onnxSourceMode.options[0].text = int4 ? 'Automatic (verified INT4 pack)' : 'Hugging Face';
   const convert = onnxSourceMode.querySelector('[value="convert"]');
   convert.hidden = !int4 && mode !== 'convert';
   convert.text = int4 ? 'Hugging Face · INT4 conversion (2.16 GB)'
@@ -605,7 +605,7 @@ syncFacet();
 function setModelBusy(busy) {
   threadBusy(busy);
   runtimePicker.disabled = button.disabled = newChat.disabled = busy;
-  terminalTab.disabled = busy;
+  terminalTab.disabled = busy && !terminalController && !ompController;
   updateTerminalEligibility();
   onnxSourcePanel.inert = busy;
   ggufTransportMode.disabled = busy;
@@ -620,18 +620,18 @@ function modelFailure(error, signal) {
   setStatus(signal.aborted ? 'Stopped.' : error?.message || String(error), !signal.aborted);
 }
 
-async function cacheGGUF(instance, entry, signal, note) {
+async function cacheGGUF(instance, entry, signal, reportTransfer, note) {
   await showModelPhase('Checking model cache…', signal);
   try {
     let action;
     return await acquireGGUF(instance.modelManager, entry, signal, loaded => {
-      if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes }, action);
+      if (loaded < entry.bytes) reportTransfer({ loaded, total: entry.bytes }, action);
     }, {
       preferXet: ggufTransportMode.value === 'xet',
       note,
       onTransport(transport) {
         action = ggufAction(transport);
-        showDownload({ loaded: 0, total: entry.bytes }, action);
+        reportTransfer({ loaded: 0, total: entry.bytes }, action);
       },
     });
   } catch (error) {
@@ -655,13 +655,8 @@ const preparation = bindModelPreparation(document, {
     if (request === owner) request = undefined;
   },
   setBusy(busy) {
-    if (busy) {
-      document.querySelector('#prepare-feedback .prepare-heading').prepend(lens);
-      modelGlass.begin();
-    } else {
-      document.querySelector('#runtime-summary').before(lens);
-      modelGlass.reset();
-    }
+    if (busy) modelGlass.begin();
+    else modelGlass.reset();
     setModelBusy(busy);
   },
   transfer(progress) {
@@ -1075,7 +1070,7 @@ loopConnect?.addEventListener('click', async () => {
   }
 });
 
-async function loadLocalModel(entry, device, signal, trace) {
+async function loadLocalModel(entry, device, signal, reportTransfer, trace) {
   // Guided placement probe (no picker control): ?gpu_layers=half|max|N.
   // Legacy loading stays the default when the parameter is absent or max.
   const probe = probeGpuPlacement(location.search);
@@ -1099,7 +1094,7 @@ async function loadLocalModel(entry, device, signal, trace) {
     if (remembered !== undefined) {
       gpuLayers = remembered;
     } else {
-      precached = await cacheGGUF(ggufEngine(), entry, signal, trace?.note);
+      precached = await cacheGGUF(ggufEngine(), entry, signal, reportTransfer, trace?.note);
       signal.throwIfAborted();
       try {
         const shards = await precached.open();
@@ -1130,7 +1125,7 @@ async function loadLocalModel(entry, device, signal, trace) {
     },
     loadModel: async () => {
       const instance = ggufEngine();
-      const cached = precached ?? await cacheGGUF(instance, entry, signal, trace?.note);
+      const cached = precached ?? await cacheGGUF(instance, entry, signal, reportTransfer, trace?.note);
       signal.throwIfAborted();
       trace?.note('load');
       await showModelPhase('Initializing local model…', signal);
@@ -1253,21 +1248,20 @@ function selectTerminal(show) {
   activity.parentElement.hidden = show;
   chatHeading.textContent = show ? 'Terminal' : 'Chat';
   document.querySelector('.state-strip').hidden = show;
-  if (show) {
-    selectTerminalMode('omp');
-  } else {
-    ++packageCheck;
-    clearBrowserTerminal();
-    modelController?.abort();
-    releaseTerminalModel();
-    if (!modelController) {
-      terminalPrepare.disabled = terminalDevice.disabled = false;
-      modelStatus.textContent = '';
-    }
-  }
+  updateTerminalEligibility();
+  if (show && terminalMode === 'linux') void checkTerminalPackage();
 }
 terminalTab.addEventListener('click', () => {
-  if (!request && !openingFolder) selectTerminal(!terminalVisible);
+  if ((!request && !openingFolder) || terminalController || ompController) {
+    selectTerminal(!terminalVisible);
+  }
+});
+document.querySelector('#chat-link').addEventListener('click', event => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey ||
+      event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (terminalVisible) selectTerminal(false);
+  chatHeading.focus({preventScroll: true});
 });
 terminalCancel.addEventListener('click', () => {
   modelController?.abort();
@@ -1485,6 +1479,23 @@ form.addEventListener('submit', async (event) => {
     const { role, content } = message;
     if (typeof content === 'string' && content) context.push({ role, content });
   }
+  let acquisition;
+  function transferModel(event, action) {
+    showDownload(event, action);
+    if (request.signal.aborted || event.action === 'Using saved INT4 model' ||
+        (!acquisition && event.total > 0 && event.loaded === event.total)) return;
+    const phase = action || event.action || 'Preparing ONNX model files';
+    acquisition ??= preparation.observe({
+      model: entry.name, runtime: runtimeBackendName(device),
+      source: selectedModelSource(entry, onnxSourceMode.value),
+    }, phase);
+    acquisition.run.phase(phase.replace(/…$/, ''));
+    acquisition.run.progress(event.loaded, event.total > 0 ? event.total : undefined);
+  }
+  function finishAcquisition(outcome, error) {
+    acquisition?.finish(outcome, error);
+    acquisition = undefined;
+  }
   try {
     if (isONNX(device)) {
       await showModelPhase('Checking ONNX model…', request.signal);
@@ -1492,11 +1503,16 @@ form.addEventListener('submit', async (event) => {
       engine = undefined;
       loadedModel = undefined;
       onnx ??= await import('./onnx.js');
-      setStatus(await onnx.generateONNX(context, onModelStatus, showDownload,
-        onToken, request.signal, entry.id, device, trace?.note));
+      setStatus(await onnx.generateONNX(context, message => {
+        onModelStatus(message);
+        if (message.startsWith('Processing prompt')) finishAcquisition('done');
+        else acquisition?.run.phase(message.replace(/…$/, ''));
+      }, transferModel, onToken, request.signal, entry.id, device, trace?.note));
+      finishAcquisition('done');
       return;
     }
-    await loadLocalModel(entry, device, request.signal, trace);
+    await loadLocalModel(entry, device, request.signal, transferModel, trace);
+    finishAcquisition('done');
 
     trace?.note('prefill');
     modelGlass.process();
@@ -1514,6 +1530,7 @@ form.addEventListener('submit', async (event) => {
   } catch (error) {
     failed = true;
     chatError = error;
+    finishAcquisition(request.signal.aborted ? 'stopped' : 'failed', error?.message || String(error));
     if (!request.signal.aborted) tracking.record('error', undefined, error?.message || String(error));
     if (device === 'onnx-cpu' && !request.signal.aborted &&
         onnx?.classifyONNXFailure(error).failure === 'allocation') {

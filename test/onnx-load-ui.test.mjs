@@ -5,7 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
-import { openSettings, selectRuntime } from './helpers/settings.mjs';
+import { closeSettings, openSettings, selectRuntime } from './helpers/settings.mjs';
 import { packedGitHubRef } from '../public/onnx-source.js';
 
 test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle', {timeout:20000}, async t=>{
@@ -34,6 +34,7 @@ test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle'
   await openSettings(page);
   await selectRuntime(page, {model: 'k2-onnx-int4'});
   const settings = page.locator('#int4-source-panel');
+  await page.locator('#model-source-options > summary').click();
   await settings.locator('summary').click();
   await page.waitForFunction(() => document.querySelector('#int4-pack-status')
     .textContent.startsWith('No complete INT4 pack'));
@@ -44,6 +45,15 @@ test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle'
   assert.match(await page.locator('#prepare-status').textContent(), /Checking saved INT4 files and selected source/);
   assert.ok(await page.getByRole('button', {name:'Retry preparation'}).isVisible());
   assert.deepEqual(providers, [pages+'manifest.json']);
+  await closeSettings(page);
+  await page.clock.install();
+  await page.clock.fastForward(6000);
+  const top = page.locator('#prepare-feedback-home');
+  assert.equal(await top.locator('#prepare-status[data-error]').isVisible(), true);
+  await top.getByRole('button', {name:'Dismiss'}).click();
+  await top.locator('#prepare-status').waitFor({state:'hidden'});
+  await openSettings(page);
+  assert.equal(await page.locator('#prepare-status[data-error]').isVisible(), true);
   await settings.getByLabel('Prepacked INT4 source').selectOption('https');
   await settings.getByLabel('Public HTTPS directory', {exact:false}).fill(mirror);
   await settings.getByRole('button', {name:'Save INT4 source'}).click();
