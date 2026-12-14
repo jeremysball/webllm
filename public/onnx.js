@@ -1,6 +1,6 @@
 import * as ort from 'onnxruntime-web/all';
 import { Tokenizer } from '@huggingface/tokenizers';
-import { selectedONNXSource, onnxCacheKey } from './onnx-source.js';
+import { selectedONNXSource, onnxCacheKey, sourceManifest } from './onnx-source.js';
 import { stageONNX } from './onnx-stage.js';
 import { inputCheckpoint, paintCheckpoint } from './ui-checkpoint.js';
 import { observeDispatch } from './webnn-dispatch.js';
@@ -105,7 +105,7 @@ async function loadONNX(onStatus, onProgress, signal, id, onRun, prepared, backe
     const graph = new Uint8Array(await (await cachedResponse('model.onnx')).arrayBuffer());
     const externalData = [];
     const checkpoint = inputCheckpoint(signal);
-    for (const { path } of modelFiles) {
+    for (const { path } of (await fp16Files(source, signal) ?? modelFiles)) {
       if (!path.endsWith('.weight')) continue;
       const data = new Uint8Array(await (await cachedResponse(path)).arrayBuffer());
       externalData.push({ path, data });
@@ -330,14 +330,24 @@ const fixedPrompt = Array.from({length:32}, (_,i)=>1000+i);
 const fixedOutput = 9; // prefill emits first logits; then eight measured steps
 const int4Slots = 544; // short Chat uses 32 prompt tokens + 512 output slots, rounded to 1,024
 
+// File list for FP16 weight loading: build catalog when present, else
+// derived from the selected source (folder/mirror) exactly as staging
+// and the cache check derive it.
+async function fp16Files(source, signal) {
+  return sourceManifest(source, modelFiles, signal).catch(() => undefined);
+}
+
 async function cachedFP16(source, signal) {
-  // Empty catalog (build without the FP16 export): report "not cached"
-  // so callers show their Prepare-model recovery error instead of a
-  // reader that can only fail later.
-  if (!modelFiles.length) return undefined;
+  // Empty catalog (build without the FP16 export): derive the file
+  // list from the selected source (same derivation staging used), so
+  // folder/mirror-prepared files are found in cache. A public source
+  // or unreachable mirror derives nothing -> "not cached" and callers
+  // show their Prepare-model recovery error.
+  const files = await fp16Files(source, signal);
+  if (!files?.length) return undefined;
   const cache = await globalThis.caches.open('k2-onnx-export-v1');
   const saved = new Map();
-  for (const file of modelFiles) {
+  for (const file of files) {
     signal.throwIfAborted();
     const response = await cache.match(onnxCacheKey(source.id, file));
     if (!response) return;
