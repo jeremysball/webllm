@@ -38,17 +38,44 @@
 // classify UNKNOWN (graph.devices alone is insufficient), by design.
 import {createServer} from 'node:http';
 import {
-  createWriteStream, readFileSync, writeFileSync, existsSync,
+  createWriteStream, readFileSync, writeFileSync, existsSync, readlinkSync, realpathSync, statSync,
 } from 'node:fs';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import os from 'node:os';
+import {basename, dirname, isAbsolute, join, sep} from 'node:path';
 import {chromium} from 'playwright-core';
 import {makeMarkerScanner, pumpChunks} from './core.mjs';
 
 // Second CLI argument: trace OUTPUT path (created by this run; no
 // preexisting trace file is read or required).
 const [outPath = 'device-phaseA.json', traceOutPath] = process.argv.slice(2);
+function outputDestination(path) {
+  try {
+    return realpathSync(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const parent = realpathSync(dirname(path));
+  let target;
+  try {
+    target = readlinkSync(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return join(parent, basename(path));
+  }
+  return outputDestination(isAbsolute(target) ? target : `${parent}${sep}${target}`);
+}
+
+if (traceOutPath) {
+  const report = outputDestination(outPath);
+  const trace = outputDestination(traceOutPath);
+  const a = statSync(report, {throwIfNoEntry: false, bigint: true});
+  const b = statSync(trace, {throwIfNoEntry: false, bigint: true});
+  if (report === trace || (a && b && a.dev === b.dev && a.ino === b.ino)) {
+    throw new Error('Report and trace output paths must be distinct');
+  }
+}
 const entry = readFileSync('checked.js', 'utf8');
 const TRACE_CATEGORIES =
   'devtools.timeline,blink.user_timing,blink,cc,gpu,viz,media,loading,scheduler';

@@ -13,12 +13,14 @@ import {expectedOrderSequence} from '../tools/measure/analysis.mjs';
 
 const sha = (c) => c.repeat(64);
 
-// In-memory tests verify refs against the report's own provenance entries;
-// the CLI test below verifies real files on disk (hash match and tamper).
+// In-memory cases exercise report rules with matching collector records.
+// CLI cases verify independent on-disk bytes and test forgery and tampering.
 function validateMeasureReport(report) {
+  const records = new Map(report.runs.map(run => [run.sourceRecordId, {...run}]));
   const verifyFile = (relPath) => {
     const entry = report.provenance.rawRefs.find((ref) => ref.path === relPath);
-    return entry ? {sha256: entry.sha256, bytes: entry.bytes} : null;
+    return entry ? {sha256: entry.sha256, bytes: entry.bytes,
+      records: relPath === 'raw/run-1.ndjson' ? records : null} : null;
   };
   return validateRaw(report, {verifyFile});
 }
@@ -44,7 +46,7 @@ function baseReport() {
     browser: {name: 'chromium', version: '0', crossOriginIsolated: false},
     provenance: {recordedAt: '2026-12-13T00:00:00.000Z', collector: 'measure-contract-test',
       rawRefs: [
-        {path: 'raw/run-1.json', sha256: sha('a'), bytes: 1234},
+        {path: 'raw/run-1.ndjson', sha256: sha('a'), bytes: 1234},
         {path: 'raw/ops-blocks-0-10.json', sha256: sha('1'), bytes: 101},
         {path: 'raw/ops-blocks-11-27.json', sha256: sha('2'), bytes: 102},
         {path: 'raw/ops-head.json', sha256: sha('3'), bytes: 103},
@@ -464,7 +466,9 @@ test('mechanics fixture prompts cannot support greedy-token correctness', () => 
 function realify(report, dir) {
   const remap = new Map();
   for (const entry of report.provenance.rawRefs) {
-    const content = `fixture:${entry.path}\n`;
+    const content = entry.path === 'raw/run-1.ndjson'
+      ? report.runs.map(({rawRef, runId, ...record}) => JSON.stringify(record) + '\n').join('') || '\n'
+      : `fixture:${entry.path}\n`;
     const full = join(dir, entry.path);
     mkdirSync(dirname(full), {recursive: true});
     writeFileSync(full, content);
@@ -535,6 +539,72 @@ test('validate-report CLI verifies real files: matching hashes pass, a tampered 
     assert.notEqual(parsed.computedVerdicts.heterogeneous, 'PASS');
   } finally {
     rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('F1: verified raw bytes bind source IDs and timing values', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'measure-binding-'));
+  try {
+    const cli = new URL('../tools/measure/validate-report.mjs', import.meta.url).pathname;
+    const reportPath = join(dir, 'report.json');
+    const report = realify(targetReport(winRuns()), dir);
+    function validate(candidate) {
+      writeFileSync(reportPath, JSON.stringify(candidate));
+      const result = spawnSync(process.execPath, [cli, reportPath], {encoding: 'utf8'});
+      return [result.status, JSON.parse(result.stdout)];
+    }
+    const [status, valid] = validate(report);
+    assert.equal(status, 0, JSON.stringify(valid.issues));
+    assert.equal(valid.computedVerdicts.benefit, 'PASS');
+    const index = report.runs.findIndex(r => r.partition === 'confirmation' && r.arm === 'split');
+    for (const [field, value] of Object.entries({
+      sourceRecordId: 'invented-record', e2eMs: 400, p95ItlMs: 25, ttftMs: 20,
+      promptTokPerS: 900, decodeTokPerS: 100, synchronized: false,
+    })) {
+      const forged = structuredClone(report);
+      forged.runs[index][field] = value;
+      const [exit, result] = validate(forged);
+      assert.equal(exit, 2, field);
+      assert.ok(result.issues.some(i => i.code === 'evidence-ref-missing'
+        && i.field.startsWith(`runs[${index}].`)), field);
+      assert.notEqual(result.computedVerdicts.benefit, 'PASS', field);
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('F2: seeded chronology uses the first arm, not the split arm', () => {
+  const report = targetReport(winRuns());
+  const rows = report.runs.filter(r => r.partition === 'confirmation'
+    && r.sessionId === 'sess-a' && r.workloadId === 'w32x64');
+  const i = rows.findIndex((r, idx) => idx % 2 === 0 && r.orderPattern === 'AB'
+    && rows[idx + 2]?.orderPattern === 'BA');
+  assert.ok(i >= 0, 'fixture needs adjacent AB then BA');
+  const abSplit = rows[i + 1];
+  const baControl = rows[i + 2];
+  const first = Date.parse(abSplit.startedAt);
+  baControl.startedAt = new Date(first - 1000).toISOString();
+  assert.equal(validateMeasureReport(targetReport(winRuns())).computedVerdicts.benefit, 'PASS');
+  const result = validateMeasureReport(report);
+  assert.ok(result.issues.some(i => i.code === 'order-unbalanced' && i.field === 'runs.orderPattern'),
+    JSON.stringify(result.issues));
+  assert.notEqual(result.computedVerdicts.benefit, 'PASS');
+});
+
+test('F3: a pilot pair must match workload, prompt and session', () => {
+  assert.equal(validateMeasureReport(targetReport(winRuns())).computedVerdicts.benefit, 'PASS');
+  for (const [field, value] of Object.entries({
+    workloadId: 'w512x64', promptId: 'other-pilot-prompt', sessionId: 'other-session',
+  })) {
+    const report = targetReport(winRuns());
+    const control = report.runs.find(r => r.partition === 'pilot'
+      && r.workloadId === 'w32x64' && r.arm === 'control');
+    control[field] = value;
+    const result = validateMeasureReport(report);
+    assert.ok(result.issues.some(i => i.code === 'pilot-pairs-insufficient'
+      && i.field === 'runs.pilot.w32x64'), field);
+    assert.notEqual(result.computedVerdicts.benefit, 'PASS', field);
   }
 });
 

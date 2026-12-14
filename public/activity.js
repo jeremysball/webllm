@@ -62,10 +62,17 @@ export function pulseEnergy(frameTime, pulseTime) {
 
 export function attachActivity(canvas) {
   const picker = document.querySelector('lw-model-glass');
+  const press = document.querySelector('lw-press');
   const g = canvas?.getContext('2d');
   if (!g) {
     if (picker) picker.hidden = true;
-    return activity();
+    let previousPhase;
+    return activity(({phase}) => {
+      if (phase === previousPhase) return;
+      previousPhase = phase;
+      if (phase === 'generating') press?.first();
+      if (phase === 'complete' || phase === 'idle') press?.reset();
+    });
   }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const contrast = matchMedia('(forced-colors: active)');
@@ -74,7 +81,6 @@ export function attachActivity(canvas) {
   const arrivals = arrivalTrace();
   const trace = document.querySelector('#arrival-trace')?.getContext('2d');
   let bins, lastTrace;
-  const press = document.querySelector('lw-press');
   const edge = press?.shadowRoot?.querySelector('.current');
   const current = edge?.getContext('2d');
   let seal, signature;

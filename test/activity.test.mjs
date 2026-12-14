@@ -1,7 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activity, pulseEnergy} from '../public/activity.js';
+import {activity, attachActivity, pulseEnergy} from '../public/activity.js';
 import {completeChat} from '../public/components/generation.ts';
+
+test('F6: composer advances and resets when the canvas has no 2D context', t => {
+  const picker = {hidden: false};
+  const press = {
+    phase: 'idle',
+    begin() { this.phase = 'waiting'; },
+    first() { this.phase = 'writing'; },
+    reset() { this.phase = 'idle'; },
+  };
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {configurable: true, value: {
+    querySelector: selector => ({'lw-model-glass': picker, 'lw-press': press})[selector],
+  }});
+  t.after(() => {
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else delete globalThis.document;
+  });
+  const a = attachActivity({getContext: () => null});
+  assert.equal(picker.hidden, true);
+  press.begin();
+  a.begin();
+  assert.equal(press.phase, 'waiting');
+  a.update({tokens: 1});
+  assert.equal(press.phase, 'writing');
+  a.end(true);
+  assert.equal(press.phase, 'idle');
+  press.begin();
+  a.begin();
+  a.end(false);
+  assert.equal(press.phase, 'idle');
+});
 
 test('ONNX loading, prefill and output follow model reports', () => {
   const a = activity();

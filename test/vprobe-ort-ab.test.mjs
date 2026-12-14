@@ -195,6 +195,9 @@ test('timing requires the complete repeated WASM matrix and both corrupt control
   const rows = [...real, ...controls];
   assert.equal(ab.canTime('stable', rows), true);
   assert.equal(ab.canTime('dev', rows), false);
+  assert.equal(ab.canTime('stable', rows.map(c =>
+    c.kind !== 'int4corrupt' && c.variant === 'norm' ? {...c, repeat: c.repeat + 2} : c)),
+  false, 'F4: disjoint passing repeats have no complete matrix');
   assert.equal(ab.canTime('stable', rows.filter(c =>
     !(c.kind === 'int4corrupt' && c.variant === 'norm'))), false);
   assert.equal(ab.canTime('stable', rows.filter(c => c.kind !== 'seeded')), false);
@@ -240,6 +243,8 @@ test('summarizer withholds timings when a correctness matrix is incomplete', asy
   }
 
   assert.equal((await summarize(complete)).timing.length, 1);
+  assert.equal((await summarize([...real.map(c =>
+    c.variant === 'norm' ? {...c, repeat: c.repeat + 2} : c), ...controls])).timing.length, 0);
   assert.equal((await summarize(complete.filter(c =>
     !(c.kind === 'int4corrupt' && c.variant === 'norm')))).timing.length, 0);
   assert.equal((await summarize(complete.filter(c => c.kind !== 'seeded'))).timing.length, 0);

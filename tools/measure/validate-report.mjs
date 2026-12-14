@@ -7,11 +7,12 @@
 //
 // Resource rule: raw files are hashed by streaming (createReadStream),
 // never read whole into memory; each unique path is hashed once and the
-// validator's synchronous verifyFile reads from that cache. Only the
-// (small) report JSON itself is read synchronously.
+// validator's synchronous verifyFile reads from that cache. Run files
+// are JSONL, parsed from the same chunks used to compute their digest.
 import {createHash} from 'node:crypto';
 import {createReadStream, readFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
+import {StringDecoder} from 'node:string_decoder';
 import {validateMeasureReport} from './contract.mjs';
 
 const reportPath = process.argv[2];
@@ -31,15 +32,41 @@ try {
   process.exit(2);
 }
 
-function hashFileStreaming(fullPath) {
-  return new Promise((resolvePromise) => {
-    const hash = createHash('sha256');
-    let bytes = 0;
-    const stream = createReadStream(fullPath);
-    stream.on('data', (chunk) => { bytes += chunk.length; hash.update(chunk); });
-    stream.on('end', () => resolvePromise({sha256: hash.digest('hex'), bytes}));
-    stream.on('error', () => resolvePromise(null));
-  });
+async function verifyFileStreaming(fullPath, readRecords) {
+  const hash = createHash('sha256');
+  let bytes = 0;
+  let records = readRecords ? new Map() : null;
+  const decoder = readRecords ? new StringDecoder('utf8') : null;
+  let pending = '';
+  function indexRecord(line) {
+    if (!records || !line.trim()) return;
+    try {
+      const record = JSON.parse(line);
+      const id = record?.sourceRecordId;
+      if (typeof id !== 'string' || !id) {
+        records = null;
+      } else if (requestedIds.has(id)) {
+        records.set(id, records.has(id) ? null : record);
+      }
+    } catch {
+      records = null;
+    }
+  }
+  try {
+    for await (const chunk of createReadStream(fullPath)) {
+      bytes += chunk.length;
+      hash.update(chunk);
+      if (records) {
+        const lines = (pending + decoder.write(chunk)).split('\n');
+        pending = lines.pop();
+        for (const line of lines) indexRecord(line);
+      }
+    }
+    if (records) indexRecord(pending + decoder.end());
+    return {sha256: hash.digest('hex'), bytes, records};
+  } catch {
+    return null;
+  }
 }
 
 const baseDir = dirname(resolve(reportPath));
@@ -52,9 +79,13 @@ const uniquePaths = [...new Set(
     .filter((ref) => ref !== null && typeof ref === 'object' && typeof ref.path === 'string')
     .map((ref) => ref.path),
 )];
+const runs = Array.isArray(report?.runs) ? report.runs : [];
+const requestedIds = new Set(runs.map(run => run?.sourceRecordId));
+const runShas = new Set(runs.map(run => run?.rawRef));
+const runPaths = new Set(provenance.filter(ref => runShas.has(ref?.sha256)).map(ref => ref?.path));
 const verifiedCache = new Map();
 await Promise.all(uniquePaths.map(async (relPath) => {
-  verifiedCache.set(relPath, await hashFileStreaming(join(baseDir, relPath)));
+  verifiedCache.set(relPath, await verifyFileStreaming(join(baseDir, relPath), runPaths.has(relPath)));
 }));
 const verifyFile = (relPath) => verifiedCache.get(relPath) ?? null;
 

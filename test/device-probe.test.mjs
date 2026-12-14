@@ -1,5 +1,33 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {spawnSync} from 'node:child_process';
+import {linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+test('F5: runner rejects report and trace paths that name the same file', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'device-output-'));
+  try {
+    writeFileSync(join(cwd, 'result.json'), 'keep these bytes');
+    linkSync(join(cwd, 'result.json'), join(cwd, 'hardlink.json'));
+    symlinkSync('result.json', join(cwd, 'symlink.json'));
+    symlinkSync('future.json', join(cwd, 'dangling.json'));
+    const runner = fileURLToPath(new URL('../tools/device-probe/runner.mjs', import.meta.url));
+    for (const [report, trace] of [
+      ['result.json', 'result.json'], ['result.json', './result.json'],
+      ['result.json', 'hardlink.json'], ['result.json', 'symlink.json'],
+      ['future.json', 'dangling.json'],
+    ]) {
+      const result = spawnSync(process.execPath, [runner, report, trace], {cwd, encoding: 'utf8'});
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /report and trace output paths must be distinct/i);
+      assert.equal(readFileSync(join(cwd, 'result.json'), 'utf8'), 'keep these bytes');
+    }
+  } finally {
+    rmSync(cwd, {recursive: true, force: true});
+  }
+});
 import {
   SCHEMA_PROVISIONAL,
   PROJECTION_TOLERANCE,

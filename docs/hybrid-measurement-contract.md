@@ -296,9 +296,14 @@ warmup|pilot|confirmation|cold-prep, arm: split|control, family, promptId,
 workloadId, rawRef, sourceRecordId, orderPattern, phaseKind: warm|cold,
 synchronized, e2eMs, ttftMs, promptTokPerS, decodeTokPerS, p95ItlMs,
 startedAt, instability, memoryPressure, thermalState, prefixReuseDisabled}`.
-Every run is bound to a resolvable raw record: `rawRef` is a SHA-256
-naming a verified provenance file and `sourceRecordId` is the
-collector's unique record identity (`evidence-ref-missing` otherwise).
+For each run, `rawRef` names a UTF-8 JSON Lines file by SHA-256. Write one
+collector record per line, with a unique `sourceRecordId`. Copy the record's
+fields into the report row and add the report-local `runId` and `rawRef`.
+The validator hashes the same bytes it parses. It requires the row's source
+ID to resolve to exactly one record in that file, and all listed collector
+fields (including timestamps and timings) to match. Missing or mismatched
+evidence raises `evidence-ref-missing`. Other provenance files keep their
+original formats.
 
 Timing rules:
 
@@ -314,8 +319,10 @@ Timing rules:
   (`pair-phase-invalid`); cold-prep is its own partition and is excluded
   from paired analysis.
 - Each pair is exactly one `split` + one `control` arm
-  (`duplicate-run`, `unpaired-run`); arms match on workload, prompt,
-  family, phase and synchronization.
+  (`duplicate-run`, `unpaired-run`). Pilot arms must match on workload,
+  prompt and session to count toward the minimum. Confirmation arms also
+  match on family, phase and synchronization. The first arm's start time
+  determines each confirmation pair's position in the seeded AB/BA order.
 
 Families never pool. GGUF and ONNX runs in one causal comparison raise
 `cross-family-pooling` (validator) / throw (analysis). Cross-family numbers

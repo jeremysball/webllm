@@ -3,8 +3,9 @@
 // (see docs/hybrid-measurement-contract.md). The validator computes the
 // six verdicts from evidence; claim fields never self-certify, and every
 // evidence boolean needs raw refs verified against provenance files
-// (sha256 + bytes, via options.verifyFile; without a verifier nothing
-// resolves and no PASS can compute).
+// (options.verifyFile returns {sha256, bytes, records?}, with collector
+// records indexed by sourceRecordId for run files). Without a verifier
+// nothing resolves and no PASS can compute.
 
 import {analyzePairs, expectedOrderSequence} from './analysis.mjs';
 
@@ -84,6 +85,20 @@ const UNKNOWN_BUDGET_FIELDS = [
 ];
 const WASM32_LIMIT = 4294967296;
 
+// Report-local runId and rawRef are not collector fields.
+const RAW_RUN_FIELDS = [
+  'pairId', 'sessionId', 'partition', 'arm', 'family', 'promptId', 'workloadId',
+  'orderPattern', 'phaseKind', 'synchronized', 'e2eMs', 'ttftMs',
+  'promptTokPerS', 'decodeTokPerS', 'p95ItlMs', 'startedAt', 'instability',
+  'memoryPressure', 'thermalState', 'prefixReuseDisabled',
+];
+const PAIR_IDENTITY_FIELDS = ['sessionId', 'workloadId', 'promptId'];
+
+function samePairIdentity(split, control) {
+  return PAIR_IDENTITY_FIELDS.every(field =>
+    typeof split[field] === 'string' && split[field] !== '' && split[field] === control[field]);
+}
+
 export function kvCacheBytes(shape, slots) {
   return shape.layers * shape.kvHeads * shape.headDim * slots * shape.kvDtypeBytes * 2;
 }
@@ -137,6 +152,7 @@ export function validateMeasureReport(report, options = {}) {
   // matching sha256 and byte length. No verifier, no verified refs.
   const verifyFile = typeof options.verifyFile === 'function' ? options.verifyFile : null;
   const verifiedShaSet = new Set();
+  const recordsBySha = new Map();
   if (verifyFile) {
     for (let i = 0; i < rawRefs.length; i += 1) {
       const ref = rawRefs[i];
@@ -145,6 +161,7 @@ export function validateMeasureReport(report, options = {}) {
       try { verified = verifyFile(ref.path); } catch { verified = null; }
       if (verified && verified.sha256 === ref.sha256 && verified.bytes === ref.bytes) {
         verifiedShaSet.add(ref.sha256);
+        if (verified.records) recordsBySha.set(ref.sha256, verified.records);
       } else {
         issue(issues, 'evidence-ref-missing', `provenance.rawRefs[${i}].path`);
       }
@@ -460,6 +477,16 @@ export function validateMeasureReport(report, options = {}) {
       issue(issues, 'duplicate-run', `${field}.sourceRecordId`);
     } else {
       seenSourceIds.add(run.sourceRecordId);
+      if (resolveSha(run.rawRef)) {
+        const raw = recordsBySha.get(run.rawRef)?.get(run.sourceRecordId);
+        if (!raw || raw.sourceRecordId !== run.sourceRecordId) {
+          issue(issues, 'evidence-ref-missing', `${field}.sourceRecordId`);
+        } else {
+          for (const key of RAW_RUN_FIELDS) {
+            if (raw[key] !== run[key]) issue(issues, 'evidence-ref-missing', `${field}.${key}`);
+          }
+        }
+      }
     }
     const tuple = [run.sessionId, run.workloadId, run.promptId, run.arm,
       run.e2eMs, run.p95ItlMs, run.startedAt].join('::');
@@ -542,8 +569,7 @@ export function validateMeasureReport(report, options = {}) {
     }
     const [split, control] = [splits[0], controlRuns[0]];
     if (split.family !== control.family) crossFamilyPooling = true;
-    if (split.sessionId !== control.sessionId || split.workloadId !== control.workloadId
-      || split.promptId !== control.promptId) {
+    if (!samePairIdentity(split, control)) {
       issue(issues, 'pair-incomplete', 'runs.pairId');
     }
     if (split.orderPattern !== control.orderPattern
@@ -560,7 +586,7 @@ export function validateMeasureReport(report, options = {}) {
     const key = `${split.sessionId}::${split.workloadId}`;
     if (!patternsBySessionWorkload.has(key)) patternsBySessionWorkload.set(key, []);
     patternsBySessionWorkload.get(key).push({
-      startedAt: split.startedAt, pairId: split.pairId, orderPattern: split.orderPattern,
+      startedMs: Math.min(splitMs, controlMs), orderPattern: split.orderPattern,
     });
   }
   if (crossFamilyPooling) {
@@ -582,8 +608,8 @@ export function validateMeasureReport(report, options = {}) {
       const pilot = pairRuns.filter((r) => r.partition === 'pilot');
       const pilotSplits = pilot.filter((r) => r.arm === 'split');
       const pilotControls = pilot.filter((r) => r.arm === 'control');
-      if (pilotSplits.length === 1 && pilotControls.length === 1
-        && typeof pilotSplits[0].workloadId === 'string') {
+      if (pilot.length === 2 && pilotSplits.length === 1 && pilotControls.length === 1
+        && samePairIdentity(pilotSplits[0], pilotControls[0])) {
         const id = pilotSplits[0].workloadId;
         pilotPairsByWorkload.set(id, (pilotPairsByWorkload.get(id) ?? 0) + 1);
       }
@@ -601,15 +627,13 @@ export function validateMeasureReport(report, options = {}) {
   // per session × workload; chronological pair order must match it exactly.
   // Missing, unparsable or equal startedAt values make chronology unknowable.
   for (const entries of patternsBySessionWorkload.values()) {
-    const parsed = entries.map((entry) => ({...entry, startedMs: Date.parse(entry.startedAt)}));
-    const stamps = parsed.map((entry) => entry.startedMs);
+    const stamps = entries.map((entry) => entry.startedMs);
     if (stamps.some((ms) => !Number.isFinite(ms))
       || new Set(stamps).size !== stamps.length) {
       issue(issues, 'invalid-run', 'runs.startedAt');
       continue;
     }
-    const ordered = [...parsed].sort((a, b) => a.startedMs - b.startedMs
-      || String(a.pairId).localeCompare(String(b.pairId)));
+    const ordered = entries.sort((a, b) => a.startedMs - b.startedMs);
     const expected = expectedOrderSequence(
       Number.isInteger(design.seed) ? design.seed : 1, ordered.length);
     ordered.forEach((entry, index) => {
