@@ -10,6 +10,7 @@
     "lit": "3.3.3",
     "marked": "^18.4.1",
     "onnxruntime-web": "1.31.1",
+    "qr": "0.7.2",
     "quickjs-emscripten-core": "0.32.0",
     "v86": "0.5.494"
   },

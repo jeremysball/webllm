@@ -1,6 +1,7 @@
 import {cpuOptions,showThreads,threadBusy,tuneCPU} from './thread-tuning.js';
 import {developerPanel} from './developer-panel.js';
 import {runtimeTrace} from './runtime-link.js';
+import {testingBridge} from './testing-bridge.js';
 import './cold-press.mjs';
 import {attachActivity} from './activity.js';
 import { createWebNNReport } from './webnn-benchmark-report.js';
@@ -934,6 +935,7 @@ const loopStatus = document.querySelector('#loop-status');
 const loopStop = document.querySelector('#loop-stop');
 let loopRunner, debugLink, connecting = false;
 const panel = developerPanel(()=>debugLink);
+testingBridge(document.querySelector('#testing-bridge'));
 function stageLog(code, start) {
   if (debugLink) debugLink.log(code, start);
   else panel.record(code, start === undefined ? 0 :

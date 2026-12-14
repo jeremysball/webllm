@@ -501,6 +501,11 @@
     #dev-events small { margin-left:auto }
     #dev-events:empty::before { content:'No events yet'; color:var(--muted); font-size:.85rem }
     .dev-body [hidden], .dev-body p:empty { display:none }
+    #testing-bridge :is(label,textarea) { width:100%; min-width:0 }
+    #testing-bridge textarea { resize:vertical; min-height:4.5rem }
+    #testing-qr:not([hidden]) { display:block; max-width:100%; height:auto; image-rendering:pixelated }
+    #testing-camera:not([hidden]) { display:block; width:min(100%,20rem); height:auto }
+    #testing-banner:not([hidden]) { display:flex; gap:.625rem; flex-wrap:wrap; align-items:center }
     @media(max-width:700px) {
       .dev-body {grid-template-columns:minmax(0,1fr)}
       #settings-tabs > wa-tab { --wa-space-l:.6rem; --wa-space-m:.55rem }
@@ -936,6 +941,10 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
     </div>
   </header>
   <main class="frame">
+    <div id="testing-banner" hidden>
+      <span role="status"></span>
+      <button type="button">Disconnect testing</button>
+    </div>
     <div class="app-feedback">
       <div id="app-notice-home">
         <div class="app-notices" id="app-notices">
@@ -1279,6 +1288,49 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
             <span class="dev-build">Build <code id="dev-build"></code></span>
           </div>
           <p class="hint" id="dev-runtime"></p>
+        </section>
+        <section class="dev-wide" id="testing-bridge" aria-labelledby="testing-heading">
+          <h3 id="testing-heading">Testing session</h3>
+          <p class="hint">Approve a fixed benchmark and optionally allow four fixture suites. These tests cannot read your Chat, files, or screen.</p>
+          <p id="testing-state" role="status">Disconnected</p>
+          <p class="hint" id="testing-expiry-row" hidden>Expires at <time id="testing-expiry"></time></p>
+          <p class="hint" id="testing-fault" role="alert"></p>
+          <p id="testing-identity-row" hidden>Controller verification code <code id="testing-identity"></code></p>
+          <div id="testing-output-row" hidden>
+            <label>Code to share privately
+              <textarea id="testing-outgoing" readonly rows="3" spellcheck="false" autocomplete="off"></textarea>
+            </label>
+            <p class="hint">Copy this code directly or use Tabrun on your phone to carry the QR between devices. Do not send it through chat or open it as a link.</p>
+            <button id="testing-show-qr" type="button">Show QR</button>
+            <canvas id="testing-qr" aria-label="Pairing code as a QR image" role="img" hidden></canvas>
+          </div>
+          <div id="testing-input-row" hidden>
+            <label>Code from the other device
+              <textarea id="testing-incoming" rows="3" maxlength="8192" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
+            </label>
+            <button id="testing-exchange" type="button">Use code and connect locally</button>
+          </div>
+          <label id="testing-fixture-row" class="dev-toggle" hidden>
+            <input id="testing-fixture-scope" type="checkbox" autocomplete="off">
+            Also allow model setup, Chat, OMP provider, and UI tests on fixture data
+          </label>
+          <label id="testing-operation-row" hidden>Approved test
+            <select id="testing-operation"><option value="benchmark">Fixed SHA-256 benchmark</option></select>
+          </label>
+          <video id="testing-camera" aria-label="Local QR camera preview" muted playsinline hidden></video>
+          <div class="actions">
+            <button id="testing-start" type="button">Start testing session</button>
+            <button id="testing-join" type="button">Join as controller</button>
+            <button id="testing-relay" type="button">Carry a QR on this phone</button>
+            <button id="testing-scan" type="button" hidden>Scan QR with camera</button>
+            <button id="testing-approve" type="button" hidden>Approve testing session</button>
+            <button id="testing-reject" type="button" hidden>Reject controller</button>
+            <button id="testing-run" type="button" hidden disabled>Run test</button>
+            <button id="testing-cancel" type="button" hidden disabled>Cancel test</button>
+            <button id="testing-pause" type="button" hidden>Pause</button>
+            <button id="testing-disconnect" type="button" hidden>Disconnect testing</button>
+          </div>
+          <p id="testing-result" role="status"></p>
         </section>
         <section aria-labelledby="benchmark-loop-heading" class="dev-link">
           <h3 id="benchmark-loop-heading">Debug receiver</h3>
