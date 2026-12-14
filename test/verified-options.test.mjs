@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { models } from '../public/model-catalog.js';
 import {
-  REVIEWED_EVIDENCE, configurationIdentityFor, validateVerifiedEvidence,
+  CONFIGURING_LOCAL_INFERENCE_PROTOCOL, REVIEWED_EVIDENCE,
+  configurationIdentityFor, validateVerifiedEvidence,
   verifiedEvidenceFor,
 } from '../public/components/verified-options.ts';
 
@@ -28,20 +29,24 @@ const identity = {
   sampler,
   thinkingMode: 'default',
 };
-function reference(kind) {
+function reference(kind, recordedAt = '2026-01-01T00:00:00Z') {
   return {
     kind, uri: `https://example.invalid/${kind}`,
-    sha256: 'c'.repeat(64), recordedAt: '2026-01-01T00:00:00Z',
+    sha256: 'c'.repeat(64), recordedAt,
   };
 }
 function evidence(overrides = {}) {
   return {
     identity,
+    protocol: { ...CONFIGURING_LOCAL_INFERENCE_PROTOCOL },
     validUntil: '2027-01-01T00:00:00Z',
     references: [
       reference('publisher-guidance'),
       reference('template-stop'),
       reference('generation'),
+      reference('generation-followup'),
+      reference('independent-replay', '2026-01-02T00:00:00Z'),
+      reference('artifact-identity'),
     ],
     performance: {
       reference: reference('performance'),
@@ -77,6 +82,39 @@ test('exact identity with complete hashed evidence qualifies', () => {
     [entry], NOW), undefined);
   assert.equal(verifiedEvidenceFor(
     { ...identity, revision: 'd'.repeat(40) }, [entry], NOW), undefined);
+});
+
+test('protocol pin and per-check references are enforced', () => {
+  const noProtocol = evidence();
+  delete noProtocol.protocol;
+  assert.equal(validateVerifiedEvidence(noProtocol), undefined);
+  const wrongHash = evidence({
+    protocol: { name: 'configuring-local-inference',
+      sha256: 'f'.repeat(64) },
+  });
+  assert.equal(validateVerifiedEvidence(wrongHash), undefined);
+  const wrongName = evidence({
+    protocol: { name: 'some-other-protocol',
+      sha256: CONFIGURING_LOCAL_INFERENCE_PROTOCOL.sha256 },
+  });
+  assert.equal(validateVerifiedEvidence(wrongName), undefined);
+  for (const missing of ['independent-replay', 'generation-followup',
+    'artifact-identity', 'generation']) {
+    const incomplete = evidence({
+      references: evidence().references.filter(ref => ref.kind !== missing),
+    });
+    assert.equal(validateVerifiedEvidence(incomplete), undefined, missing);
+  }
+  const earlyReplay = evidence();
+  earlyReplay.references = earlyReplay.references.map(ref =>
+    ref.kind === 'independent-replay'
+      ? { ...ref, recordedAt: '2025-12-01T00:00:00Z' } : ref);
+  assert.equal(validateVerifiedEvidence(earlyReplay), undefined);
+  // Fallback placement never matches: same requested backend with a
+  // different observed device class is a different configuration.
+  const entry = evidence();
+  assert.equal(verifiedEvidenceFor(
+    { ...identity, deviceClass: 'webgpu' }, [entry], NOW), undefined);
 });
 
 test('boolean attestation and incomplete evidence never qualify', () => {
@@ -118,11 +156,18 @@ test('stale evidence loses the badge', () => {
   assert.equal(validateVerifiedEvidence(future), undefined);
 });
 
+const observedCpu = {
+  observedBackend: 'cpu',
+  observedDeviceClass: 'wasm-cpu',
+  runtimeName: '@wllama/wllama',
+  runtimeVersion: '4.0.0',
+};
+
 test('shipped reviewed registry is empty and qualifies nothing', () => {
   assert.equal(REVIEWED_EVIDENCE.length, 0);
   const entry = models.find(model => model.id === '0.9B/1B-Q4_K_M');
   const real = configurationIdentityFor(entry, {
-    backend: 'cpu', thinkingMode: 'default', sampler,
+    ...observedCpu, thinkingMode: 'default', sampler,
   });
   assert.ok(real);
   assert.equal(verifiedEvidenceFor(real, REVIEWED_EVIDENCE, NOW),
@@ -133,27 +178,47 @@ test('shipped reviewed registry is empty and qualifies nothing', () => {
 test('identity builder parses catalog entries fail-closed', () => {
   const entry = models.find(model => model.id === '0.9B/1B-Q4_K_M');
   const built = configurationIdentityFor(entry, {
-    backend: 'gpu', thinkingMode: 'on', sampler,
+    observedBackend: 'gpu',
+    observedDeviceClass: 'webgpu',
+    runtimeName: '@wllama/wllama',
+    runtimeVersion: '4.0.0',
+    thinkingMode: 'on', sampler,
   });
   assert.equal(built.repo, 'IFM/K2-Horizon-0.9B-GGUF');
   assert.equal(built.revision,
     '8055ef2dc1d1577663e03b64f0aaa06ac036d8ef');
   assert.equal(built.quantization, 'Q4_K_M');
+  assert.equal(built.backend, 'gpu');
   assert.equal(built.deviceClass, 'webgpu');
+  assert.equal(built.runtimeName, '@wllama/wllama');
   assert.equal(built.thinkingMode, 'on');
+  // A requested backend alone proves nothing: without explicitly
+  // observed effective backend/device and runtime, no identity is
+  // synthesized and nothing can qualify.
+  assert.equal(configurationIdentityFor(entry, {
+    backend: 'cpu', thinkingMode: 'default', sampler,
+  }), undefined);
+  assert.equal(configurationIdentityFor(entry, {
+    observedBackend: 'cpu', thinkingMode: 'default', sampler,
+  }), undefined);
+  assert.equal(configurationIdentityFor(entry, {
+    ...observedCpu, observedDeviceClass: '',
+    thinkingMode: 'default', sampler,
+  }), undefined);
   const onnx = models.find(model => model.id === 'k2-onnx');
   assert.equal(configurationIdentityFor(onnx, {
-    backend: 'webnn', thinkingMode: 'default', sampler,
+    observedBackend: 'webnn',
+    observedDeviceClass: 'webnn',
+    runtimeName: 'onnxruntime-web',
+    runtimeVersion: '1.31.1',
+    thinkingMode: 'default', sampler,
   }), undefined);
   assert.equal(configurationIdentityFor(
     { ...entry, artifactSha256: undefined }, {
-      backend: 'cpu', thinkingMode: 'default', sampler,
+      ...observedCpu, thinkingMode: 'default', sampler,
     }), undefined);
   assert.equal(configurationIdentityFor(entry, {
-    backend: 'cpu', thinkingMode: 'default',
+    ...observedCpu, thinkingMode: 'default',
     sampler: { ...sampler, temp: Number.NaN },
-  }), undefined);
-  assert.equal(configurationIdentityFor(entry, {
-    backend: 'made-up', thinkingMode: 'default', sampler,
   }), undefined);
 });

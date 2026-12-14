@@ -74,6 +74,9 @@ export class VerifiedBadge extends LitElement {
             `max_tokens ${String(sampler.max_tokens)} · ` +
             `seed ${String(sampler.seed)}`)}
           ${row('Thinking mode', identity.thinkingMode)}
+          ${row('Verification protocol',
+            evidence.protocol.name + ' ' +
+            evidence.protocol.sha256)}
           ${row('Valid until', evidence.validUntil)}
           ${row('Performance origin',
             performance.origin === 'local'

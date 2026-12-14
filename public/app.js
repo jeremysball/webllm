@@ -177,12 +177,15 @@ function saveThinkingOptions() {
   } catch {}
 }
 // The badge matches the exact active configuration (model artifact,
-// sampler, thinking mode, backend/device) against the shipped reviewed
-// evidence registry. No match means no badge, in picker and header.
+// sampler, thinking mode, observed backend/device) against the
+// shipped reviewed evidence registry. The app has no instrumented
+// observation of effective placement or loaded artifact identity
+// yet, so no identity is synthesized from the requested selection:
+// the badge stays absent until a producer records actual placement.
+// No match means no badge, in picker and header.
 const headerVerifiedBadge = document.querySelector('#model-verified');
 function refreshVerifiedBadge() {
   const identity = configurationIdentityFor(runtime.model, {
-    backend: runtime.backend,
     thinkingMode: thinkingModeFor(thinkingOptions,
       runtime.model.id, runtime.backend),
     sampler: { ...generationOptions(), seed: 42 },

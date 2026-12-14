@@ -6,6 +6,10 @@ import type { ThinkingMode } from './thinking-options.ts';
 // performance measured against its own recorded thresholds. Unsigned
 // local storage is never evidence: there is no instrumented producer,
 // so the registry ships empty until reviewed reference evidence exists.
+// Configuration identity is never synthesized from the requested
+// backend: the effective backend/device class and actual artifact
+// identity must be explicitly observed by an instrumented producer,
+// or nothing qualifies.
 export interface SamplerIdentity {
   readonly temp: number;
   readonly top_p: number;
@@ -34,7 +38,25 @@ export type EvidenceReferenceKind =
   | 'publisher-guidance'
   | 'template-stop'
   | 'generation'
+  | 'generation-followup'
+  | 'independent-replay'
+  | 'artifact-identity'
   | 'performance';
+
+export interface ProtocolEvidence {
+  readonly name: string;
+  readonly sha256: string;
+}
+
+// The mandatory verification protocol, pinned by name and SHA-256 of
+// the configuring-local-inference skill file. An entry recorded under
+// any other protocol (or an updated skill file) fails validation
+// until reviewed evidence is re-recorded against the new pin.
+export const CONFIGURING_LOCAL_INFERENCE_PROTOCOL: ProtocolEvidence = {
+  name: 'configuring-local-inference',
+  sha256:
+    '821b6db04f001183d44c229f3ceafcda2fb1b509cde39365fe2941d6136b83c0',
+};
 
 export interface EvidenceReference {
   readonly kind: EvidenceReferenceKind;
@@ -63,6 +85,7 @@ export interface PerformanceEvidence {
 
 export interface VerifiedEvidence {
   readonly identity: ConfigurationIdentity;
+  readonly protocol: ProtocolEvidence;
   readonly validUntil: string;
   readonly references: readonly EvidenceReference[];
   readonly performance: PerformanceEvidence;
@@ -72,6 +95,9 @@ const requiredReferenceKinds: readonly EvidenceReferenceKind[] = [
   'publisher-guidance',
   'template-stop',
   'generation',
+  'generation-followup',
+  'independent-replay',
+  'artifact-identity',
 ];
 
 // Empty today: no entry may be added without an instrumented producer
@@ -79,37 +105,18 @@ const requiredReferenceKinds: readonly EvidenceReferenceKind[] = [
 // performance passing the thresholds recorded in the entry itself.
 export const REVIEWED_EVIDENCE: readonly VerifiedEvidence[] = [];
 
-const runtimeBackends: Readonly<Record<string, {
-  readonly runtimeName: string;
-  readonly runtimeVersion: string;
-  readonly deviceClass: string;
-}>> = {
-  cpu: {
-    runtimeName: '@wllama/wllama',
-    runtimeVersion: '4.0.0',
-    deviceClass: 'wasm-cpu',
-  },
-  gpu: {
-    runtimeName: '@wllama/wllama',
-    runtimeVersion: '4.0.0',
-    deviceClass: 'webgpu',
-  },
-  webnn: {
-    runtimeName: 'onnxruntime-web',
-    runtimeVersion: '1.31.1',
-    deviceClass: 'webnn',
-  },
-  'onnx-cpu': {
-    runtimeName: 'onnxruntime-web',
-    runtimeVersion: '1.31.1',
-    deviceClass: 'onnx-wasm-cpu',
-  },
-  'onnx-gpu': {
-    runtimeName: 'onnxruntime-web',
-    runtimeVersion: '1.31.1',
-    deviceClass: 'onnx-webgpu',
-  },
-};
+function parseProtocol(value: unknown): ProtocolEvidence | undefined {
+  if (!isRecord(value)) return undefined;
+  const { name, sha256 } = value;
+  if (name !== CONFIGURING_LOCAL_INFERENCE_PROTOCOL.name ||
+    sha256 !== CONFIGURING_LOCAL_INFERENCE_PROTOCOL.sha256) {
+    return undefined;
+  }
+  return {
+    name: CONFIGURING_LOCAL_INFERENCE_PROTOCOL.name,
+    sha256: CONFIGURING_LOCAL_INFERENCE_PROTOCOL.sha256,
+  };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null &&
@@ -214,6 +221,9 @@ function parseReference(
     kind === 'publisher-guidance' ? 'publisher-guidance'
     : kind === 'template-stop' ? 'template-stop'
     : kind === 'generation' ? 'generation'
+    : kind === 'generation-followup' ? 'generation-followup'
+    : kind === 'independent-replay' ? 'independent-replay'
+    : kind === 'artifact-identity' ? 'artifact-identity'
     : kind === 'performance' ? 'performance'
     : undefined;
   if (!parsedKind || !isNonEmptyString(uri) || !isSha256(sha256) ||
@@ -287,6 +297,8 @@ export function validateVerifiedEvidence(
   if (!isRecord(value)) return undefined;
   const identity = parseIdentity(value.identity);
   if (!identity) return undefined;
+  const protocol = parseProtocol(value.protocol);
+  if (!protocol) return undefined;
   if (!isNonEmptyString(value.validUntil)) return undefined;
   const validUntil = dateTime(value.validUntil);
   if (validUntil === undefined) return undefined;
@@ -306,6 +318,20 @@ export function validateVerifiedEvidence(
   if (!requiredReferenceKinds.every(kind => kinds.has(kind))) {
     return undefined;
   }
+  // Follow-up and independent replay happen after the generation
+  // they corroborate; earlier timestamps cannot attest to it.
+  const recordedOf = (kind: EvidenceReferenceKind): number | undefined => {
+    const found = references.find(ref => ref.kind === kind);
+    return found ? dateTime(found.recordedAt) : undefined;
+  };
+  const generationAt = recordedOf('generation');
+  const followupAt = recordedOf('generation-followup');
+  const replayAt = recordedOf('independent-replay');
+  if (generationAt === undefined || followupAt === undefined ||
+    replayAt === undefined || followupAt < generationAt ||
+    replayAt < generationAt) {
+    return undefined;
+  }
   const performance = parsePerformance(
     value.performance, identity.deviceClass);
   if (!performance) return undefined;
@@ -315,6 +341,7 @@ export function validateVerifiedEvidence(
   }
   return {
     identity,
+    protocol,
     validUntil: value.validUntil,
     references,
     performance,
@@ -381,7 +408,13 @@ export interface CatalogIdentitySource {
 }
 
 export interface ConfigurationIdentityParts {
-  readonly backend: string;
+  // Explicitly observed effective placement from instrumented
+  // execution. All four are required; a merely requested backend
+  // proves nothing and is never accepted here.
+  readonly observedBackend?: string;
+  readonly observedDeviceClass?: string;
+  readonly runtimeName?: string;
+  readonly runtimeVersion?: string;
   readonly thinkingMode: ThinkingMode;
   readonly sampler: SamplerIdentity;
   readonly task?: string;
@@ -405,8 +438,15 @@ export function configurationIdentityFor(
   if (!isNonEmptyString(repo) || !isNonEmptyString(revision)) {
     return undefined;
   }
-  const runtime = runtimeBackends[parts.backend];
-  if (!runtime) return undefined;
+  const {
+    observedBackend, observedDeviceClass, runtimeName, runtimeVersion,
+  } = parts;
+  if (!isNonEmptyString(observedBackend) ||
+    !isNonEmptyString(observedDeviceClass) ||
+    !isNonEmptyString(runtimeName) ||
+    !isNonEmptyString(runtimeVersion)) {
+    return undefined;
+  }
   const sampler = parseSampler(parts.sampler);
   if (!sampler) return undefined;
   if (!Number.isSafeInteger(source.contextTokens) ||
@@ -420,10 +460,10 @@ export function configurationIdentityFor(
     artifactSha256: source.artifactSha256,
     templateSha256: source.templateSha256,
     quantization: source.quantization,
-    runtimeName: runtime.runtimeName,
-    runtimeVersion: runtime.runtimeVersion,
-    backend: parts.backend,
-    deviceClass: runtime.deviceClass,
+    runtimeName,
+    runtimeVersion,
+    backend: observedBackend,
+    deviceClass: observedDeviceClass,
     task: parts.task ?? 'chat',
     contextTokens: source.contextTokens,
     sampler,
