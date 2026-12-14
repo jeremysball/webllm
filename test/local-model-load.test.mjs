@@ -351,6 +351,22 @@ test('bounded GGUF block count refuses a cache entry shape, not a Blob',
     await assert.rejects(ggufBlockCount(null), /Blob/);
   });
 
+test('load options leave threads to the Wllama auto default', () => {
+  // Kit measured 1/2/4/8 threads at 7.41/13.57/22.78/18.66 tok/s decode
+  // on the 8-core reference host; 4 is Wllama's auto value there
+  // (floor(hardwareConcurrency / 2), gated on SharedArrayBuffer). Pinning
+  // a count here would fight that gate, so no n_threads crosses either
+  // placement, and the cache identity stays thread-free.
+  const entry = {
+    id: '0.9B/1B-Q4_K_M', name: 'K2 Horizon 0.9B Q4', contextTokens: 4096,
+  };
+  for (const device of ['cpu', 'gpu']) {
+    assert.equal('n_threads' in localModelLoadOptions(entry, device), false);
+  }
+  assert.equal(effectivePlacementIdentity(entry, 'cpu'),
+    'ctx:4096,layers:0,jinja:1');
+});
+
 test('missing chat template error names the model or stays null', () => {
   assert.equal(missingChatTemplateError('Llama 3.2 3B Instruct Q4', null),
     'Llama 3.2 3B Instruct Q4 has no embedded chat template. ' +

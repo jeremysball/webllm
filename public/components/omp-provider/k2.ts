@@ -2,6 +2,9 @@ import type {ChatCompletionParams, Wllama} from '@wllama/wllama';
 
 export const ompModelOrigin = 'https://webllm-model.invalid';
 export const ompModelBaseURL = `${ompModelOrigin}/v1`;
+// No n_threads, deliberately — same Wllama auto default as Chat:
+// floor(hardwareConcurrency / 2) with SharedArrayBuffer support, else
+// one thread (see local-model-load.ts for the measured evidence).
 export const ompK2LoadOptions = {
   n_ctx: 16_384,
   n_parallel: 1,

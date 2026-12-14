@@ -137,11 +137,25 @@ interface Quota {
   readonly quota: number;
 }
 
+// Actual Wllama thread use, as observed from the loaded engine. The app
+// never sets n_threads: Wllama's own default is floor(hardwareConcurrency
+// /2), gated on SharedArrayBuffer support, falling back to one thread
+// when multithreading is unavailable. Recording the observed count (and
+// the isolation it depended on) proves which of those actually ran —
+// a requested count alone says nothing about the worker.
+export interface ThreadObservation {
+  readonly requested: 'auto';
+  readonly observed: number;
+  readonly hardwareConcurrency: number | undefined;
+  readonly crossOriginIsolated: boolean | undefined;
+}
+
 interface OwnerState {
   phase: RuntimePhase;
   provider?: 'wllama' | 'onnx-runtime';
   selectedBackend?: string;
   loadedBackend?: string;
+  threads?: ThreadObservation;
   cachedModel?: string;
   // Undefined until storage was checked or a model was prepared.
   savedModels?: string[];
@@ -259,6 +273,26 @@ export class OwnerRecorder {
   private forgetLoaded(): void {
     delete this.state.loadedModel;
     delete this.state.loadedBackend;
+    delete this.state.threads;
+  }
+
+  // Observed thread count from a loaded Wllama engine, validated like
+  // every other number here: an unusable value is omitted, never guessed.
+  threads(observed: unknown, environment: {
+    hardwareConcurrency?: unknown; crossOriginIsolated?: unknown;
+  } = {}): void {
+    const count = bytes(observed);
+    if (count === undefined || count < 1) return;
+    const cores = bytes(environment.hardwareConcurrency);
+    this.state.threads = {
+      requested: 'auto',
+      observed: count,
+      hardwareConcurrency: cores !== undefined && cores >= 1
+        ? cores : undefined,
+      crossOriginIsolated: typeof environment.crossOriginIsolated === 'boolean'
+        ? environment.crossOriginIsolated : undefined,
+    };
+    this.changed();
   }
 
   expectBytes(value: number): void {
@@ -431,6 +465,25 @@ export class OwnerRecorder {
   }
 }
 
+// Reads the actual thread count from a loaded Wllama engine and records
+// it on the owner. getNumThreads throws before a model is loaded, so an
+// unloaded or hostile engine records nothing. Callers pass the page's
+// navigator values; they are validated in threads(), never trusted.
+export function noteWllamaThreads(recorder: OwnerRecorder,
+  engine: { getNumThreads(): number },
+  environment: {
+    hardwareConcurrency?: unknown; crossOriginIsolated?: unknown;
+  } = {},
+): void {
+  let observed: number;
+  try {
+    observed = engine.getNumThreads();
+  } catch {
+    return;
+  }
+  recorder.threads(observed, environment);
+}
+
 const ownerNames: Record<RuntimeOwner, string> = { chat: 'Chat', omp: 'OMP' };
 const phaseLabels: Record<RuntimePhase, string> = {
   'idle': 'Idle',
@@ -456,6 +509,7 @@ export interface OwnerView {
   readonly phase: RuntimePhase;
   readonly selectedBackend: string | undefined;
   readonly loadedBackend: string | undefined;
+  readonly threads: ThreadObservation | undefined;
   readonly cachedModel: string | undefined;
   readonly savedModels: readonly string[] | undefined;
   readonly loadedModel: string | undefined;
@@ -600,6 +654,7 @@ export class RuntimeDiagnostics {
       phase: state.phase,
       selectedBackend: state.selectedBackend,
       loadedBackend: state.loadedBackend,
+      threads: state.threads && {...state.threads},
       cachedModel: state.cachedModel,
       savedModels: state.savedModels && [...state.savedModels],
       loadedModel: state.loadedModel,

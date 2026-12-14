@@ -259,6 +259,13 @@ export function localModelDecision(
 export function localModelLoadOptions(
   entry: LocalModelIdentity, device: string, gpuLayers?: number,
 ): LocalModelLoadOptions {
+  // No n_threads, deliberately: Wllama's default is
+  // floor(hardwareConcurrency / 2) when SharedArrayBuffer multithreading
+  // is supported, else one thread. Measured on the 8-core reference host
+  // (Kit direct comparison, same GGUF/contract): 1/2/4/8 threads gave
+  // 7.41/13.57/22.78/18.66 tok/s decode and best TTFT at 4 — the auto
+  // value. The observed count belongs in diagnostics (noteWllamaThreads),
+  // not in a pinned request the isolation gate would silently override.
   const options: LocalModelLoadOptions = {
     n_ctx: entry.contextTokens,
     jinja: true,

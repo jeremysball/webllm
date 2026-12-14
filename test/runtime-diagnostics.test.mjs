@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { models } from '../public/model-catalog.js';
 import {
-  RuntimeDiagnostics, classifyError, errorClasses, readableFailure,
+  RuntimeDiagnostics, classifyError, errorClasses, noteWllamaThreads,
+  readableFailure,
 } from '../public/components/runtime-diagnostics.ts';
 
 const q8 = 'K2 Horizon 0.9B Q8';
@@ -551,6 +552,60 @@ test('a finished check with nothing saved says nothing is saved', () => {
   assert.deepEqual(view.chat.savedModels, []);
   assert.doesNotMatch(view.omp.explanation, /not checked/i);
   assert.doesNotMatch(view.omp.explanation, /Chat has/);
+});
+
+test('observed Wllama threads record as auto with isolation facts', () => {
+  const { diagnostics } = fresh();
+  diagnostics.chat.threads(4, {
+    hardwareConcurrency: 8, crossOriginIsolated: true,
+  });
+  assert.deepEqual(read(diagnostics).owners.chat.threads, {
+    requested: 'auto', observed: 4, hardwareConcurrency: 8,
+    crossOriginIsolated: true,
+  });
+  // The single-thread fallback (no SharedArrayBuffer) records as 1.
+  diagnostics.omp.threads(1, {
+    hardwareConcurrency: 8, crossOriginIsolated: false,
+  });
+  assert.deepEqual(read(diagnostics).owners.omp.threads, {
+    requested: 'auto', observed: 1, hardwareConcurrency: 8,
+    crossOriginIsolated: false,
+  });
+});
+
+test('unusable thread observations are omitted, not guessed', () => {
+  const { diagnostics } = fresh();
+  for (const bad of [0, -1, 1.5, '4', null, undefined, Number.NaN]) {
+    diagnostics.chat.threads(bad, { hardwareConcurrency: '8' });
+  }
+  assert.equal(read(diagnostics).owners.chat.threads, undefined);
+  diagnostics.chat.threads(2, {
+    hardwareConcurrency: 0, crossOriginIsolated: 'yes',
+  });
+  // Snapshot is JSON: undefined facts are absent, never null or guessed.
+  assert.deepEqual(read(diagnostics).owners.chat.threads, {
+    requested: 'auto', observed: 2,
+  });
+});
+
+test('noteWllamaThreads reads a loaded engine and skips an unloaded one', () => {
+  const { diagnostics } = fresh();
+  noteWllamaThreads(diagnostics.chat, { getNumThreads: () => 4 },
+    { hardwareConcurrency: 8, crossOriginIsolated: true });
+  assert.equal(read(diagnostics).owners.chat.threads.observed, 4);
+  noteWllamaThreads(diagnostics.omp, {
+    getNumThreads: () => { throw new Error('Model not loaded'); },
+  });
+  assert.equal(read(diagnostics).owners.omp.threads, undefined);
+});
+
+test('exiting the engine clears the thread observation', () => {
+  const { diagnostics } = fresh();
+  diagnostics.chat.loaded(q4);
+  diagnostics.chat.threads(4);
+  assert.equal(read(diagnostics).owners.chat.threads.observed, 4);
+  diagnostics.chat.unloaded();
+  assert.equal(read(diagnostics).owners.chat.threads, undefined);
 });
 
 test('saved-model labels are sanitized and a prepare adds to them', () => {
