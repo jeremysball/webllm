@@ -250,6 +250,18 @@ test('summarizer does not stitch Windows launches or accept conflicting duplicat
   const [stats] = (await run()).timing;
   assert.deepEqual(stats.pairedDeltasMs, [1, 2, 3, 4, 5]);
   assert.deepEqual([stats.fp16deqMedian, stats.int4P95], [3, 10]);
+  const second = {...timingRow, repeat: 4};
+  await put('timing-r4', [timingLine(second)]);
+  const both = (await run()).timing;
+  assert.equal(both.length, 2, 'distinct valid repeats must both survive');
+  assert.deepEqual(both.sort((a, b) => a.repeat - b.repeat).map(t => [t.repeat, t.pairedDeltasMs]), [
+    [1, [1, 2, 3, 4, 5]], [4, [1, 2, 3, 4, 5]],
+  ]);
+  await put('timing-r4-conflict', [timingLine({...second, int4Ms: [3, 4, 6, 8, 10]})]);
+  assert.deepEqual((await run()).timing.map(t => t.repeat), [1],
+    'conflicting records for repeat 4 must not invalidate repeat 1');
+  await put('timing-r4', []);
+  await put('timing-r4-conflict', []);
   const start = 'START v26.0.0 wasm repeat 1 timing 1 available MiB 1000';
   const host = 'TEST VPROBE_HOST {"backend":"wasm","repeat":1,"ortLabel":"stable","versionOk":true}';
   for (const [label, lines] of [

@@ -574,30 +574,29 @@ try {
       `Browser OMP probe: teardown ${record.label} ${record.status}` +
       `${record.error ? `: ${record.error.message}` : ''}`),
   });
+  let scratchSafe = false;
   const teardown = await runBoundedSteps([
     step('context close', closeTimeout + 45_000, async () => {
       const result = await closeContextVerified(context, browserRoots, {
         closeMs: closeTimeout, termMs: 5_000, killMs: 10_000, reapedMs: 10_000,
         launchAttempted: browserLaunchAttempted, extraTargets: browserDescendants,
       });
-      if (!result.ok) {
-        throw new Error(`browser context not verified closed ` +
+      scratchSafe = result.ok;
+      if (!result.trackedClosed) {
+        throw new Error(`browser context or recorded processes did not close ` +
           `(graceful=${result.graceful.status}, ownership=${result.ownership}, survivors=` +
           `${result.survivors.map(record => record.pid).join(' ') || 'none'})`);
       }
     }, {graceMs: 30_000}),
     step('proxy stop', closeTimeout, () => proxy?.stop(), {graceMs: 10_000}),
     step('local model stop', closeTimeout, () => localModel?.stop(), {graceMs: 10_000}),
-    // The profile is deleted only after the browser is verified dead;
-    // a timed-out or abandoned context step skips removal explicitly
-    // instead of racing the still-running cleanup.
-    step('scratch removal', closeTimeout,
-      () => (scratch ? rm(scratch, {recursive: true, force: true}) : undefined),
-      {graceMs: 30_000, requiresOk: ['context close']}),
+    step('scratch removal', closeTimeout, () => {
+      if (scratchSafe && scratch) return rm(scratch, {recursive: true, force: true});
+    }, {graceMs: 30_000, requiresOk: ['context close']}),
   ]);
   // If the context step did not complete ok (timed out, possibly
-  // abandoned while its reaping was still pending), explicitly reap
-  // the recorded owned tree now — bounded — before any forced exit
+  // abandoned while cleanup was still pending), clean up the recorded
+  // processes within a separate budget before any forced exit
   // below can cut late reaping short. This never awaits the stuck
   // step itself; terminateOwnedPids works only on pid records.
   const contextRecord = teardown.results.find(record => record.label === 'context close');
@@ -606,16 +605,19 @@ try {
       termMs: 5_000, killMs: 10_000, budgetMs: 45_000, extraTargets: browserDescendants,
     });
     console.error('Browser OMP probe: teardown context emergency reap ' +
-      `${emergency.reaped ? 'reaped' : emergency.status} ownership=${emergency.ownership} ` +
+      `${emergency.recordedGone ? 'recorded processes gone' : emergency.status} ownership=${emergency.ownership} ` +
       `roots=${browserRoots.map(record => record.pid).join(' ') || 'none'} ` +
       `survivors=${emergency.survivors.map(record => record.pid).join(' ') || 'none'}`);
-    if (!emergency.reaped) {
+    if (!emergency.recordedGone) {
       teardown.failures.push({
         label: 'context emergency reap',
         status: emergency.status === 'fulfilled' ? 'rejected' : emergency.status,
-        error: new Error('owned browser tree not verified reaped after emergency reap'),
+        error: new Error('could not verify recorded browser processes gone after emergency cleanup'),
       });
     }
+  }
+  if (scratch && (!scratchSafe || contextRecord?.status !== 'fulfilled')) {
+    console.error(`Browser OMP probe: retained scratch at ${scratch} (browser ownership unknown)`);
   }
   if (teardown.failures.length > 0) {
     console.error('Browser OMP probe: teardown incomplete: ' +
@@ -625,8 +627,8 @@ try {
 }
 // Bound process exit itself: if abandoned teardown work retains a
 // handle (held-open server, stuck pipe), force exit after a grace
-// window; if the loop drains first, natural exit wins. Owned children
-// were already reaped above — this never substitutes for that.
+// window; if the loop drains first, natural exit wins. This is not
+// evidence that browser processes exited.
 armBoundedExit(primaryError || teardownFailures?.length > 0 ? 1 : 0);
 if (primaryError) throw primaryError;
 if (teardownFailures?.length > 0) {

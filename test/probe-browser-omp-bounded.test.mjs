@@ -168,7 +168,8 @@ test('F1: absent context with a live owned record terminates and reaps it', asyn
     assert.equal(result.absent, true);
     assert.equal(result.terminated, true,
       'absent context must still terminate supplied owned pids');
-    assert.equal(result.ok, true);
+    assert.equal(result.trackedClosed, true);
+    assert.equal(result.ownership, 'unknown');
     assert.deepEqual(result.survivors, []);
     assert.ok(result.knownPids.some(r => r.pid === child.pid),
       'knownPids must report the supplied owned record, not []');
@@ -293,7 +294,7 @@ let emergency = 'not-run';
 if (ctx && ctx.status !== 'fulfilled') {
   const result = await reapOwnedBounded([record],
     {termMs: 300, killMs: 5_000, budgetMs: 4_000});
-  emergency = result.reaped ? 'reaped' : result.status;
+  emergency = result.recordedGone ? 'recorded processes gone' : result.status;
 }
 process.stdout.write(JSON.stringify({record, emergency,
   statuses: results.map(r => r.label + ':' + r.status)}) + '\\n');
@@ -304,14 +305,14 @@ armBoundedExit(1, 200);
     try {
       assert.equal(code, 1, `fixture must exit 1, stdout: ${stdout}`);
       assert.deepEqual(payload.statuses, ['context close:timeout', 'independent:fulfilled']);
-      assert.equal(payload.emergency, 'reaped',
+      assert.equal(payload.emergency, 'recorded processes gone',
         'bounded emergency reap must complete before forced exit');
       assert.ok(elapsed < 3_500,
         `exit must precede the 4000ms late work (${elapsed}ms)`);
       assert.equal(pidAlive(payload.record), false,
         'owned sleeper must be reaped before fixture exit, not orphaned');
     } finally {
-      try { process.kill(payload.record.pid, 'SIGKILL'); } catch {}
+      if (pidAlive(payload.record)) process.kill(payload.record.pid, 'SIGKILL');
     }
   });
 
@@ -328,7 +329,8 @@ test('closeContextVerified reaps the owned pid when context close is injected st
     assert.ok(elapsed < 15_000, `bounded teardown took ${elapsed}ms`);
     assert.equal(result.graceful.status, 'timeout');
     assert.equal(result.terminated, true);
-    assert.equal(result.ok, true);
+    assert.equal(result.trackedClosed, true);
+    assert.equal(result.ownership, 'unknown');
     assert.deepEqual(result.survivors, []);
     assert.equal(pidAlive(record), false, 'owned pid must be gone, not just raced past');
     await exited(child);
@@ -370,11 +372,14 @@ test('closeContextVerified reports unknown after a root exits and leaves a live 
   }
 });
 
-test('F9: a descendant spawned during close prevents teardown verification', async () => {
+async function assertLateDescendantRetainsScratch(t, detached) {
+  const scratch = await mkdtemp(join(tmpdir(), 'webllm-omp-ownership-test-'));
+  t.after(() => rm(scratch, {recursive: true, force: true}));
   const root = spawn(process.execPath, ['-e', `
     process.stdin.once('data', () => {
       const child = require('node:child_process').spawn(
-        process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], {stdio: 'ignore'});
+        process.execPath, ['-e', 'setTimeout(() => {}, 5000)'],
+        {detached: ${detached}, stdio: 'ignore'});
       console.log(child.pid);
     });
     setInterval(() => {}, 1000);
@@ -386,24 +391,45 @@ test('F9: a descendant spawned during close prevents teardown verification', asy
       root.once('error', reject);
     });
     const record = await recordOf(root);
-    const result = await closeContextVerified({close: async () => {
-      const reported = new Promise(resolve => root.stdout.once('data', resolve));
-      root.stdin.write('spawn');
-      const pid = Number((await reported).toString().trim());
-      late = (await descendantPids([record])).find(child => child.pid === pid);
-      assert.ok(late, 'late process is an owned descendant before the root exits');
-      root.kill('SIGTERM');
-      await exited(root);
-    }}, [record], {closeMs: 1_000, reapedMs: 200});
+    let result;
+    const {results} = await runBoundedSteps([
+      {label: 'context close', timeoutMs: 3_000, run: async () => {
+        result = await closeContextVerified({close: async () => {
+          const reported = new Promise(resolve => root.stdout.once('data', resolve));
+          root.stdin.write('spawn');
+          const pid = Number((await reported).toString().trim());
+          late = (await descendantPids([record])).find(child => child.pid === pid);
+          assert.ok(late, 'late process is an owned descendant before the root exits');
+          root.kill('SIGTERM');
+          await exited(root);
+        }}, [record], {closeMs: 2_000, reapedMs: 200});
+        if (!result.ok) throw new Error('browser context not verified closed');
+      }},
+      {label: 'scratch removal', timeoutMs: 1_000, requiresOk: ['context close'],
+        run: () => rm(scratch, {recursive: true, force: true})},
+    ]);
     assert.equal(result.graceful.status, 'fulfilled', result.graceful.error?.stack);
     assert.equal(pidAlive(late), true, 'late descendant outlived the root undisturbed');
+    if (detached) {
+      assert.throws(() => process.kill(-root.pid, 0), {code: 'ESRCH'},
+        'original group is empty despite the surviving descendant');
+      process.kill(-late.pid, 0); // The detached child leads its own group.
+    }
     assert.equal(result.ownership, 'unknown');
     assert.equal(result.ok, false);
+    assert.equal(result.trackedClosed, detached, 'a nonempty original group blocks tracked closure');
+    assert.equal(results[1].status, 'skipped');
+    assert.equal(existsSync(scratch), true);
   } finally {
     if (root.exitCode === null && root.signalCode === null) await cleanupChild(root);
     if (late && pidAlive(late)) process.kill(late.pid, 'SIGKILL');
   }
-});
+}
+
+test('F9: same-group descendant spawned during close retains scratch',
+  t => assertLateDescendantRetainsScratch(t, false));
+test('F9: escaped-session descendant spawned during close retains scratch',
+  t => assertLateDescendantRetainsScratch(t, true));
 
 test('teardown cannot verify a launch without an owned root', async () => {
   const absent = await closeContextVerified(null);
@@ -412,11 +438,11 @@ test('teardown cannot verify a launch without an owned root', async () => {
   assert.equal(attempted.ok, false);
   assert.equal(attempted.ownership, 'unknown');
   const emergency = await reapOwnedBounded([]);
-  assert.equal(emergency.reaped, false);
+  assert.equal(emergency.recordedGone, false);
   assert.equal(emergency.ownership, 'unknown');
 });
 
-test('closeContextVerified verifies a live root that exits during graceful close', async () => {
+test('closeContextVerified tracks a live root that exits during graceful close', async () => {
   const child = await sleeperPlain();
   try {
     const record = await recordOf(child);
@@ -424,8 +450,10 @@ test('closeContextVerified verifies a live root that exits during graceful close
       child.kill('SIGTERM');
       await exited(child);
     }}, [record], {closeMs: 1_000, reapedMs: 200});
-    assert.equal(result.ok, true);
+    assert.equal(result.trackedClosed, true);
+    assert.equal(result.ownership, 'unknown');
     assert.equal(result.terminated, false);
+    assert.equal(pidAlive(record), false, 'root gone after graceful close');
   } finally {
     if (child.exitCode === null && child.signalCode === null) await cleanupChild(child);
   }
@@ -632,7 +660,8 @@ test('real chromium: SIGSTOP-stuck close and diagnostic are bounded and the pid 
       context = undefined; // close was attempted by the verified path
       assert.equal(result.graceful.status, 'timeout');
       assert.equal(result.terminated, true);
-      assert.equal(result.ok, true);
+      assert.equal(result.trackedClosed, true);
+      assert.equal(result.ownership, 'unknown');
       assert.deepEqual(result.survivors, []);
       assert.equal(pidAlive(root), false, 'browser root must be reaped (ESRCH)');
       assert.deepEqual(descendants.filter(pidAlive), [],
@@ -640,7 +669,7 @@ test('real chromium: SIGSTOP-stuck close and diagnostic are bounded and the pid 
     } finally {
       if (context) await settleBound(() => context.close(), 3_000);
       for (const record of [...roots, ...descendants]) {
-        try { process.kill(record.pid, 'SIGKILL'); } catch {}
+        if (pidAlive(record)) process.kill(record.pid, 'SIGKILL');
       }
       await sleep(100);
       await rm(scratch, {recursive: true, force: true});
@@ -671,11 +700,12 @@ test('real chromium: graceful close leaves no owned pid behind',
       context = undefined;
       assert.equal(result.graceful.status, 'fulfilled');
       assert.equal(result.terminated, false);
-      assert.equal(result.ok, true);
+      assert.equal(result.trackedClosed, true);
+      assert.equal(result.ownership, 'unknown');
       assert.equal(pidAlive(roots[0]), false, 'browser root gone after graceful close');
     } finally {
       if (context) await settleBound(() => context.close(), 3_000);
-      for (const record of roots) { try { process.kill(record.pid, 'SIGKILL'); } catch {} }
+      for (const record of roots) if (pidAlive(record)) process.kill(record.pid, 'SIGKILL');
       await sleep(100);
       await rm(scratch, {recursive: true, force: true});
     }

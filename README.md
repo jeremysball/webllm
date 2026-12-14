@@ -40,9 +40,8 @@ Unix seconds to make the build timestamp reproducible.
   files, and external weight files together. WebNN features also need browser
   support. The optional browser INT4 conversion uses its own layout inputs.
   Model export inputs and notice text are included; model weights are not.
-- **Appearance:** This source edition uses system fonts. It does not include
-  the custom typefaces, deployment-specific styles, or private links from
-  other WebLLM deployments.
+- **Appearance:** See [Offhand](vendor/fonts/offhand/README.md) for
+  typeface sources and modification notices.
 
 Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 No project software license has been selected.
@@ -53,8 +52,8 @@ The [public web app](https://jeremysball.github.io/webllm/) is built and
 published automatically when a reviewed change reaches this repository's
 `main`. It includes the current browser Chat, grouped GGUF model picker,
 Settings, Terminal, and photo edge detection under Toys. The public bundle
-uses system headings and redistributable open reading/mono fonts. It does not
-host model weights, local ONNX exports, the Linux/OMP guest, or private fonts.
+includes Offhand. It does not host model weights, local ONNX exports, or
+the Linux/OMP guest.
 The app's service worker establishes the isolation needed by compatible
 browsers. It may reload the app once for this on first visit.
 The selected GGUF model downloads from its named Hugging Face source when

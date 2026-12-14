@@ -7,10 +7,9 @@
 // result, never hang the probe, and never surface later as an unhandled
 // rejection from the abandoned promise.
 //
-// Teardown goes further than racing: when a graceful close does not
-// complete, the exact browser process tree this probe spawned is
-// terminated and awaited until those processes no longer exist (ESRCH,
-// i.e. reaped), so a timed-out close cannot leak an owned browser.
+// On failed graceful close, teardown terminates and waits for recorded
+// browser processes. A snapshot cannot account for descendants that
+// escape before they are recorded.
 //
 // Owned processes are identified by {pid, starttime} records, starttime
 // being /proc/<pid>/stat field 22 captured when the pid was discovered.
@@ -274,9 +273,8 @@ export async function terminateOwnedPids(roots, {termMs = 5_000, killMs = 10_000
   };
 }
 
-// Playwright launches Chromium in a dedicated Linux group and session.
-// Signal 0 sends no signal: ESRCH is a kernel check that the group is
-// empty, including children reparented after the teardown snapshot.
+// A nonempty group blocks cleanup success. An empty group says nothing
+// about processes that left it. Signal 0 never sends a signal.
 function groupGone(group) {
   try {
     process.kill(-group, 0);
@@ -286,34 +284,27 @@ function groupGone(group) {
   return false;
 }
 
-// Close a browser context with proof of reaping. Graceful close is
-// tried first; pids still alive afterwards (or a close that timed out /
-// rejected) are terminated by exact owned record and awaited to ESRCH.
-// An absent context (launch never completed) still terminates any
-// supplied owned pids — a partially launched browser is owned.
-// Without a dedicated group identified before close and checked after
-// teardown, an unobserved reparented child makes ownership unknown.
+// Close the context and check recorded processes separately from tree
+// ownership. Without containment, a descendant can create a new
+// session and outlive its parent without ever appearing in a snapshot.
 export async function closeContextVerified(context, ownedPids = [],
   {closeMs = 15_000, termMs = 5_000, killMs = 10_000, reapedMs = 10_000,
    extraTargets = [], launchAttempted = Boolean(context) || ownedPids.length > 0} = {}) {
   const roots = normalizeRecords(ownedPids);
+  const ownership = !launchAttempted && !context &&
+    ownedPids.length === 0 && extraTargets.length === 0 ? 'verified' : 'unknown';
   const {groups, descendants} = await snapshotTree(roots);
-  const ownershipAfterClose = () =>
-    (roots.length > 0 && groups.length === roots.length &&
-      ownedPids.every(normalizeRecord) && groups.every(groupGone)) ||
-    (!launchAttempted && !context && ownedPids.length === 0 && extraTargets.length === 0)
-      ? 'verified' : 'unknown';
   const knownPids = dedupeRecords([...roots, ...normalizeRecords(extraTargets), ...descendants]);
   if (!context) {
     if (knownPids.length === 0) {
-      const ownership = ownershipAfterClose();
-      return {ok: ownership === 'verified', ownership, absent: true,
+      const trackedClosed = ownership === 'verified';
+      return {ok: trackedClosed, trackedClosed, ownership, absent: true,
         graceful: {status: 'absent'}, terminated: false, survivors: [], knownPids};
     }
     const {survivors} = await terminateOwnedPids(roots,
       {termMs, killMs, extraTargets: knownPids});
-    const ownership = ownershipAfterClose();
-    return {ok: ownership === 'verified' && survivors.length === 0, ownership,
+    const trackedClosed = survivors.length === 0 && groups.every(groupGone);
+    return {ok: false, trackedClosed, ownership,
       absent: true, graceful: {status: 'absent'},
       terminated: true, survivors, knownPids};
   }
@@ -334,10 +325,9 @@ export async function closeContextVerified(context, ownedPids = [],
     survivors = (await terminateOwnedPids(roots,
       {termMs, killMs, extraTargets: knownPids})).survivors;
   }
-  const ownership = ownershipAfterClose();
-  const ok = ownership === 'verified' && survivors.length === 0 &&
+  const trackedClosed = survivors.length === 0 && groups.every(groupGone) &&
     (graceful.status === 'fulfilled' || terminated);
-  return {ok, ownership, graceful, terminated, survivors, knownPids};
+  return {ok: false, trackedClosed, ownership, graceful, terminated, survivors, knownPids};
 }
 
 function trackedWork(run) {
@@ -353,30 +343,18 @@ function trackedWork(run) {
   );
 }
 
-// Bounded emergency reap of an owned tree after a teardown step did
-// not complete: terminate the recorded roots (identity-revalidated by
-// terminateOwnedPids) within an outer budget. Never awaits any stuck
-// step's own work. `reaped` is true only when every owned record is
-// verified gone within the budget.
+// Emergency cleanup of recorded processes within an outer budget.
+// This does not wait on the stuck teardown step or verify the tree.
 export async function reapOwnedBounded(roots,
   {termMs = 5_000, killMs = 10_000, budgetMs = 45_000, extraTargets = []} = {}) {
-  const settled = await settleBound(async () => {
-    const records = normalizeRecords(roots);
-    const {groups, descendants} = await snapshotTree(records);
-    const result = await terminateOwnedPids(records, {
-      termMs, killMs, extraTargets: [...extraTargets, ...descendants],
-    });
-    return {
-      verified: records.length > 0 && groups.length === records.length &&
-        roots.every(normalizeRecord) && groups.every(groupGone),
-      ...result,
-    };
-  }, budgetMs);
+  const settled = await settleBound(() =>
+    terminateOwnedPids(roots, {termMs, killMs, extraTargets}), budgetMs);
   const survivors = settled.status === 'fulfilled' ? settled.value.survivors : [];
   return {
     status: settled.status,
-    reaped: settled.status === 'fulfilled' && settled.value.verified && survivors.length === 0,
-    ownership: settled.status === 'fulfilled' && settled.value.verified ? 'verified' : 'unknown',
+    recordedGone: settled.status === 'fulfilled' &&
+      settled.value.targets.length > 0 && survivors.length === 0,
+    ownership: 'unknown',
     survivors,
     targets: settled.status === 'fulfilled' ? settled.value.targets : [],
   };

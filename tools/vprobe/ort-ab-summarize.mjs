@@ -32,7 +32,7 @@ if (!evidenceDir || !out) {
 }
 
 const cases = new Map(); // key -> case record
-const timing = new Map(); // label|rows -> timing evidence
+const timing = new Map(); // label|rows|repeat -> timing evidence
 const artifactLogs = [];
 const unparsed = [];
 const logicalKey = c => [c.version, c.backend, c.kind, c.variant, c.repeat].join('|');
@@ -230,7 +230,7 @@ for (const file of await readdir(evidenceDir)) {
     if (timingRepeats.size === 1) {
       for (const row of launchTiming) {
         if (!row || (starts && row.repeat !== +start[2])) continue;
-        const key = `${label}|${row.rows}`;
+        const key = `${label}|${row.rows}|${row.repeat}`;
         const entry = timing.get(key);
         if (!entry) timing.set(key, {label, row, conflict: false});
         else if (!isDeepStrictEqual(entry.row, row)) entry.conflict = true;
@@ -284,8 +284,8 @@ verdicts.sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
 
 const timingStats = [...timing.values()].filter(({label, row, conflict}) =>
   !conflict && validTiming(row) && canTime(label, verdicts)).map(({label, row}) => {
-  const {rows, threads, warmups, pairs, pairFirst, fp16deqMs, int4Ms} = row;
-  const t = {version: label, rows, threads, warmups, pairs, pairFirst, fp16deqMs, int4Ms};
+  const {repeat, rows, threads, warmups, pairs, pairFirst, fp16deqMs, int4Ms} = row;
+  const t = {version: label, repeat, rows, threads, warmups, pairs, pairFirst, fp16deqMs, int4Ms};
   const deltas = t.int4Ms.map((v, i) => v - t.fp16deqMs[i]);
   return {
     ...t,
@@ -315,6 +315,6 @@ for (const c of verdicts) {
   console.log(`${c.version} ${c.backend} ${c.kind} ${c.variant} r${c.repeat}: ${c.verdict} ${div}${exact}${c.blocked.length ? ' blocked=' + c.blocked.join(';') : ''}`);
 }
 for (const t of timingStats) {
-  console.log(`timing ${t.version} rows=${t.rows}: fp16deq median=${t.fp16deqMedian.toFixed(3)}ms p95=${t.fp16deqP95.toFixed(3)}ms | int4 median=${t.int4Median.toFixed(3)}ms p95=${t.int4P95.toFixed(3)}ms | deltas=[${t.pairedDeltasMs.map(d => d.toFixed(3)).join(', ')}] int4Slower=${t.int4SlowerPairs}/${t.pairs}`);
+  console.log(`timing ${t.version} r${t.repeat} rows=${t.rows}: fp16deq median=${t.fp16deqMedian.toFixed(3)}ms p95=${t.fp16deqP95.toFixed(3)}ms | int4 median=${t.int4Median.toFixed(3)}ms p95=${t.int4P95.toFixed(3)}ms | deltas=[${t.pairedDeltasMs.map(d => d.toFixed(3)).join(', ')}] int4Slower=${t.int4SlowerPairs}/${t.pairs}`);
 }
 console.log(`corruptControlOk=${summary.corruptControlOk} unparsed=${unparsed.length}`);
