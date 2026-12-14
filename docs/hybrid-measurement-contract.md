@@ -20,7 +20,9 @@ half-width rejection). Version 1.4 binds attribution, the AB/BA seed and
 confirmation session IDs to verified collector files, enforces the
 preregistered cohort and pair count, and rejects invalid KV capacity.
 The pending revision also binds collector outcomes, freezes the confirmation
-schedule and configurations, and makes the bootstrap independent of row order.
+schedule and configurations, makes the bootstrap independent of row order,
+binds capacity arm configurations, and requires correctness results before
+confirmation.
 
 Chronology (exact): the initial draft of this contract was written before
 placement or device instrumentation and reviewed against the approved
@@ -235,7 +237,9 @@ against an independent reference → only then split, and only then time.
   `greedyNextToken` — must resolve to verified JSON collector artifacts.
   An `independent-reference` record binds `id`, `independent`, and
   `modelSha256`. Each `correctness-check` record binds `name`,
-  `modelSha256`, `referenceId`, `toleranceSha256`, and `startedAt`.
+  `modelSha256`, `referenceId`, `toleranceSha256`, `startedAt`, and
+  `completedAt`. Both timestamps must parse, and `completedAt` cannot
+  precede `startedAt`.
   Numerical checks record `tap` (`cut`, `kv`, `logits`, or `fullBlock`),
   a positive `comparedElements` count, and a finite `maxRatio` in [0, 1]
   evaluated under that freeze. The greedy record binds `promptSource`,
@@ -247,7 +251,8 @@ against an independent reference → only then split, and only then time.
   resolve by path and digest and contain a `tolerance-freeze` JSON object
   with the same timestamp, input IDs, tolerances, and grounding as the
   report. `heldOutFirstDeviceAt` equals the earliest collector check
-  timestamp; all checks start before confirmation. `frozenAt` and
+  start timestamp. The first confirmation arm starts strictly after the
+  latest collector `completedAt`. `frozenAt` and
   `heldOutFirstDeviceAt` must parse as timestamps with `frozenAt`
   **strictly before** `heldOutFirstDeviceAt` — equality fails
   (else `tolerance-ungrounded` / `tolerance-freeze-after-device`), and
@@ -461,8 +466,10 @@ identical `e2eMs`/`p95ItlMs`/`startedAt`, under fresh ids) throws
 validator. Legitimate repeated prompts with distinct measurements or
 times are distinct samples and never collide.
 
-Session × workload verdicts use the unrounded intervals. Output rounds
-statistics and interval bounds to six decimals for display:
+Session × workload verdicts compare bootstrap interval endpoints against the
+thresholds using exact arithmetic on the parsed timings' canonical decimal
+representations, including even-sample medians. Output rounds statistics
+and interval bounds to six decimals for display:
 
 - `pass` — reduction CI lower bound ≥ 10% **and** p95-regression CI upper
   bound ≤ +5%, no instability, no memory pressure in any paired run.
@@ -580,10 +587,21 @@ Substantive kinds are an allowlist
   `achievedSpeedTokensPerSec`, and a verified `capacity-comparison`
   record. Its `split` and `bestSingle` match on `modelId`, `modelSha256`,
   `modelBytes`, `contextTokens`, `workloadRef`, and `precision`. The
-  model or context must be larger than the report's baseline. The arms carry distinct
-  configuration digests and outcomes `completed` and `capacity-limited`,
-  respectively. `split.tokensPerSec` matches the reported speed. Labelled separately
-  from `benefit` always.
+  model or context must be larger than the report's baseline. A model with
+  the baseline SHA-256 must have the baseline byte count. Each arm
+  records its effective `configuration` with `runtime` and `engines`.
+  Its `configurationSha256` hashes `{modelId, modelSha256, modelBytes,
+  contextTokens, workloadRef, precision, configuration}` using the canonical
+  JSON recipe in §7. The engine list contains distinct physical engine IDs
+  (`cpu`, `igpu`, `npu`). The `completed` split arm requires at least two
+  engines and an `observedSubstantiveEngines` list matching that set, from
+  substantive model work in this capacity run. The `capacity-limited`
+  single arm lists only the frozen control engine and uses its runtime if
+  frozen. A capacity refusal need not reach model execution.
+  This comparison establishes capacity against the frozen control, not
+  against untested single-engine settings.
+  `split.tokensPerSec` matches the reported speed. Capacity and benefit
+  remain separate verdicts.
 - `offlineEvidence{provisioned, browserClosed, disconnected,
   relaunchedViaEntry, promptAnswered, followUpSameConversation, stopped,
   freshConversation, networkDisabled, localModelUsed, rawRefs}` — every

@@ -191,11 +191,42 @@ function round6(value) {
   return Number(value.toFixed(6));
 }
 
-function verdictFor(reductionCI, p95CI) {
-  if (reductionCI[0] >= PRACTICAL_RULE.minReductionPct
-    && p95CI[1] <= PRACTICAL_RULE.maxP95RegressionPct) return 'pass';
-  if (reductionCI[1] < PRACTICAL_RULE.minReductionPct
-    || p95CI[0] > PRACTICAL_RULE.maxP95RegressionPct) return 'fail';
+// Interpret the parsed timings' canonical decimal strings exactly for decisions.
+// A common scale cancels in ratios; BigInt also preserves even-sample midpoints.
+function exactTimings(pairs) {
+  const fields = ['splitE2eMs', 'controlE2eMs', 'splitP95ItlMs', 'controlP95ItlMs'];
+  const decimals = pairs.map(pair => fields.map(field => {
+    const [significand, exponent = 0] = String(pair[field]).split('e');
+    const [whole, fraction = ''] = significand.split('.');
+    return [BigInt(whole + fraction), Number(exponent) - fraction.length];
+  }));
+  let scale = Infinity;
+  for (const row of decimals) for (const [, exponent] of row) scale = Math.min(scale, exponent);
+  return decimals.map(row => row.map(([digits, exponent]) => digits * 10n ** BigInt(exponent - scale)));
+}
+
+const sign = n => n < 0n ? -1 : n > 0n ? 1 : 0;
+const compareIntegers = (a, b) => sign(a - b);
+
+function middleTwo(values, compare) {
+  values.sort(compare);
+  return [values[(values.length - 1) >> 1], values[values.length >> 1]];
+}
+
+function exactThresholdSides(sample, e2eLimit, p95Limit) {
+  const [s1, s2] = middleTwo(sample.map(row => row[0]), compareIntegers);
+  const [c1, c2] = middleTwo(sample.map(row => row[1]), compareIntegers);
+  const [[, , a, b], [, , c, d]] = middleTwo(sample,
+    (left, right) => sign(left[2] * right[3] - right[2] * left[3]));
+  return [
+    sign(e2eLimit * (c1 + c2) - 100n * (s1 + s2)),
+    sign(100n * (a * d + c * b) - 2n * p95Limit * b * d),
+  ];
+}
+
+function verdictFor(reductionSidesCI, p95SidesCI) {
+  if (reductionSidesCI[0] >= 0 && p95SidesCI[1] <= 0) return 'pass';
+  if (reductionSidesCI[1] < 0 || p95SidesCI[0] > 0) return 'fail';
   return 'inconclusive';
 }
 
@@ -215,11 +246,22 @@ function sessionVerdict(pairs, random, bootstraps) {
   const reductionSamples = [];
   const pairedSamples = [];
   const p95Samples = [];
+  const exact = exactTimings(pairs);
+  const e2eLimit = 100n - BigInt(PRACTICAL_RULE.minReductionPct);
+  const p95Limit = 100n + BigInt(PRACTICAL_RULE.maxP95RegressionPct);
+  const reductionSides = [];
+  const p95Sides = [];
   for (let b = 0; b < bootstraps; b += 1) {
     const sample = [];
+    const exactSample = [];
     for (let i = 0; i < n; i += 1) {
-      sample.push(pairs[Math.floor(random() * n)]);
+      const index = Math.floor(random() * n);
+      sample.push(pairs[index]);
+      exactSample.push(exact[index]);
     }
+    const [reductionSide, p95Side] = exactThresholdSides(exactSample, e2eLimit, p95Limit);
+    reductionSides.push(reductionSide);
+    p95Sides.push(p95Side);
     const sampleMedianControl = median(sample.map((p) => p.controlE2eMs));
     const sampleMedianSplit = median(sample.map((p) => p.splitE2eMs));
     reductionSamples.push(reductionOf(sampleMedianSplit, sampleMedianControl));
@@ -233,7 +275,9 @@ function sessionVerdict(pairs, random, bootstraps) {
   const reductionCI95 = ciOf(reductionSamples);
   const pairedRatioCI95 = ciOf(pairedSamples);
   const p95CI95 = ciOf(p95Samples);
-  let verdict = verdictFor(reductionCI95, p95CI95);
+  // Sign relative to a threshold is monotone, so percentile selection
+  // commutes with taking the sign. Display calculations stay independent.
+  let verdict = verdictFor(ciOf(reductionSides), ciOf(p95Sides));
   if (reasons.length > 0) {
     verdict = 'fail';
   } else if (n < MIN_PAIRS_PER_GROUP) {

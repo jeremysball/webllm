@@ -479,7 +479,7 @@ export function validateMeasureReport(report, options = {}) {
     }));
   }
   let firstCheckAt = Infinity;
-  let lastCheckAt = -Infinity;
+  let lastCheckCompletedAt = -Infinity;
   for (const name of [...Object.keys(CORRECTNESS_TAPS), 'greedyNextToken']) {
     const entry = checks[name];
     const field = `correctness.checks.${name}`;
@@ -490,10 +490,11 @@ export function validateMeasureReport(report, options = {}) {
     verifyOutcome(entry.refId, `${field}.refId`, raw => {
       if (!onDevice(raw) || !matchesFields(raw, {recordType: 'correctness-check', name, modelSha256: model.fileSha256,
         referenceId: reference?.id, toleranceSha256: freeze?.sha256})) return false;
-      const checkedAt = typeof raw.startedAt === 'string' ? Date.parse(raw.startedAt) : NaN;
-      if (!Number.isFinite(checkedAt)) return false;
-      firstCheckAt = Math.min(firstCheckAt, checkedAt);
-      lastCheckAt = Math.max(lastCheckAt, checkedAt);
+      const startedAt = typeof raw.startedAt === 'string' ? Date.parse(raw.startedAt) : NaN;
+      const completedAt = typeof raw.completedAt === 'string' ? Date.parse(raw.completedAt) : NaN;
+      if (!Number.isFinite(startedAt) || !Number.isFinite(completedAt) || completedAt < startedAt) return false;
+      firstCheckAt = Math.min(firstCheckAt, startedAt);
+      lastCheckCompletedAt = Math.max(lastCheckCompletedAt, completedAt);
       if (name !== 'greedyNextToken') {
         return raw.tap === CORRECTNESS_TAPS[name] && positiveSafeInteger(raw.comparedElements)
           && Number.isFinite(raw.maxRatio) && raw.maxRatio >= 0 && raw.maxRatio <= 1;
@@ -722,7 +723,7 @@ export function validateMeasureReport(report, options = {}) {
       }
     }
   }
-  if (earliestConfirmationMs !== null && earliestConfirmationMs <= lastCheckAt) {
+  if (earliestConfirmationMs !== null && earliestConfirmationMs <= lastCheckCompletedAt) {
     issue(issues, 'invalid-run', 'runs.startedAt');
   }
   for (const partitions of promptPartitions.values()) {
@@ -919,7 +920,7 @@ export function validateMeasureReport(report, options = {}) {
         && parallel.projections.every(projection => attributedEngines.has(projection.engine)));
     } else {
       verifyOutcome(block.rawRefs[0], name, raw => onDevice(raw)
-        && (name === 'capacityEvidence' ? capacityBound(raw, block, model) : offlineBound(raw)));
+        && (name === 'capacityEvidence' ? capacityBound(raw, block, model, arms?.control) : offlineBound(raw)));
     }
   }
 

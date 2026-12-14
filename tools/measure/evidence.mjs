@@ -78,7 +78,20 @@ export function overlapBound(raw, fused) {
     && a.engine !== b.engine && Math.max(a.startMs, b.startMs) < Math.min(a.endMs, b.endMs);
 }
 
-export function capacityBound(raw, block, baseline) {
+function capacityConfigurationBound(arm) {
+  if (!arm) return false;
+  const {modelId, modelSha256, modelBytes, contextTokens, workloadRef, precision,
+    configuration, configurationSha256: digest} = arm;
+  const engines = configuration?.engines;
+  return isId(configuration?.runtime) && Array.isArray(engines) && engines.length > 0
+    && engines.every(engine => ['cpu', 'igpu', 'npu'].includes(engine))
+    && new Set(engines).size === engines.length
+    && digest === configurationSha256({
+      modelId, modelSha256, modelBytes, contextTokens, workloadRef, precision, configuration,
+    });
+}
+
+export function capacityBound(raw, block, baseline, control) {
   const {split, bestSingle} = raw ?? {};
   return raw?.recordType === 'capacity-comparison' && isId(block.modelId) && isId(block.workloadRef)
     && Number.isSafeInteger(block.contextTokens) && block.contextTokens > 0
@@ -86,9 +99,15 @@ export function capacityBound(raw, block, baseline) {
       workloadRef: block.workloadRef, outcome: 'completed', tokensPerSec: block.achievedSpeedTokensPerSec})
     && isSha(split.modelSha256) && ['weights', 'compute', 'kv'].every(key => isId(split.precision?.[key]))
     && Number.isSafeInteger(split.modelBytes) && split.modelBytes > 0
+    && (split.modelSha256 !== baseline.fileSha256 || split.modelBytes === baseline.fileBytes)
     && (split.modelBytes > baseline.fileBytes || split.contextTokens > baseline.contextTokens)
-    && isSha(split.configurationSha256) && isSha(bestSingle?.configurationSha256)
-    && split.configurationSha256 !== bestSingle.configurationSha256
+    && capacityConfigurationBound(split) && capacityConfigurationBound(bestSingle)
+    && matchesFields(bestSingle.configuration, {engines: [control?.engine]})
+    && (control?.runtime === undefined || bestSingle.configuration.runtime === control.runtime)
+    && split.configuration.engines.length >= 2
+    && Array.isArray(split.observedSubstantiveEngines)
+    && split.observedSubstantiveEngines.length === split.configuration.engines.length
+    && split.configuration.engines.every(engine => split.observedSubstantiveEngines.includes(engine))
     && matchesFields(bestSingle, {modelId: split.modelId, modelSha256: split.modelSha256,
       contextTokens: split.contextTokens, workloadRef: split.workloadRef, precision: split.precision,
       modelBytes: split.modelBytes,

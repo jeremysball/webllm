@@ -27,9 +27,10 @@ const FROZEN_PLAN = {frozenAt: '2026-12-13T01:30:00.000Z', plannedPairsPerSessio
 
 // In-memory cases exercise report rules with matching collector records.
 // CLI cases verify independent on-disk bytes and test forgery and tampering.
-function validateMeasureReport(report, preregistration = FROZEN_PLAN, collectorOps = fixtureOps()) {
+function validateMeasureReport(report, preregistration = FROZEN_PLAN, collectorOps = fixtureOps(), editArtifacts = () => {}) {
   const records = new Map(report.runs.map(run => [run.sourceRecordId, {...run}]));
   const artifacts = fixtureArtifacts(report.host);
+  editArtifacts(artifacts);
   const verifyFile = (relPath) => {
     const entry = report.provenance.rawRefs.find((ref) => ref.path === relPath);
     return entry ? {sha256: entry.sha256, bytes: entry.bytes,
@@ -182,6 +183,15 @@ function baseReport() {
   };
 }
 
+function setCapacityConfiguration(arm, engines) {
+  arm.configuration = {runtime: 'webnn', engines};
+  const {modelId, modelSha256, modelBytes, contextTokens, workloadRef, precision, configuration} = arm;
+  arm.configurationSha256 = configurationSha256({
+    modelId, modelSha256, modelBytes, contextTokens, workloadRef, precision, configuration,
+  });
+  return arm;
+}
+
 function fixtureArtifacts(host, freezeSha = sha('f'), referenceSha = sha('b')) {
   const {model, correctness} = baseReport();
   const {artifactRef, sha256, ...freeze} = correctness.toleranceFreeze;
@@ -214,8 +224,9 @@ function fixtureArtifacts(host, freezeSha = sha('f'), referenceSha = sha('b')) {
     [FUSED_REF, {recordType: 'fused-block', comparisonId: 'projection-test', completionPoint: 'readback',
       synchronized: true, elapsedMs: 7}],
     [CAPACITY_REF, {recordType: 'capacity-comparison',
-      split: {...capacityArm, configurationSha256: sha('1'), outcome: 'completed', tokensPerSec: 42},
-      bestSingle: {...capacityArm, configurationSha256: sha('2'), outcome: 'capacity-limited'}}],
+      split: setCapacityConfiguration({...capacityArm, outcome: 'completed', tokensPerSec: 42,
+        observedSubstantiveEngines: ['igpu', 'npu']}, ['npu', 'igpu']),
+      bestSingle: setCapacityConfiguration({...capacityArm, outcome: 'capacity-limited'}, ['igpu'])}],
     [OFFLINE_REF, {recordType: 'offline-sequence', events: [
       'provisioned', 'browserClosed', 'disconnected', 'networkDisabled', 'relaunchedViaEntry',
       'localModelUsed', 'promptAnswered', 'followUpSameConversation', 'stopped', 'freshConversation',
@@ -226,6 +237,7 @@ function fixtureArtifacts(host, freezeSha = sha('f'), referenceSha = sha('b')) {
     const {promptSource, promptIds, exactCount, total} = correctness.checks[name];
     artifacts.set(CHECK_REFS[name], {recordType: 'correctness-check', name, modelSha256,
       referenceId: correctness.reference.id, toleranceSha256: freezeSha, startedAt: correctness.heldOutFirstDeviceAt,
+      completedAt: '2026-12-13T00:00:01.000Z',
       ...(tap ? {tap, comparedElements: 32, maxRatio: 0.5} : {promptSource, promptIds, exactCount, total})});
   }
   const context = fixtureDeviceContext(host);
@@ -827,17 +839,25 @@ test('collector bytes with fresh valid hashes still reject contradictory and omi
       }), (r, hash) => { r.offlineEvidence.rawRefs[0] = hash; }, 'evidence-record-invalid'],
       ['raw/parallel.json', raw => { raw.projections[1].startMs = raw.projections[0].endMs; },
         (r, hash) => { r.overlapEvidence.rawRefs[0] = hash; }, 'evidence-record-invalid'],
-      ['raw/capacity.json', raw => { raw.bestSingle.precision.compute = 'FP32'; },
+      ['raw/capacity.json', raw => {
+        raw.bestSingle.precision.compute = 'FP32';
+        setCapacityConfiguration(raw.bestSingle, raw.bestSingle.configuration.engines);
+      },
         (r, hash) => { r.capacityEvidence.rawRefs[0] = hash; }, 'evidence-record-invalid'],
       ['raw/capacity.json', raw => {
         for (const arm of [raw.split, raw.bestSingle]) {
           arm.contextTokens = 1024;
           arm.modelBytes = report.model.fileBytes;
+          setCapacityConfiguration(arm, arm.configuration.engines);
         }
       }, (r, hash) => {
         r.capacityEvidence.contextTokens = 1024;
         r.capacityEvidence.rawRefs[0] = hash;
       }, 'evidence-record-invalid'],
+      ['raw/capacity.json', raw => { setCapacityConfiguration(raw.split, ['npu']); },
+        (r, hash) => { r.capacityEvidence.rawRefs[0] = hash; }, 'evidence-record-invalid'],
+      ['raw/check-logits.json', raw => { raw.completedAt = '2026-12-13T02:00:00.001Z'; },
+        (r, hash) => { r.correctness.checks.logits.refId = hash; }, 'invalid-run'],
       ['raw/check-logits.json', raw => { raw.maxRatio = 1.01; },
         (r, hash) => { r.correctness.checks.logits.refId = hash; }, 'evidence-record-invalid'],
       ['raw/ctl-disabled-zero.json', raw => { raw.substantiveCount = 1; },
@@ -1033,6 +1053,66 @@ test('additional F1: verified timing or unrelated outcome files cannot certify o
     const result = validateMeasureReport(report);
     assert.equal(result.ok, false, label);
     assert.equal(Object.values(result.computedVerdicts).filter(v => v === 'PASS').length, 0, label);
+  }
+});
+
+test('F15: capacity requires bound split execution and the selected single-engine configuration', () => {
+  const report = targetReport(winRuns());
+  addOptionalEvidence(report);
+  assert.equal(validateMeasureReport(report).computedVerdicts.capacity, 'PASS');
+  for (const [label, edit] of [
+    ['two single-engine variants', raw => setCapacityConfiguration(raw.split, ['npu'])],
+    ['multi-engine control', raw => setCapacityConfiguration(raw.bestSingle, ['igpu', 'npu'])],
+    ['different single engine', raw => setCapacityConfiguration(raw.bestSingle, ['cpu'])],
+    ['duplicate engine', raw => setCapacityConfiguration(raw.split, ['npu', 'npu'])],
+    ['mismatched digest', raw => { raw.split.configurationSha256 = sha('1'); }],
+    ['no collector configuration', raw => { delete raw.split.configuration; }],
+    ['no observed split', raw => { delete raw.split.observedSubstantiveEngines; }],
+    ['unobserved second engine', raw => { raw.split.observedSubstantiveEngines = ['npu']; }],
+  ]) {
+    const result = validateMeasureReport(report, FROZEN_PLAN, fixtureOps(), artifacts => edit(artifacts.get(CAPACITY_REF)));
+    assert.equal(result.computedVerdicts.capacity, 'UNKNOWN', label);
+    assert.ok(result.issues.some(i => i.code === 'evidence-record-invalid' && i.field === 'capacityEvidence'), label);
+  }
+});
+
+test('F15: capacity cannot inflate byte size for the same model hash', () => {
+  const report = targetReport(winRuns());
+  addOptionalEvidence(report);
+  const validate = (modelBytes, contextTokens) => {
+    report.capacityEvidence.contextTokens = contextTokens;
+    return validateMeasureReport(report, FROZEN_PLAN, fixtureOps(), artifacts => {
+      const {split, bestSingle} = artifacts.get(CAPACITY_REF);
+      for (const arm of [split, bestSingle]) {
+        arm.modelSha256 = report.model.fileSha256;
+        arm.modelBytes = modelBytes;
+        arm.contextTokens = contextTokens;
+        setCapacityConfiguration(arm, arm.configuration.engines);
+      }
+    });
+  };
+  assert.equal(validate(report.model.fileBytes, 4096).computedVerdicts.capacity, 'PASS');
+  const inflated = validate(report.model.fileBytes + 1, report.model.contextTokens);
+  assert.equal(inflated.computedVerdicts.capacity, 'UNKNOWN');
+  assert.ok(inflated.issues.some(i => i.code === 'evidence-record-invalid'));
+});
+
+test('F16: confirmation starts strictly after every collector correctness result', () => {
+  const report = targetReport(winRuns());
+  const validate = completedAt => validateMeasureReport(report, FROZEN_PLAN, fixtureOps(), artifacts => {
+    artifacts.get(CHECK_REFS.fullBlock).completedAt = completedAt;
+  });
+  assert.equal(validate('2026-12-13T01:59:59.999Z').computedVerdicts.benefit, 'PASS');
+  for (const [completedAt, code] of [
+    ['2026-12-13T02:00:00.001Z', 'invalid-run'],
+    ['2026-12-13T02:00:00.000Z', 'invalid-run'],
+    ['2026-12-12T23:59:59.999Z', 'evidence-record-invalid'],
+    [undefined, 'evidence-record-invalid'],
+    ['not a timestamp', 'evidence-record-invalid'],
+  ]) {
+    const result = validate(completedAt);
+    assert.equal(result.computedVerdicts.benefit, 'INCONCLUSIVE', String(completedAt));
+    assert.ok(result.issues.some(i => i.code === code), String(completedAt));
   }
 });
 

@@ -80,6 +80,35 @@ test('F13: display rounding cannot move either practical threshold', () => {
   }
 });
 
+test('F17: decimal timings decide both thresholds without display rounding', () => {
+  for (const pairs of [5, 6]) {
+    for (const [split, p95, verdict] of [
+      [2.7, 6.3, 'pass'],
+      [2.7000000000000006, 6.3, 'fail'],
+      [2.7, 6.300000000000001, 'fail'],
+    ]) {
+      const runs = twoSessionsAll({pairs, ratio: 1}).map(run => ({
+        ...run, e2eMs: run.arm === 'split' ? split : 3, p95ItlMs: run.arm === 'split' ? p95 : 6,
+      }));
+      const result = analyzePairs(runs, {seed: 7, bootstraps: 100});
+      assert.equal(result.combined, verdict, `${pairs}: ${split}, ${p95}`);
+      assert.deepEqual(result.sessions['sess-a::w32x64'].reductionCI95, [10, 10]);
+      assert.deepEqual(result.sessions['sess-a::w32x64'].p95CI95, [5, 5]);
+    }
+  }
+});
+
+test('F17: varying scientific-notation timings preserve exact even-median boundaries', () => {
+  const runs = twoSessionsAll({pairs: 6, ratio: 1}).map(run => {
+    const i = Number(run.pairId.at(-1));
+    return {...run,
+      e2eMs: Number(`${(run.arm === 'split' ? 27 : 30) * (i + 1)}e-12`),
+      p95ItlMs: Number(`${(run.arm === 'split' ? 63 : 60) * (i + 1)}e-12`),
+    };
+  });
+  assert.equal(analyzePairs(runs, {seed: 7, bootstraps: 100}).combined, 'pass');
+});
+
 test('the primary estimand is 1 - median(split)/median(control); the paired-ratio median is distinct', () => {
   const controls = [100, 100, 1000, 1000];
   const splits = [90, 10, 900, 100];
