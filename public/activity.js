@@ -114,6 +114,9 @@ export function attachActivity(canvas) {
   let applied, draftAt = -Infinity;
   if (current) {
     press.setAttribute('flow','');
+    new MutationObserver(schedule).observe(press, {
+      attributeFilter:['data-facet'],
+    });
     new ResizeObserver(([entry])=>{
       const {width,height} = entry.contentRect;
       if (!width || !height) return;
@@ -211,6 +214,7 @@ export function attachActivity(canvas) {
       if (current) {
         if (edge.dataset.phase!==phase) edge.dataset.phase=phase;
         paintCurrent(current,{...options,
+          ember:press.dataset.facet==='ember',
           time:phase==='processing'?time*motion/1000:0,
           ages:writing&&!still?[inkAge*1.57]:options.ages});
       }

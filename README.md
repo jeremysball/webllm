@@ -89,6 +89,11 @@ arrivals in 125 ms bins ending at the latest output event. A callback
 can contain reasoning or multiple tokens. Completed traces are local
 to the page and disappear when the page reloads.
 
+Facet uses Silver for empty or blocked drafts and Ember when a trimmed
+message is ready. The model finish remains independent. Run
+`node scripts/check-facet.mjs URL` for draft restoration, starters,
+whitespace and submission without downloading weights.
+
 Run `node scripts/profile-glass.mjs URL` against a running build, giving
 the full app URL without a fragment. Use `--live` for a real CPU reply
 in a fresh browser context. This downloads K2 Horizon 0.9B Q4

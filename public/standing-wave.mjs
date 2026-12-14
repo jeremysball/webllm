@@ -168,9 +168,9 @@ export function createStandingWave(){
 // keyboard motion and successive arrivals. Keep the text plane dark.
 export function paintCurrent(g,o){
   const {width:w,height:h}=g.canvas
-  const {finish,drive,phase,ages,progress,energy,tilt,bloom,
+  const {ember,drive,phase,ages,progress,energy,tilt,bloom,
     intensity,spin,paper,still,time}=o
-  const [a,b]=spectrum(finish)
+  const [a,b]=ember ? ['#f0460a','#ffab42'] : ['#747474','#dedede']
   const active=phase!=='idle'
   const clock=still?0:spin+time
   const gain=(active?.97:.66)*intensity*(drive&2?1.45:1)
@@ -181,7 +181,7 @@ export function paintCurrent(g,o){
   g.globalCompositeOperation=paper?'source-over':'lighter'
   const glow=gain*bloom*(paper?.48:1)
   light(g,w*pos,h,w*.27,h*(.2+energy*.14),a,glow*.72)
-  light(g,w-h*.52,h*.72,h*1.85,h*.7,b,glow*.44)
+  light(g,w-h*.52,h*.72,h*1.85,h*.7,b,glow*.22)
   const ramp=spectrumLine(g,w,a,b,false)
   const ice=spectrumLine(g,w,a,b,true)
   for(let k=0;k<6;k++){
@@ -189,7 +189,7 @@ export function paintCurrent(g,o){
     g.beginPath()
     g.moveTo(0,.77*h)
     g.bezierCurveTo(w*.08,h*(1.15-.27*d),w*.19,h*(.78+.29*d),w*pos,h*(.978-.06*d))
-    g.bezierCurveTo(w*.7,h*(1.07-.19*d),w-h*.97,h*(.64+.44*d+.08*sin(clock)),w,h*.68)
+    g.bezierCurveTo(w*.7,h*(1.07-.19*d),w-h*.97,h*(.64+.44*d+.08*sin(clock)),w,h*.56)
     g.strokeStyle=k===1?ice:ramp
     g.globalAlpha=min(1,gain*(k===1?.94:.33))
     g.lineWidth=h*(k===1?.019:.012)

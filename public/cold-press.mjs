@@ -1,5 +1,5 @@
 // The host owns form submission, focus order and cancellation. No synthetic clicks.
-const arrow = 'M0 10V-10 M-9 -1L0 -10 9 -1'
+const arrow = 'M-10 10L9 -9 M-7 -9H9V7'
 const bands = Array.from({length:10},(_,i)=>
   '<path d="'+arrow+'" stroke-width="'+(43-i*4)+
   '" opacity="'+(.26+i*.072)+'"/>').join('')
@@ -10,8 +10,8 @@ template.innerHTML = `
   --ink:var(--press-ink,#fff6e7);
   --base:var(--press-base,#030405);
   --fire:var(--press-fire,#ff075c);
-  --press-fire:var(--lw-hot,#ff075c);
-  --press-cool:var(--lw-cool,#1d62ff);
+  --press-fire:#dedede;
+
   display:grid; position:relative; isolation:isolate;
   grid-template-columns:minmax(0,1fr) 60px;
   grid-template-rows:auto auto; min-width:0;
@@ -20,23 +20,11 @@ template.innerHTML = `
 :host([hidden]){display:none}
 .rim,.flash,.key {pointer-events:none;grid-area:1/1/2/3}
 .rim {
-  border-radius:32px; padding:1.25px;
-  background:conic-gradient(from -7deg,#70767c,#eef7ff 16deg,#3d424b 52deg,
-    #161b23 70deg,#ffffff 83deg,#555e6b 94deg,#090d14 106deg,
-    #eee 143deg,#252a35 169deg,#a0a6ad 194deg,#171a20 231deg,
-    #e6efff 257deg,#333746 275deg,#e9efff 292deg,#34363e 318deg,#70767c);
+  background:linear-gradient(110deg,#ffffff08,transparent 60%),var(--base);
+  box-shadow:inset 0 1px #9996,inset 0 -1px #8884;
 }
-.rim:before {
-  content:'';display:block;height:100%;border-radius:31px;
-  background:
-    radial-gradient(ellipse 36px 22px at 21px 7px,#dceaff40,transparent 62%),
-    radial-gradient(ellipse 29% 4px at 76% 100%,#dde7ff66,transparent),
-    radial-gradient(ellipse 23% 6px at 18% 0%,#d1dfff47,transparent),
-    var(--base);
-  box-shadow:inset 0 2px 2px #fff2,inset 1px -3px 4px #a0c4ff14,
-    inset 0 -1px 1px #b6c7df55;
-}
-:host(:focus-within) .rim{box-shadow:0 0 0 1px #bfcfff66, inset 0 0 7px #d7e6ff35}
+:host(:focus-within) .rim{box-shadow:inset 0 1px #aaa,inset 0 -1px #777}
+:host([data-facet=ember]){--press-fire:#ffab42}
 ::slotted(textarea) {
   grid-area:1/1;position:relative;align-self:center;
   width:100%!important;min-width:0;box-sizing:border-box;
@@ -52,7 +40,7 @@ template.innerHTML = `
   display:grid!important;place-items:center;
   margin:4px!important;padding:0!important;min-width:0!important;
   width:52px!important;height:52px!important;
-  background:transparent!important;border:0!important;border-radius:50%;
+  background:transparent!important;border:0!important;border-radius:0;
   color:transparent!important;font-size:0!important;box-shadow:none!important;
   cursor:pointer;
 }
@@ -65,7 +53,7 @@ template.innerHTML = `
   transition:transform 96ms cubic-bezier(.18,.6,.24,1);
 }
 .key svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none}
-.mark{stroke:var(--ink);stroke-width:4.6;stroke-linecap:round;stroke-linejoin:round;
+.mark{stroke:var(--ink);stroke-width:4.6;stroke-linecap:square;stroke-linejoin:miter;
   filter:drop-shadow(0 2px 1px #000) drop-shadow(0 -1px .5px #fff4)}
 .stop{fill:var(--ink);display:none}
 :host([busy]) .mark{display:none}
@@ -79,7 +67,7 @@ template.innerHTML = `
 }
 :host([data-state=waiting]) .stress{opacity:.36;transform:scale(.78)}
 .flash{position:relative;align-self:start;margin:0 30px;height:1px;opacity:0;
-  background:linear-gradient(90deg,transparent 45%,var(--fire) 52%,#ff086b55 74%,transparent)}
+  background:linear-gradient(90deg,transparent 45%,var(--fire) 52%,#aaaaaa55 74%,transparent)}
 .flash svg {position:absolute;width:84px;height:15px;left:50%;top:0;
   transform:translate(-50%,-50%);overflow:visible;
   filter:drop-shadow(0 0 3px var(--fire)) drop-shadow(0 0 7px var(--fire))}
@@ -108,25 +96,41 @@ template.innerHTML = `
   .stress,.flash{display:none}
 }
 .channel{position:relative;grid-area:1/1/2/3;pointer-events:none;
-  overflow:hidden;border-radius:31px;margin:1px}
+  overflow:hidden;margin:0}
 .current{position:absolute;bottom:0;left:0;width:100%;height:60px}
-:host([flow]) .key::before{
-  content:"";position:absolute;inset:6px;border-radius:50%;
-  background:
-    radial-gradient(ellipse 64% 18% at 43% 5%,#fff9,transparent),
-    radial-gradient(ellipse 60% 31% at 55% 103%,var(--press-fire),transparent),
-    radial-gradient(circle at 45% 42%,var(--base) 34%,transparent 76%),
-    conic-gradient(from -35deg,var(--press-cool),var(--base) 19%,
-      var(--press-fire) 46%,var(--press-cool) 74%,var(--base));
-  box-shadow:inset 0 1px 1px #ffffffa8,inset 0 -1px 2px #ffffff80,
-    inset 1px 0 2px #ffffff56,0 2px 6px #0006;
+.facet {
+  position:absolute;right:0;bottom:0;width:86px;height:60px;
+  color:#eee;overflow:visible;
 }
-:host([busy][flow]) .key::before{inset:5px}
+.heat{color:#ff850b;opacity:0;transition:opacity 220ms ease-out}
+:host([data-facet=ember]) .heat{opacity:1}
+:host([still]) .heat{transition:none}
+@media(prefers-reduced-motion:reduce){.heat{transition:none}}
 :host([flow][data-state=streaming]) .flash{display:none}
-@media(forced-colors:active){.channel,:host([flow]) .key::before{display:none}}
+@media(forced-colors:active){.channel{display:none}}
 </style>
 <div aria-hidden="true" class="rim"></div>
-<div class="channel" aria-hidden="true"><canvas class="current"></canvas></div>
+<div class="channel" aria-hidden="true"><canvas class="current"></canvas>
+<svg class="facet" viewBox="0 0 86 60">
+  <defs>
+    <linearGradient id="cut" x1="0" y1="0" x2="1" y2=".86">
+      <stop stop-color="#fff" stop-opacity=".68"/>
+      <stop offset=".42" stop-color="#fff" stop-opacity=".02"/>
+      <stop offset=".8" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".14"/>
+    </linearGradient>
+    <g id="prism" fill="none" stroke="currentColor">
+      <path d="M1 59.5L51 .5H85.5V59.5Z" fill="url(#cut)" stroke-opacity=".48"/>
+      <path d="M1 59Q80 53 85 1" stroke-width="8" opacity=".13"/>
+      <path d="M1 59Q80 53 85 1" stroke-width="3" opacity=".48"/>
+      <path d="M1 59Q80 53 85 1M1 59Q84 50 85 25"/>
+      <path d="M1 59Q84 55 85 40L85 59Z" fill="currentColor" opacity=".07"/>
+    </g>
+  </defs>
+  <use href="#prism"/>
+  <use class="heat" href="#prism"/>
+  <path d="M1 59L51 1H70M2 59Q79 53 85 2" fill="none" stroke="#fff" opacity=".72"/>
+</svg></div>
 <div aria-hidden="true" class="key">
 <svg viewBox="-30 -30 60 60">
   <g class="stress">${bands}</g>

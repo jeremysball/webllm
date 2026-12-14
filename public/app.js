@@ -520,12 +520,25 @@ updateBackend(restored.selection);
 runtimeFallback.textContent = restored.notice;
 runtimeFallback.hidden = restored.notice === null;
 
+function draftText() {
+  return prompt.value.trim();
+}
+
+function syncFacet() {
+  const ready = !button.disabled && !terminalVisible && draftText();
+  press.dataset.facet = ready ? 'ember' : 'silver';
+}
+prompt.addEventListener('input', syncFacet);
+window.addEventListener('pageshow', syncFacet);
+syncFacet();
+
 function setModelBusy(busy) {
   runtimePicker.disabled = button.disabled = newChat.disabled = busy;
   terminalTab.disabled = busy;
   updateTerminalEligibility();
   onnxSourcePanel.inert = busy;
   press.toggleAttribute('busy', busy);
+  syncFacet();
   stop.disabled = !busy;
   preparation.setBusy(busy);
 }
@@ -873,6 +886,7 @@ async function startBrowserOmp() {
 
 function selectTerminal(show) {
   terminalVisible = show;
+  syncFacet();
   terminalTab.setAttribute('aria-expanded', String(show));
   terminalTab.textContent = show ? 'Back to chat' : 'Terminal';
   terminalPanel.hidden = !show;
@@ -1067,7 +1081,7 @@ async function startTerminal() {
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (request || terminalVisible) return;
-  const text = prompt.value.trim();
+  const text = draftText();
   if (!text) return;
   placeFeedback(chatFeedback);
 
