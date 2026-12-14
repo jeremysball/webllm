@@ -528,7 +528,21 @@
     .settings-note { grid-column: 1 / -1 }
     #onnx-source-panel, #photo-form { display: grid; gap: .75rem }
     #onnx-source-panel label:has(input:disabled) { display: none }
-    #prepare-feedback { border-inline-start: 2px solid var(--line) }
+    #prepare-feedback-home { position: relative; z-index: 2 }
+    #prepare-feedback-home > #prepare-feedback {
+      position: absolute; inset-inline: 0;
+      max-height: 65dvh; overflow: auto;
+      border: 1px solid var(--line);
+      box-shadow: 0 .5rem 1.5rem #0003;
+      transition: opacity 180ms, visibility 0s 180ms;
+    }
+    #prepare-feedback-home > #prepare-feedback[data-expired]:not(:focus-within, :has(details[open])),
+    #prepare-feedback-home > #prepare-feedback[data-dismissed] {
+      opacity: 0; visibility: hidden; pointer-events: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #prepare-feedback-home > #prepare-feedback { transition: none }
+    }
     .prepare-heading { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline }
     #prepare-status { flex: 1 1 14rem; overflow-wrap: anywhere }
     #prepare-elapsed { white-space: nowrap; font-variant-numeric: tabular-nums }
@@ -934,6 +948,7 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
           <div class="prepare-actions">
             <button id="stop-preparing" type="button" hidden>Stop preparation</button>
             <wa-button id="retry-preparation" size="small" hidden>Retry preparation</wa-button>
+            <button id="dismiss-preparation" type="button" hidden>Dismiss</button>
             <details id="prepare-details">
               <summary>Details</summary>
               <webllm-model-prepare-details></webllm-model-prepare-details>

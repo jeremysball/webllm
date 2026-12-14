@@ -71,7 +71,7 @@ test('model actions give visible feedback before work and Stop responds during i
   await page.locator('#prompt').fill('Fixture question');
   await page.locator('#prompt').press('Control+Enter');
   await page.waitForFunction(()=>!!window.finishFixtureCache);
-  await page.getByText(/Downloading via HTTP/).waitFor();
+  await page.locator('#prepare-feedback-home #prepare-status').filter({hasText:/Downloading via HTTP/}).waitFor();
   await finishTransfer();
   await page.waitForFunction(()=>!!window.finishFixtureLoad);
   const feedback=await page.evaluate(()=>window.samples);
