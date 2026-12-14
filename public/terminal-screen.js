@@ -4,6 +4,23 @@ import { isMonoFont, monoFamilies } from './components/mono-font-pref.js';
 
 const systemMono = 'ui-monospace, SFMono-Regular, Consolas, monospace';
 
+let symbols;
+function loadTerminalSymbols() {
+  if (!symbols) {
+    const url = new URL('fonts/nerd-symbols-3.4.0/SymbolsNerdFontMono-Regular.woff2',
+      document.baseURI);
+    const face = new FontFace('Symbols Nerd Font Mono', `url("${url}") format("woff2")`);
+    symbols = face.load().then(loaded => {
+      document.fonts.add(loaded);
+      return true;
+    }).catch(() => {
+      symbols = undefined;
+      return false;
+    });
+  }
+  return symbols;
+}
+
 export function createTerminalScreen(host, {onLeave} = {}) {
   const terminal = new Terminal({
     fontFamily: systemMono,
@@ -55,18 +72,21 @@ export function createTerminalScreen(host, {onLeave} = {}) {
   async function updateMono() {
     const request = ++fontRequest;
     const choice = root.dataset.monoFont;
+    const icons = await loadTerminalSymbols();
     let stack = systemMono;
     if (isMonoFont(choice) && choice !== 'system') {
       const family = `"${monoFamilies[choice]}"`;
       try {
         const faces = await Promise.all([400, 700].map(weight =>
           document.fonts.load(`${weight} ${terminal.options.fontSize}px ${family}`)));
-        if (faces.some(matches => matches.length === 0)) return;
+        if (faces.every(matches => matches.length)) {
+          stack = `${family}, ${systemMono}`;
+        }
       } catch {
-        return; // Keep the currently measured font if a face is unavailable.
+        // Leave the text on system mono and still load terminal icons.
       }
-      stack = `${family}, ${systemMono}`;
     }
+    if (icons) stack = `"Symbols Nerd Font Mono", ${stack}`;
     if (closed || request !== fontRequest || choice !== root.dataset.monoFont ||
         terminal.options.fontFamily === stack) return;
     // xterm measures synchronously on a fontFamily option change.

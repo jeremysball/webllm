@@ -91,3 +91,8 @@ Archive: CascadiaCode-2407.24.zip
 File: cascadia-mono-2407.24/CascadiaMono.woff2 (210,484 bytes)
 SHA-256: 7d4986a68fbbd674c90cdd8cd5d4a28c698640d3472572b006d2978006049799
 License: cascadia-mono-2407.24/OFL.txt (LICENSE at tag v2407.24)
+
+Symbols Nerd Font Mono v3.4.0 (terminal icons)
+Source https://github.com/ryanoasis/nerd-fonts/tree/fa7b859994228a9c8759f99c55a8d31ee92a1b5e/patched-fonts/NerdFontsSymbolsOnly
+SymbolsNerdFontMono-Regular.ttf SHA-256 f0f624d9b474bea1662cf7e862d44aebe1ae1f6c7f9cb7a0ca5d0e5ac9561c60
+Full font converted to WOFF2 with fontTools. See nerd-symbols-3.4.0/LICENSE.txt.

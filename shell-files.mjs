@@ -7,6 +7,10 @@ const oflFonts = (directory, faces) => fontFiles(`fonts/${directory}/`, [
 ]);
 
 export const readingFontFiles = [
+  ...fontFiles('fonts/nerd-symbols-3.4.0/', [
+    ['SymbolsNerdFontMono-Regular.woff2', 'font/woff2'],
+    ['LICENSE.txt', plain],
+  ]),
   ...oflFonts('lexica-1.0', ['Regular', 'Bold', 'Italic', 'BoldItalic']
     .map(face => 'LexicaUltralegible-' + face)),
   // Unmodified assets from the USWDS public-sans-v2.001.zip release.
