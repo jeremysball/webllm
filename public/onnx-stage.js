@@ -8,12 +8,13 @@ import {
 
 const modelFiles = __ONNX_FILES__;
 
-export function stageONNX(source, id, onStatus, onProgress, signal) {
-  return id === 'k2-onnx-int4' ? stageInt4(source, modelFiles, onStatus, onProgress, signal)
-    : stageONNXFiles(source, modelFiles, onProgress, signal);
+export function stageONNX(source, id, onStatus, onProgress, signal, note) {
+  return id === 'k2-onnx-int4' ? stageInt4(source, modelFiles, onStatus, onProgress, signal, note)
+    : stageONNXFiles(source, modelFiles, onProgress, signal, undefined, note);
 }
 
-export async function prepareONNX(run, signal, id) {
+export async function prepareONNX(run, signal, id, note) {
+  note?.('cache-check');
   const int4 = id === 'k2-onnx-int4';
   run.phase(int4 ? 'Checking saved INT4 files and selected source'
     : 'Checking saved ONNX files and selected source');
@@ -24,7 +25,7 @@ export async function prepareONNX(run, signal, id) {
     if (preference.kind === 'https') source.packedMirror = preference.prefix;
   }
   if (!int4) {
-    await stageONNXFiles(source, modelFiles, undefined, signal, run);
+    await stageONNXFiles(source, modelFiles, undefined, signal, run, note);
     return;
   }
 
@@ -51,7 +52,7 @@ export async function prepareONNX(run, signal, id) {
     } else if (first) {
       run.phase('Staging shared INT4 model files');
     }
-  }, signal);
+  }, signal, note);
   const files = Object.keys(layout.weights).length +
     commonFilesForInt4(modelFiles).length;
   run.measure(cacheOnly ? 'Files found in model cache' : 'Model files staged',

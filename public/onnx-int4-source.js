@@ -122,16 +122,19 @@ export async function cachedInt4(source, fp16Files, signal, packedOnly = false) 
   }
 }
 
-export async function stageInt4(source, fp16Files, status, progress, signal) {
+export async function stageInt4(source, fp16Files, status, progress, signal, note) {
+  note?.('cache-check');
   const common = commonFilesForInt4(fp16Files);
   const commonSize = common.reduce((sum, f) => sum + f.bytes, 0);
   const total = commonSize + projections.reduce((sum, f) => sum + f.bytes, 0);
   const prepared = await cachedInt4(source, fp16Files, signal,
     usesPackedInt4(source));
   if (prepared) {
+    note?.('cache-hit');
     progress({loaded:total,total,action:'Using saved INT4 model'});
     return prepared;
   }
+  note?.('cache-miss');
   const packer = createQ4Packer();
   const verifier = createInt4Verifier();
   try {
@@ -147,7 +150,8 @@ export async function stageInt4(source, fp16Files, status, progress, signal) {
       else missing.push(file);
     }
     const readCommon = await stageONNXFiles(prepacked ?? source, common,
-      e => progress({ loaded: saved + e.loaded, total, action }), signal);
+      e => progress({ loaded: saved + e.loaded, total, action }), signal, undefined,
+      note && (phase => { if (phase === 'download' || phase === 'import') note(phase); }));
     saved += commonSize;
     for (const file of missing) {
       signal.throwIfAborted();
@@ -157,6 +161,8 @@ export async function stageInt4(source, fp16Files, status, progress, signal) {
       // converts one checkpoint tensor at a time, without persisting the raw copy.
       const local = source.local?.get(file.path);
       const cached = local || prepacked ? undefined : await cache.match(onnxCacheKey(source.id, raw));
+      if (local) note?.('import');
+      else if (!cached) note?.('download');
       let direct = prepacked ? await prepacked.open(file.path, signal) : local && new Response(await local.arrayBuffer());
       if (!direct && !cached && source.base) {
         const response = await fetch(new URL(file.path, source.base), { signal, credentials: 'omit' });

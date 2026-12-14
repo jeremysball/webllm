@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {startCollector} from '../tools/benchmark-loop/server.mjs';
 import {createRunner} from '../public/benchmark-loop-client.js';
 import {privateIPv4,lanKey,seal,open} from '../public/lan-wire.js';
+import {runtimeTrace} from '../public/runtime-link.js';
 
 test('LAN envelope authenticates the message and binds replies to a request',async()=>{
   for (const ip of ['10.1.2.3','192.168.0.5','172.31.255.1']) assert.ok(privateIPv4(ip));
@@ -47,4 +48,25 @@ test('paired debug channel accepts only fixed events and release IDs', async t =
   assert.equal(logs.events[0].code,'connected');
   assert.equal(logs.events.length,1);
   assert.ok(!JSON.stringify(logs).includes(token));
+});
+
+test('GGUF deltas without counts report timing but never fabricate a token rate or leak text', () => {
+  const events = [];
+  const trace = runtimeTrace((_code, _start, event) => events.push(event),
+    'chat', 'fixture.gguf', 'cpu');
+  trace.note('prefill');
+  trace.observe('cpu');
+  trace.noteThreads(2);
+  trace.progress({reasoningDelta:'private reasoning'});
+  trace.progress({text:'private answer'});
+  trace.finish(new AbortController().signal);
+  assert.deepEqual(events.map(event => event.phase),
+    ['start', 'prefill', 'first-token', 'decode', 'done']);
+  const done = events.at(-1);
+  assert.equal(done.observed, 'cpu');
+  assert.equal(done.threads, 2);
+  assert.ok(Number.isSafeInteger(done.firstTokenMs));
+  assert.equal(done.tokens, undefined);
+  assert.equal(done.tokensPerSec, undefined);
+  assert.doesNotMatch(JSON.stringify(events), /private|fixture\.gguf/);
 });

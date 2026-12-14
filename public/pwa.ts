@@ -1,3 +1,4 @@
+import {noteAppConsole} from './components/app-console.ts';
 import {
   MAX_SILENT_RETRIES, silentRetryDelayMs,
 } from './offline-retry.js';
@@ -55,6 +56,7 @@ installButton.addEventListener('click', () => {
       await prompt.prompt();
     } catch (error) {
       console.warn('Browser install prompt failed:', error);
+      noteAppConsole('install-prompt');
     }
   }
   })();

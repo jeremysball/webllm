@@ -4,6 +4,7 @@ const names = {
   loading:'Model loaded', ready:'Model ready', cancelled:'Cancelled',
   'prepare-failed':'Preparation failed', 'update-check':'Update check',
   'update-ready':'Update ready',
+  runtime:'Runtime', device:'Device facts', 'app-console':'App warning',
 };
 
 export function developerPanel(getLink) {
@@ -11,6 +12,7 @@ export function developerPanel(getLink) {
   const release = document.querySelector('meta[name="offline-release"]')?.content;
   el('dev-build').textContent = release?.slice(0,10) || 'Unknown';
   const lan = el('loop-lan');
+  const shareRuntime = el('loop-runtime');
   const address = el('loop-url');
   const secret = el('loop-token');
   // Hosted clients normally reach a different computer. No requests until Connect.
@@ -21,6 +23,8 @@ export function developerPanel(getLink) {
       : 'This computer only. The collector can run synthetic benchmarks.';
     el('dev-key-label').textContent = lan.checked ? 'LAN pairing key' : 'Pairing token';
     el('dev-recovery').hidden = lan.checked;
+    el('dev-runtime-sharing').hidden = !lan.checked;
+    if (!lan.checked) shareRuntime.checked = false;
     secret.value = '';
     address.value = lan.checked ? '' : 'http://127.0.0.1:8797';
     address.placeholder = lan.checked ? 'http://192.168.1.10:8798' : '';
@@ -46,7 +50,8 @@ export function developerPanel(getLink) {
     active = start;
     clearTimeout(stale);
     last = 0;
-    for (const control of [lan,address,secret,el('loop-recover')]) control.disabled = start;
+    for (const control of [lan,address,secret,shareRuntime,el('loop-recover')]) control.disabled = start;
+    if (!start) shareRuntime.checked = false;
     if (start) { secret.value = ''; el('dev-last').textContent = 'Waiting'; }
     el('dev-remote').textContent = 'No build announced';
     state(start ? 'Connecting…' : 'Disconnected');
@@ -73,18 +78,48 @@ export function developerPanel(getLink) {
     if (active) state(document.hidden ? 'Paused' :
       Date.now()-last < 11000 ? 'Connected' : 'Reconnecting…');
   });
-  function record(code,ms,outcome) {
+  function countDelivery(id, count = 1) {
+    const field = el(id);
+    field.textContent = String(Number(field.textContent) + count);
+  }
+  function dropped(count) {
+    countDelivery('dev-failed', count);
+    el('dev-note').textContent = `${count} diagnostic event(s) not sent: not connected or queue full.`;
+  }
+  function record(code,ms,outcome,detail) {
     if (!Object.hasOwn(names,code)) return;
+    let label = names[code];
+    if (code === 'runtime') {
+      const {operation, run, phase, model, requested, observed, tokens, tokensPerSec,
+        decodeMs, error, hostDecodeMs, residentDecodeMs, firstTokenMs, prefillMs, threads} = detail;
+      label = `${operation} #${run} · ${phase} · ${model} · requested ${requested}`;
+      if (observed) {
+        const expected = requested === 'webnn' ? 'npu' : requested === 'onnx-cpu' ? 'cpu' : requested;
+        label += ` · observed ${observed}`;
+        if (observed !== 'unknown' && observed !== expected) label += ' (differs from request)';
+      }
+      if (error) label += ` · ${error}`;
+      if (tokens !== undefined) label += ` · ${tokens} tokens`;
+      if (threads !== undefined) label += ` · ${threads} worker threads`;
+      if (tokensPerSec !== undefined) label += ` · ${tokensPerSec} tokens/s`;
+      if (firstTokenMs !== undefined) label += ` · first token ${firstTokenMs} ms`;
+      if (prefillMs !== undefined) label += ` · prefill ${prefillMs} ms`;
+      if (decodeMs !== undefined) label += ` · decode ${operation === 'benchmark' ? 'median ' : ''}${decodeMs} ms`;
+      if (hostDecodeMs !== undefined) label += ` · host decode median ${hostDecodeMs} ms`;
+      if (residentDecodeMs !== undefined) label += ` · resident decode median ${residentDecodeMs} ms`;
+    } else if (code === 'device') {
+      label += ` · logical CPUs ${detail.cores ?? 'unknown'} · memory ≈ ${detail.memoryGiB ?? 'unknown'} GiB`;
+      label += ' · GPU/NPU utilization unknown';
+    } else if (code === 'app-console') label += ` · ${detail.warning}`;
     const item = document.createElement('li');
     const time = document.createElement('time');
     time.textContent = now();
     const result = document.createElement('small');
     result.textContent = outcome;
     if (outcome !== 'Local') {
-      const count = el(outcome === 'Received' ? 'dev-delivered' : 'dev-failed');
-      count.textContent = String(Number(count.textContent)+1);
+      countDelivery(outcome === 'Received' ? 'dev-delivered' : 'dev-failed');
     }
-    item.append(time,names[code]+(ms ? ' · '+ms+' ms' : ''),result);
+    item.append(time,label+(ms ? ' · '+ms+' ms elapsed' : ''),result);
     list.prepend(item);
     if (list.children.length>50) list.lastElementChild.remove();
   }
@@ -131,5 +166,5 @@ export function developerPanel(getLink) {
     clearTimeout(stale);
     state(document.hidden ? 'Paused' : 'No reply · retrying');
   }
-  return {session,contact,record,unavailable};
+  return {session,contact,record,dropped,unavailable};
 }

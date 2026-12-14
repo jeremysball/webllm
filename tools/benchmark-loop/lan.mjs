@@ -1,6 +1,7 @@
 import {createServer} from 'node:http';
 import {readFile,writeFile,rename} from 'node:fs/promises';
 import {lanKey,open,seal,privateIPv4} from '../../public/lan-wire.js';
+import {validDebugEvent, validRelease} from '../../public/debug-events.js';
 
 const origin = process.env.TABRUN_ORIGIN || 'https://jeremysball.github.io';
 const host = process.env.TABRUN_LAN_IP;
@@ -11,7 +12,6 @@ if (app.origin !== origin || !(app.protocol === 'https:' ||
     app.hostname === '127.0.0.1')) throw new Error('Expected secure app origin');
 const marker = process.env.TABRUN_RELEASE_FILE;
 if (!marker) throw new Error('Set TABRUN_RELEASE_FILE outside the web root.');
-const valid = value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value);
 if (command === 'notify') {
   // Only announce bytes that are already live at the configured PWA origin.
   const [shell,worker] = await Promise.all(['','sw.js'].map(async path=>{
@@ -21,7 +21,7 @@ if (command === 'notify') {
     return res.text();
   }));
   const id = shell.match(/offline-release" content="([a-f0-9]{64})"/)?.[1];
-  if (!valid(id) || !worker.startsWith('const release = "'+id+'";')) {
+  if (!validRelease(id) || !worker.startsWith('const release = "'+id+'";')) {
     throw new Error('App and worker disagree');
   }
   await writeFile(marker+'.tmp',id,{mode:0o600});
@@ -51,7 +51,10 @@ if (command === 'notify') {
         if (body.length + chunk.length > 1024) return end(413);
         body += chunk.toString('latin1');
       }
-      const {time,event} = await open(key,'tabrun-request',body);
+      const packet = await open(key,'tabrun-request',body);
+      if (!packet || Object.keys(packet).length !== 2 ||
+          !Object.hasOwn(packet,'time') || !Object.hasOwn(packet,'event')) return end(403);
+      const {time,event} = packet;
       const now=Date.now();
       for (const [nonce,endTime] of observed) if (endTime<now) observed.delete(nonce);
       const nonce=body.slice(0,24);
@@ -59,17 +62,18 @@ if (command === 'notify') {
           observed.has(nonce) || observed.size>=2048) return end(403);
       observed.set(nonce,time+120000);
       if (event !== null) {
+        if (!validDebugEvent(event)) return end(400);
         const r=await fetch('http://127.0.0.1:8797/debug',{
           method:'POST',redirect:'error',signal:AbortSignal.timeout(3000),
           headers:{authorization:'Bearer '+token,'content-type':'application/json'},
           body:JSON.stringify(event),
         });
-        if (!r.ok) return end(400);
         await r.body.cancel();
+        if (!r.ok) return end(400);
       }
       const id=await readFile(marker,'utf8').catch(()=>null);
       return end(200,await seal(key,'tabrun-reply:'+nonce,
-        {release:valid(id)?id:null}));
+        {release:validRelease(id)?id:null}));
     } catch { return end(403); }
   });
   server.requestTimeout=6000;

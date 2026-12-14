@@ -1,3 +1,5 @@
+import {validDebugEvent, validRelease} from './debug-events.js';
+
 // One opt-in session. The only inbound value is a release digest.
 // The collector can request a check, never a navigation or script.
 export function pairedDebug(baseUrl, token, status, send, panel) {
@@ -10,30 +12,59 @@ export function pairedDebug(baseUrl, token, status, send, panel) {
   let lastContact = 0;
   let requested;
   let retryAt = 0;
-  let pending = 0;
-  function log(code, start) {
-    if (!connected || signal.aborted || pending >= 8) return;
-    const ms = start === undefined ? 0 : Math.round(performance.now() - start);
-    pending++;
-    const data = {release, code, ms};
-    const delivery = send ? send(data) : fetch(baseUrl.replace(/\/+$/, '') + '/debug', {
-      method: 'POST', redirect: 'error', credentials: 'omit',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-      headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json'},
-      body: JSON.stringify(data),
-    });
-    void delivery.then(response => {
+  let pending = 0, dropped = 0, scheduled;
+  const queue = [];
+  function schedule() {
+    if (scheduled === undefined && !signal.aborted &&
+        (dropped || (pending < 4 && queue.length))) {
+      scheduled = setTimeout(flush, 0);
+    }
+  }
+  function flush() {
+    scheduled = undefined;
+    if (dropped) {
+      panel?.dropped(dropped);
+      dropped = 0;
+    }
+    while (!signal.aborted && pending < 4 && queue.length) {
+      pending++;
+      void deliver(queue.shift()).finally(() => { pending--; schedule(); });
+    }
+  }
+  async function deliver(data) {
+    const {code, ms} = data;
+    try {
+      const response = send ? await send(data) : await fetch(baseUrl.replace(/\/+$/, '') + '/debug', {
+        method: 'POST', redirect: 'error', credentials: 'omit',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json'},
+        body: JSON.stringify(data),
+      });
+      void response.body?.cancel().catch(() => {});
       if (!response.ok) throw new Error();
       if (signal.aborted) return;
-      panel?.record(code,ms,'Received');
-      if (code === 'connected' && !signal.aborted) {
+      panel?.record(code, ms, 'Received', data);
+      if (code === 'connected') {
         status.textContent = 'Paired. Debug receiver acknowledged this build.';
       }
-    }).catch(() => {
+    } catch {
       if (signal.aborted) return;
-      panel?.record(code,ms,'Failed');
+      panel?.record(code, ms, 'Failed', data);
       status.textContent = 'Debug delivery failed.';
-    }).finally(() => { pending--; });
+    }
+  }
+  function log(code, start, detail) {
+    if (signal.aborted || !validRelease(release)) return;
+    const ms = start === undefined ? 0 : Math.round(performance.now() - start);
+    const data = {...detail, release, code, ms};
+    if (!validDebugEvent(data)) return;
+    if (!connected || pending + queue.length >= 32) {
+      dropped++;
+      schedule();
+      return;
+    }
+    queue.push(data);
+    schedule();
   }
   const observer = new MutationObserver(() => {
     if (!reload.hidden) log('update-ready');
@@ -48,8 +79,10 @@ export function pairedDebug(baseUrl, token, status, send, panel) {
       if (!connected) {
         connected = true;
         log('connected');
-        window.addEventListener('error', () => log('page-error'), {signal});
-        window.addEventListener('unhandledrejection', () => log('rejection'), {signal});
+        if (!send) {
+          window.addEventListener('error', () => log('page-error'), {signal});
+          window.addEventListener('unhandledrejection', () => log('rejection'), {signal});
+        }
         observer.observe(reload, {attributes:true, attributeFilter:['hidden']});
       }
       if (!id || !/^[a-f0-9]{64}$/.test(id) || id === release ||
@@ -61,6 +94,8 @@ export function pairedDebug(baseUrl, token, status, send, panel) {
     },
     stop() {
       controller.abort();
+      clearTimeout(scheduled);
+      queue.length = 0;
       observer.disconnect();
     },
   };

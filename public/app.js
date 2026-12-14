@@ -1,5 +1,6 @@
 import {cpuOptions,showThreads,threadBusy,tuneCPU} from './thread-tuning.js';
 import {developerPanel} from './developer-panel.js';
+import {runtimeTrace} from './runtime-link.js';
 import './cold-press.mjs';
 import {attachActivity} from './activity.js';
 import { createWebNNReport } from './webnn-benchmark-report.js';
@@ -616,10 +617,10 @@ function setModelBusy(busy) {
 }
 
 function modelFailure(error, signal) {
-  setStatus(signal.aborted ? 'Stopped.' : error.message || String(error), !signal.aborted);
+  setStatus(signal.aborted ? 'Stopped.' : error?.message || String(error), !signal.aborted);
 }
 
-async function cacheGGUF(instance, entry, signal) {
+async function cacheGGUF(instance, entry, signal, note) {
   await showModelPhase('Checking model cache…', signal);
   try {
     let action;
@@ -627,6 +628,7 @@ async function cacheGGUF(instance, entry, signal) {
       if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes }, action);
     }, {
       preferXet: ggufTransportMode.value === 'xet',
+      note,
       onTransport(transport) {
         action = ggufAction(transport);
         showDownload({ loaded: 0, total: entry.bytes }, action);
@@ -675,27 +677,35 @@ const preparation = bindModelPreparation(document, {
       initial: useONNX ? 'Opening ONNX model preparation'
         : 'Checking saved GGUF files',
       async execute(run, signal) {
-        // Ask for eviction protection only on an explicit download action.
-        void navigator.storage?.persist?.().catch(() => {});
-        await paintCheckpoint(signal);
-        if (useONNX) {
-          const { prepareONNX } = await import('./onnx-stage.js');
-          signal.throwIfAborted();
-          await prepareONNX(run, signal, entry.id);
-        } else {
-          await prepareGGUF(ggufEngine().modelManager, entry.url, signal, run,
-            undefined, {
-              expectedBytes: entry.bytes, xet: entry.xet,
-              preferXet: ggufTransportMode.value === 'xet',
-            });
-          if (device === 'cpu') {
-            if (loadedModel && engine) {
-              await engine.exit();
-              engine = undefined;
-              loadedModel = undefined;
+        const trace = runtimeTrace(debugLink?.report, 'prepare', entry.id, device);
+        try {
+          // Ask for eviction protection only on an explicit download action.
+          void navigator.storage?.persist?.().catch(() => {});
+          await paintCheckpoint(signal);
+          if (useONNX) {
+            const { prepareONNX } = await import('./onnx-stage.js');
+            signal.throwIfAborted();
+            await prepareONNX(run, signal, entry.id, trace?.note);
+          } else {
+            await prepareGGUF(ggufEngine().modelManager, entry.url, signal, run,
+              undefined, {
+                expectedBytes: entry.bytes, xet: entry.xet,
+                preferXet: ggufTransportMode.value === 'xet',
+                note: trace?.note,
+              });
+            if (device === 'cpu') {
+              if (loadedModel && engine) {
+                await engine.exit();
+                engine = undefined;
+                loadedModel = undefined;
+              }
+              await tuneCPU(entry,signal,localModelLoadOptions(entry,device));
             }
-            await tuneCPU(entry,signal,localModelLoadOptions(entry,device));
           }
+          trace?.finish(signal);
+        } catch (error) {
+          trace?.finish(signal, error, true);
+          throw error;
         }
       },
       after() {
@@ -764,6 +774,7 @@ benchmarkRun?.addEventListener('click', async () => {
   }
   request = new AbortController();
   const {signal} = request;
+  const trace = runtimeTrace(debugLink?.report, 'benchmark', preset, selectedBackend);
   const reverse = mode === 'resident';
   const startedAt = paired ? performance.now() : 0;
   let pairProgress = !paired ? undefined : {
@@ -796,7 +807,7 @@ benchmarkRun?.addEventListener('click', async () => {
   const report = createWebNNReport(
     document.querySelector('meta[name="offline-release"]')?.content,
     navigator.userAgent, preset, selectedBackend);
-  let handoff, result, launched = false, outcome = 'failed';
+  let handoff, result, benchmarkError, launched = false, outcome = 'failed';
   const kv = {requestedProvider:'webnn', requestedDevice:'npu', mode,
     preset, decision:'insufficient measurements',
     timingBasis:'Awaited session.run; excludes setup, prefill and warmup.',
@@ -840,6 +851,9 @@ benchmarkRun?.addEventListener('click', async () => {
     update('Running locally · 32 prompt tokens, then eight decode steps…');
     result = await onnx.runWebNNBenchmark(handoff, signal, update, event => {
       report.record(event);
+      if (trace && event.run?.devices) {
+        for (const device of event.run.devices) trace.observe(device);
+      }
       if (event.prompt?.processed > 0 && !event.tokens) update('Processing prompt · '+event.prompt.processed+' / 32');
       if(event.run?.stage==='Decode' && event.tokens>1) update('Measuring decode · '+(event.tokens-1)+' / 8');
     });
@@ -847,6 +861,7 @@ benchmarkRun?.addEventListener('click', async () => {
     update('Benchmark complete. Copy or download your local results.');
   } catch(error) {
     outcome = signal.aborted ? 'stopped' : 'failed';
+    benchmarkError = error;
     if (paired) {
       kv.error = typeof error?.message === 'string' ?
         error.message : String(error);
@@ -868,6 +883,23 @@ benchmarkRun?.addEventListener('click', async () => {
           : error.message;
   } finally {
     handoff?.close();
+    if (trace) {
+      const data = result?.instrumentationSnapshot;
+      trace.observe(data?.observedDevice);
+      for (const arm of [kv.host, kv.resident]) {
+        for (const sample of arm?.samples ?? []) {
+          for (const device of sample.dispatch?.devices ?? []) trace.observe(device);
+        }
+        for (const device of arm?.unsupported?.dispatch?.devices ?? []) trace.observe(device);
+      }
+      const summary = {};
+      const host = kv.host?.medianMs, resident = kv.resident?.medianMs;
+      const decode = data?.steady?.medianMs;
+      if (Number.isFinite(host)) summary.hostDecodeMs = Math.round(host);
+      if (Number.isFinite(resident)) summary.residentDecodeMs = Math.round(resident);
+      if (Number.isFinite(decode)) summary.decodeMs = Math.round(decode);
+      trace.finish(signal, benchmarkError, outcome !== 'complete', summary);
+    }
     if (paired || launched) {
       if (paired) {
         diagnosticStore.save({...kv, outcome, mode, preset});
@@ -905,7 +937,7 @@ document.querySelector('#save-webnn-benchmark')?.addEventListener('click', () =>
 // person explicitly connects, so normal use makes no collector requests.
 const loopStatus = document.querySelector('#loop-status');
 const loopStop = document.querySelector('#loop-stop');
-let loopRunner, debugLink;
+let loopRunner, debugLink, connecting = false;
 const panel = developerPanel(()=>debugLink);
 function stageLog(code, start) {
   if (debugLink) debugLink.log(code, start);
@@ -922,20 +954,24 @@ loopStop?.addEventListener('click', () => {
   document.querySelector('#loop-connect').hidden = false;
   if (loopStatus) loopStatus.textContent = 'Disconnected.';
 });
-document.querySelector('#loop-connect')?.addEventListener('click', async () => {
-  if (loopRunner) return;
+const loopConnect = document.querySelector('#loop-connect');
+loopConnect?.addEventListener('click', async () => {
+  if (loopRunner || connecting) return;
   const baseUrl = document.querySelector('#loop-url')?.value.trim();
   const token = document.querySelector('#loop-token')?.value ?? '';
   if (!baseUrl || !token) {
     if (loopStatus) loopStatus.textContent = 'Enter the collector URL and pairing token.';
     return;
   }
+  connecting = loopConnect.disabled = true;
+  const lan = document.querySelector('#loop-lan').checked;
+  const shareRuntime = lan && document.querySelector('#loop-runtime').checked;
+  panel.session(true);
   try {
-    if (document.querySelector('#loop-lan')?.checked) {
+    if (lan) {
       const {lanDebug} = await import('./lan-debug.js');
-      const link = await lanDebug(baseUrl, token, loopStatus, panel);
+      const link = await lanDebug(baseUrl, token, loopStatus, panel, shareRuntime);
       if (loopRunner) { link.stop(); return; }
-      panel.session(true);
       debugLink = loopRunner = link;
       loopStop.hidden = false;
       document.querySelector('#loop-connect').hidden = true;
@@ -1024,7 +1060,6 @@ document.querySelector('#loop-connect')?.addEventListener('click', async () => {
     loopRunner = createRunner({baseUrl, token, handlers,
       onContact: link.contact, onUnavailable: panel.unavailable,
       onStatus: text => { if (loopStatus) loopStatus.textContent = text; }});
-    panel.session(true);
     debugLink = link;
     loopRunner.setRecoverConsent(
       document.querySelector('#loop-recover')?.checked === true);
@@ -1032,12 +1067,15 @@ document.querySelector('#loop-connect')?.addEventListener('click', async () => {
     document.querySelector('#loop-connect').hidden = true;
     if (loopStatus) loopStatus.textContent = 'Benchmark runner running…';
     void loopRunner.start().catch(() => {});
-  } catch (error) {
-    if (loopStatus) loopStatus.textContent = error?.message ?? 'Could not start the benchmark runner.';
+  } catch {
+    panel.session(false);
+    if (loopStatus) loopStatus.textContent = 'Could not start pairing. Check the address and key format.';
+  } finally {
+    connecting = loopConnect.disabled = false;
   }
 });
 
-async function loadLocalModel(entry, device, signal) {
+async function loadLocalModel(entry, device, signal, trace) {
   // Guided placement probe (no picker control): ?gpu_layers=half|max|N.
   // Legacy loading stays the default when the parameter is absent or max.
   const probe = probeGpuPlacement(location.search);
@@ -1061,7 +1099,7 @@ async function loadLocalModel(entry, device, signal) {
     if (remembered !== undefined) {
       gpuLayers = remembered;
     } else {
-      precached = await cacheGGUF(ggufEngine(), entry, signal);
+      precached = await cacheGGUF(ggufEngine(), entry, signal, trace?.note);
       signal.throwIfAborted();
       try {
         const shards = await precached.open();
@@ -1082,6 +1120,7 @@ async function loadLocalModel(entry, device, signal) {
     (cpu.n_threads ? '/threads=' + cpu.n_threads : '');
   const decision = localModelDecision(loadedModel, device, entry.id, identity);
   setStatus(decision.statusText);
+  if (!decision.needsLoad) trace?.note('cache-hit');
 
   loadedModel = await runLocalModelLoad(loadedModel, decision, {
     evictLoaded: async () => {
@@ -1091,8 +1130,9 @@ async function loadLocalModel(entry, device, signal) {
     },
     loadModel: async () => {
       const instance = ggufEngine();
-      const cached = precached ?? await cacheGGUF(instance, entry, signal);
+      const cached = precached ?? await cacheGGUF(instance, entry, signal, trace?.note);
       signal.throwIfAborted();
+      trace?.note('load');
       await showModelPhase('Initializing local model…', signal);
       try {
         await instance.loadModel(cached,
@@ -1108,9 +1148,12 @@ async function loadLocalModel(entry, device, signal) {
     },
   });
   if (decision.needsLoad) signal.throwIfAborted();
+  if (device === 'cpu') trace?.observe('cpu');
   if (device === 'cpu' && engine?.getNumThreads) {
+    const threads = engine.getNumThreads();
+    trace?.noteThreads(threads);
     document.querySelector('#thread-actual').textContent =
-      'Last chat run · ' + entry.name + ' · ' + engine.getNumThreads() + ' threads';
+      'Last chat run · ' + entry.name + ' · ' + threads + ' threads';
   }
 
   return engine;
@@ -1415,8 +1458,13 @@ form.addEventListener('submit', async (event) => {
   const { model: entry, backend: device } = runtime;
   thinkingMount.replaceChildren();
   const thinking = renderThinking(thinkingMount);
-  let reply;
+  let reply, chatError;
   let failed = false;
+  const trace = runtimeTrace(debugLink?.report, 'chat', entry.id, device);
+  const onToken = trace ? data => {
+    if (!request.signal.aborted) trace.progress(data);
+    generationProgress(data);
+  } : generationProgress;
   tracking = trackGeneration(entry.name + ' · ' + runtimeBackendName(device),
     metrics, activity, {
       showThinking: thinking.update,
@@ -1445,11 +1493,12 @@ form.addEventListener('submit', async (event) => {
       loadedModel = undefined;
       onnx ??= await import('./onnx.js');
       setStatus(await onnx.generateONNX(context, onModelStatus, showDownload,
-        generationProgress, request.signal, entry.id, device));
+        onToken, request.signal, entry.id, device, trace?.note));
       return;
     }
-    await loadLocalModel(entry, device, request.signal);
+    await loadLocalModel(entry, device, request.signal, trace);
 
+    trace?.note('prefill');
     modelGlass.process();
     setStatus('Processing prompt…');
     const thinkingKwargs = thinkingChatTemplateKwargs(entry,
@@ -1458,18 +1507,20 @@ form.addEventListener('submit', async (event) => {
       messages: context, abortSignal: request.signal, seed: 42,
       ...generationOptions(),
       ...(thinkingKwargs ? { chat_template_kwargs: thinkingKwargs } : {}),
-    }, generationProgress);
+    }, onToken);
     output.textContent = result.choices[0].message.content ?? '';
     const limited = result.choices[0].finish_reason === 'length';
     setStatus(limited ? 'Generation reached the output limit.' : 'Generation complete.', false, limited ? undefined : 'done');
   } catch (error) {
     failed = true;
-    if (!request.signal.aborted) tracking.record('error', undefined, error.message || String(error));
+    chatError = error;
+    if (!request.signal.aborted) tracking.record('error', undefined, error?.message || String(error));
     if (device === 'onnx-cpu' && !request.signal.aborted &&
         onnx?.classifyONNXFailure(error).failure === 'allocation') {
       setStatus('ONNX CPU ran out of runtime memory. No fallback ran.', true);
     } else modelFailure(error, request.signal);
   } finally {
+    trace?.finish(request.signal, chatError, failed);
     modelGlass.end(!failed && !request.signal.aborted);
     tracking.finish(status.textContent);
     tracking = undefined;

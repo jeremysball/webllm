@@ -87,7 +87,7 @@ export function classifyError(error: unknown): ErrorClass {
     .test(message)) return 'NoSpace';
   if (/quota/iu.test(message)) return 'QuotaExceeded';
   if (integrityMessage.test(message)) return 'IntegrityError';
-  if (/\bHTTP \d{3}\b|download failed|could not download/iu
+  if (/\bHTTP \d{3}\b|download failed|could not download|^could not reach /iu
     .test(message) ||
     (name === 'TypeError' && /fetch|network|load failed/iu.test(message))) {
     return 'NetworkError';

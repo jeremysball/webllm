@@ -137,8 +137,9 @@ export async function sourceManifest(source, catalog, signal) {
     'choose Prepare model, then send again.');
 }
 
-export async function stageONNXFiles(source, files, onProgress, signal, preparation) {
+export async function stageONNXFiles(source, files, onProgress, signal, preparation, note) {
   signal.throwIfAborted();
+  note?.('cache-check');
   files = await sourceManifest(source, files, signal);
   const cache = await caches.open('k2-onnx-export-v1');
   // Cache keys belong to the app origin, not to a mirror or the service worker shell.
@@ -154,6 +155,7 @@ export async function stageONNXFiles(source, files, onProgress, signal, preparat
     if (await cache.match(key(file))) loaded += file.bytes;
     else missing.push(file);
   }
+  note?.(missing.length ? 'cache-miss' : 'cache-hit');
   onProgress?.({ loaded, total });
   if (preparation) {
     preparation.measure('Files found in model cache', files.length - missing.length, 'files');
@@ -164,6 +166,7 @@ export async function stageONNXFiles(source, files, onProgress, signal, preparat
   }
 
   if (missing.length) {
+    note?.(source.local ? 'import' : 'download');
     preparation?.phase(source.local ? 'Importing and saving ONNX files'
       : source.open ? 'Fetching checkpoint and saving ONNX files'
       : 'Downloading and saving ONNX files');

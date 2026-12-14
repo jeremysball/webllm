@@ -1,4 +1,5 @@
 import { Wllama } from '@wllama/wllama';
+import {noteAppConsole} from './components/app-console.ts';
 
 const count = Math.max(1, navigator.hardwareConcurrency || 1);
 const available = crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined';
@@ -91,6 +92,7 @@ export async function tuneCPU(entry,signal,options) {
     } catch (err) {
       if (signal.aborted) throw err;
       console.warn('Thread benchmark failed',n,err?.message);
+      noteAppConsole('thread-benchmark');
     } finally {await test.exit().catch(()=>{});}
   }
   signal.throwIfAborted();

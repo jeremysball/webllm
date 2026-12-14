@@ -46,7 +46,7 @@ export async function releaseONNX() {
   }
 }
 
-async function loadONNX(onStatus, onProgress, signal, id, onRun, prepared, backend = 'webnn') {
+async function loadONNX(onStatus, onProgress, signal, id, onRun, prepared, backend = 'webnn', note) {
   signal.throwIfAborted();
   const source = prepared?.source ?? selectedONNXSource();
   const cpu = backend === 'onnx-cpu';
@@ -54,24 +54,31 @@ async function loadONNX(onStatus, onProgress, signal, id, onRun, prepared, backe
   const key = JSON.stringify([source.id, id, backend]);
   const prepareStart = performance.now();
   let saved;
+  note?.('cache-check');
   if (id === 'k2-onnx-int4' && !prepared) {
     onStatus('Checking saved INT4 model files…');
     saved = await cachedInt4(source, modelFiles, signal);
+    note?.(saved ? 'cache-hit' : 'cache-miss');
     if (!saved) throw new Error('INT4 files are missing for the selected source. Choose Prepare model in Models before sending.');
   }
   if (cpu && !prepared) {
     saved = await cachedFP16(source, signal);
+    note?.(saved ? 'cache-hit' : 'cache-miss');
     if (!saved) throw new Error(
       'FP16 files are missing. Use Models → Prepare model before sending.');
   }
-  if ((int4 || model) && modelSource === key) return true;
+  if ((int4 || model) && modelSource === key) {
+    note?.('cache-hit');
+    return true;
+  }
   await releaseONNX();
   if (typeof Float16Array === 'undefined') throw new Error('FP16 tensors require a newer browser.');
   if (!cpu && !navigator.ml) throw new Error(
     'WebNN is unavailable in this browser. Use the WebNN NPU check below.');
   onStatus('Checking K2 ONNX model files…');
-  const read = prepared?.read ?? saved ?? await stageONNX(source, id, onStatus, onProgress, signal);
+  const read = prepared?.read ?? saved ?? await stageONNX(source, id, onStatus, onProgress, signal, note);
   onRun?.({stage:'Saved files ready', ms:performance.now()-prepareStart, setup:true});
+  note?.('load');
   const initializeStart = performance.now();
   try {
     signal.throwIfAborted();
@@ -308,8 +315,8 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
   return { generated, finishReason };
 }
 
-export async function generateONNX(messages, onStatus, onProgress, onToken, signal, id, backend) {
-  await loadONNX(onStatus, onProgress, signal, id, run=>onToken({run}), undefined, backend);
+export async function generateONNX(messages, onStatus, onProgress, onToken, signal, id, backend, note) {
+  await loadONNX(onStatus, onProgress, signal, id, run=>onToken({run}), undefined, backend, note);
   const chat = '<|begin_of_text|>' + messages.map(({ role, content }) =>
     '<|ifm|im_start|>' + role + '\n' + content + '<|ifm|im_end|>'
   ).join('') + '<|ifm|im_start|>assistant\n<ifm|think_faster>\n';

@@ -6,6 +6,7 @@ import {createServer} from 'node:http';
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {SCHEMA} from './contract.mjs';
 import {createQueue} from './queue.mjs';
+import {validDebugEvent, validRelease} from '../../public/debug-events.js';
 
 const MAX_BODY_BYTES = 128 * 1024;
 
@@ -54,11 +55,6 @@ export function createCollectorServer({queue, token, allowedOrigins = []} = {}) 
   if (!token) throw new Error('createCollectorServer requires a pairing token.');
   const events = [];
   let release;
-  const validRelease = value => typeof value === 'string' &&
-    /^[a-f0-9]{64}$/.test(value);
-  const codes = new Set(['connected', 'page-error', 'rejection',
-    'prepare', 'staging', 'cached', 'loading', 'ready', 'cancelled',
-    'prepare-failed', 'update-check', 'update-ready']);
   async function handle(request, response) {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     const path = url.pathname;
@@ -108,9 +104,7 @@ export function createCollectorServer({queue, token, allowedOrigins = []} = {}) 
       }
       if (request.method === 'POST' && path === '/debug') {
         const data = await readJson(request);
-        if (!validRelease(data?.release) || !codes.has(data.code) ||
-            !Number.isSafeInteger(data.ms) || data.ms < 0 ||
-            data.ms > 86400000 || Object.keys(data).length !== 3) {
+        if (!validDebugEvent(data)) {
           return sendJson(response, 400, {ok:false});
         }
         events.push({...data, receivedAt:Date.now()});

@@ -69,15 +69,17 @@ export async function prepareGGUF(
   manager: DownloadManager,
   url: string, signal: AbortSignal, run: PreparationRun,
   recorder?: OwnerRecorder,
-  { engineLoaded = false, expectedBytes, xet, preferXet }: GGUFDownload & {
+  { engineLoaded = false, expectedBytes, xet, preferXet, note }:
+  GGUFDownload & {
     engineLoaded?: boolean; expectedBytes?: number; xet?: XetPin;
+    note?: DiagnosticNote | undefined;
   } = {},
 ): Promise<void> {
   recorder?.startPreparation({ engineLoaded });
   try {
     await withGGUFLock(url, signal, () =>
       acquire(manager, url, signal, run, recorder, expectedBytes, xet,
-        preferXet));
+        preferXet, note));
   } catch (error) {
     recorder?.fail(error);
     throw error;
@@ -87,16 +89,20 @@ export async function prepareGGUF(
 async function acquire(
   manager: DownloadManager,
   url: string, signal: AbortSignal, run: PreparationRun,
-  recorder: OwnerRecorder | undefined, expectedBytes: number | undefined,
-  xet: XetPin | undefined, preferXet: boolean | undefined,
+  recorder: OwnerRecorder | undefined,
+  expectedBytes: number | undefined, xet: XetPin | undefined,
+  preferXet: boolean | undefined, note: DiagnosticNote | undefined,
 ): Promise<void> {
+  note?.('cache-check');
   const cached = await findPreparedGGUF(manager, url, signal);
+  note?.(cached ? 'cache-hit' : 'cache-miss');
   if (cached) {
     recorder?.event('cache-hit');
     run.from('Browser cache · Wllama checked file sizes');
   } else {
     recorder?.event('cache-miss');
     recorder?.enter('downloading');
+    note?.('download');
     run.phase('Downloading and saving GGUF files');
   }
   const source = { url, bytes: expectedBytes, xet };
@@ -138,6 +144,10 @@ async function acquire(
   run.measure('Files size-checked', model.files.length, 'files');
   run.measure('Bytes size-checked', model.size, 'bytes');
 }
+
+type DiagnosticNote = (
+  phase: 'cache-check' | 'cache-hit' | 'cache-miss' | 'download',
+) => void;
 
 type Saved = Pick<ModelManager, 'getModels'>;
 
@@ -198,7 +208,7 @@ export async function cacheGGUF(
   manager: DownloadManager,
   source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder | undefined,
   onProgress: (update: { loaded: number; total: number }) => void,
-  options: GGUFDownload = {},
+  options: GGUFDownload & { note?: DiagnosticNote | undefined } = {},
 ): Promise<Model> {
   return withGGUFLock(source.url, signal, () =>
     cacheDownload(manager, source, signal, recorder, onProgress, options));
@@ -208,13 +218,16 @@ async function cacheDownload(
   manager: DownloadManager,
   source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder | undefined,
   onProgress: (update: { loaded: number; total: number }) => void,
-  options: GGUFDownload,
+  options: GGUFDownload & { note?: DiagnosticNote | undefined },
 ): Promise<Model> {
+  const {note} = options;
+  note?.('cache-check');
   const saved = await findPreparedGGUF(manager, source.url, signal);
   if (saved) {
     const validity: string = saved.validate();
     if (saved.size === source.bytes && validity === 'valid') {
       recorder?.event('cache-hit');
+      note?.('cache-hit');
       return saved;
     }
     await saved.remove();
@@ -223,6 +236,8 @@ async function cacheDownload(
     recorder?.event('cache-miss');
   }
   recorder?.enter('downloading');
+  note?.('cache-miss');
+  note?.('download');
   const fresh = await downloadGGUF(manager, source, signal,
     saved ? { ...options, preferXet: false } : options, ({ loaded }) => {
       recorder?.progress(loaded, source.bytes);
@@ -250,7 +265,7 @@ export async function acquireGGUF(
   manager: DownloadManager,
   source: GGUFNamedSource, signal: AbortSignal,
   onProgress: (loaded: number) => void,
-  options?: GGUFDownload,
+  options?: GGUFDownload & { note?: DiagnosticNote | undefined },
 ): Promise<Model> {
   return cacheGGUF(manager, source, signal, undefined,
     ({ loaded }) => { onProgress(loaded); }, options);
