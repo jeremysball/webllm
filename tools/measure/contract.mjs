@@ -135,6 +135,11 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function canonicalTimestampMs(value) {
+  const ms = typeof value === 'string' ? Date.parse(value) : NaN;
+  return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : NaN;
+}
+
 function issue(issues, code, field) {
   issues.push({code, field});
 }
@@ -490,8 +495,8 @@ export function validateMeasureReport(report, options = {}) {
     verifyOutcome(entry.refId, `${field}.refId`, raw => {
       if (!onDevice(raw) || !matchesFields(raw, {recordType: 'correctness-check', name, modelSha256: model.fileSha256,
         referenceId: reference?.id, toleranceSha256: freeze?.sha256})) return false;
-      const startedAt = typeof raw.startedAt === 'string' ? Date.parse(raw.startedAt) : NaN;
-      const completedAt = typeof raw.completedAt === 'string' ? Date.parse(raw.completedAt) : NaN;
+      const startedAt = canonicalTimestampMs(raw.startedAt);
+      const completedAt = canonicalTimestampMs(raw.completedAt);
       if (!Number.isFinite(startedAt) || !Number.isFinite(completedAt) || completedAt < startedAt) return false;
       firstCheckAt = Math.min(firstCheckAt, startedAt);
       lastCheckCompletedAt = Math.max(lastCheckCompletedAt, completedAt);
@@ -506,8 +511,7 @@ export function validateMeasureReport(report, options = {}) {
         && raw.promptIds.every(isId) && new Set(raw.promptIds).size === raw.total;
     });
   }
-  if (typeof correctness.heldOutFirstDeviceAt !== 'string'
-    || firstCheckAt !== Date.parse(correctness.heldOutFirstDeviceAt)) {
+  if (firstCheckAt !== canonicalTimestampMs(correctness.heldOutFirstDeviceAt)) {
     issue(issues, 'tolerance-ungrounded', 'correctness.heldOutFirstDeviceAt');
   }
 
@@ -686,12 +690,12 @@ export function validateMeasureReport(report, options = {}) {
         || run.preregistrationSha256 !== prereg?.sha256) {
         issue(issues, 'preregistration-invalid', `${field}.configurationSha256`);
       }
-      if (typeof run.startedAt === 'string') {
-        const startedMs = Date.parse(run.startedAt);
-        if (Number.isFinite(startedMs)) {
-          earliestConfirmationMs = earliestConfirmationMs === null
-            ? startedMs : Math.min(earliestConfirmationMs, startedMs);
-        }
+      const startedMs = canonicalTimestampMs(run.startedAt);
+      if (!Number.isFinite(startedMs)) {
+        issue(issues, 'invalid-run', `${field}.startedAt`);
+      } else {
+        earliestConfirmationMs = earliestConfirmationMs === null
+          ? startedMs : Math.min(earliestConfirmationMs, startedMs);
       }
       if (run.synchronized !== true) issue(issues, 'timing-not-synchronized', field);
       if (run.phaseKind !== 'warm') issue(issues, 'pair-phase-invalid', field);
@@ -920,7 +924,7 @@ export function validateMeasureReport(report, options = {}) {
         && parallel.projections.every(projection => attributedEngines.has(projection.engine)));
     } else {
       verifyOutcome(block.rawRefs[0], name, raw => onDevice(raw)
-        && (name === 'capacityEvidence' ? capacityBound(raw, block, model, arms?.control) : offlineBound(raw)));
+        && (name === 'capacityEvidence' ? capacityBound(raw, block, frozenComparison) : offlineBound(raw)));
     }
   }
 

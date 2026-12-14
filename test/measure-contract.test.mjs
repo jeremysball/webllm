@@ -157,7 +157,10 @@ function baseReport() {
     design: {
       seed: 20261213, warmups: 2, pilot: {pairs: 5},
       confirmation: {
-        arms: {split: {id: 'npu-igpu', runtime: 'webnn'}, control: {id: 'igpu-unsplit', engine: 'igpu', runtime: 'webnn'}},
+        arms: {
+          split: {id: 'npu-igpu', runtime: 'webnn', engines: ['npu', 'igpu'], limits: {allocationBytes: null}},
+          control: {id: 'igpu-unsplit', engine: 'igpu', runtime: 'webnn', limits: {allocationBytes: null}},
+        },
         sessions: [{sessionId: 'sess-a', fresh: true}, {sessionId: 'sess-b', fresh: true}],
         preregistration: {artifactRef: PREREG_PATH, sha256: sha('e'),
           frozenAt: FROZEN_PLAN.frozenAt, plannedPairsPerSession: FROZEN_PLAN.plannedPairsPerSession},
@@ -184,7 +187,15 @@ function baseReport() {
 }
 
 function setCapacityConfiguration(arm, engines) {
-  arm.configuration = {runtime: 'webnn', engines};
+  const {arms, placement, model} = comparisonSettings();
+  const split = arm.outcome === 'completed';
+  const modelSettings = {batchSize: model.batchSize, threads: model.threads};
+  arm.configuration = split ? {...arms.split, placement, engines, modelSettings}
+    : {...arms.control, engines, modelSettings};
+  return rehashCapacityConfiguration(arm);
+}
+
+function rehashCapacityConfiguration(arm) {
   const {modelId, modelSha256, modelBytes, contextTokens, workloadRef, precision, configuration} = arm;
   arm.configurationSha256 = configurationSha256({
     modelId, modelSha256, modelBytes, contextTokens, workloadRef, precision, configuration,
@@ -856,6 +867,10 @@ test('collector bytes with fresh valid hashes still reject contradictory and omi
       }, 'evidence-record-invalid'],
       ['raw/capacity.json', raw => { setCapacityConfiguration(raw.split, ['npu']); },
         (r, hash) => { r.capacityEvidence.rawRefs[0] = hash; }, 'evidence-record-invalid'],
+      ['raw/capacity.json', raw => {
+        raw.bestSingle.configuration.limits.allocationBytes = 64;
+        rehashCapacityConfiguration(raw.bestSingle);
+      }, (r, hash) => { r.capacityEvidence.rawRefs[0] = hash; }, 'evidence-record-invalid'],
       ['raw/check-logits.json', raw => { raw.completedAt = '2026-12-13T02:00:00.001Z'; },
         (r, hash) => { r.correctness.checks.logits.refId = hash; }, 'invalid-run'],
       ['raw/check-logits.json', raw => { raw.maxRatio = 1.01; },
@@ -1076,6 +1091,47 @@ test('F15: capacity requires bound split execution and the selected single-engin
   }
 });
 
+test('F18: rehashed capacity settings must match the actual frozen arms', () => {
+  const report = targetReport(winRuns());
+  addOptionalEvidence(report);
+  assert.equal(validateMeasureReport(report).computedVerdicts.capacity, 'PASS');
+  for (const [name, edit] of [
+    ['bestSingle', c => { c.limits.allocationBytes = 64; }],
+    ['bestSingle', c => { delete c.limits; }],
+    ['bestSingle', c => { c.extraAllocationCap = 64; }],
+    ['bestSingle', c => { c.modelSettings.threads = 1; }],
+    ['split', c => { c.limits.allocationBytes = 64; }],
+    ['split', c => { c.runtime = 'other-runtime'; }],
+    ['split', c => { c.engines = ['cpu', 'npu']; }],
+    ['split', c => { c.placement.cuts[0].afterLayer += 1; }],
+    ['split', c => { delete c.modelSettings; }],
+  ]) {
+    const result = validateMeasureReport(report, FROZEN_PLAN, fixtureOps(), artifacts => {
+      const arm = artifacts.get(CAPACITY_REF)[name];
+      edit(arm.configuration);
+      if (name === 'split') arm.observedSubstantiveEngines = [...arm.configuration.engines];
+      rehashCapacityConfiguration(arm);
+    });
+    assert.equal(result.computedVerdicts.capacity, 'UNKNOWN', `${name}: ${edit}`);
+    assert.ok(result.issues.some(i => i.code === 'evidence-record-invalid' && i.field === 'capacityEvidence'));
+  }
+});
+
+test('F18: matching capacity arms cannot change the frozen precision together', () => {
+  const report = targetReport(winRuns());
+  addOptionalEvidence(report);
+  assert.equal(validateMeasureReport(report).computedVerdicts.capacity, 'PASS');
+  const result = validateMeasureReport(report, FROZEN_PLAN, fixtureOps(), artifacts => {
+    const {split, bestSingle} = artifacts.get(CAPACITY_REF);
+    for (const arm of [split, bestSingle]) {
+      arm.precision = {...arm.precision, kv: 'INT4'};
+      rehashCapacityConfiguration(arm);
+    }
+  });
+  assert.equal(result.computedVerdicts.capacity, 'UNKNOWN');
+  assert.ok(result.issues.some(i => i.code === 'evidence-record-invalid' && i.field === 'capacityEvidence'));
+});
+
 test('F15: capacity cannot inflate byte size for the same model hash', () => {
   const report = targetReport(winRuns());
   addOptionalEvidence(report);
@@ -1109,11 +1165,22 @@ test('F16: confirmation starts strictly after every collector correctness result
     ['2026-12-12T23:59:59.999Z', 'evidence-record-invalid'],
     [undefined, 'evidence-record-invalid'],
     ['not a timestamp', 'evidence-record-invalid'],
+    ['2026-12-13T00:00:01.000', 'evidence-record-invalid'],
   ]) {
     const result = validate(completedAt);
     assert.equal(result.computedVerdicts.benefit, 'INCONCLUSIVE', String(completedAt));
     assert.ok(result.issues.some(i => i.code === code), String(completedAt));
   }
+});
+
+test('F16: confirmation chronology cannot rely on the validator local time zone', () => {
+  const report = targetReport(winRuns());
+  assert.equal(validateMeasureReport(report).computedVerdicts.benefit, 'PASS');
+  const first = report.runs.find(run => run.partition === 'confirmation');
+  first.startedAt = first.startedAt.slice(0, -1);
+  const result = validateMeasureReport(report);
+  assert.equal(result.computedVerdicts.benefit, 'INCONCLUSIVE');
+  assert.ok(result.issues.some(i => i.code === 'invalid-run' && i.field.endsWith('.startedAt')));
 });
 
 function addOptionalEvidence(report) {

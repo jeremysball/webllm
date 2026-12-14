@@ -238,8 +238,9 @@ against an independent reference → only then split, and only then time.
   An `independent-reference` record binds `id`, `independent`, and
   `modelSha256`. Each `correctness-check` record binds `name`,
   `modelSha256`, `referenceId`, `toleranceSha256`, `startedAt`, and
-  `completedAt`. Both timestamps must parse, and `completedAt` cannot
-  precede `startedAt`.
+  `completedAt`. Use canonical UTC timestamps with milliseconds
+  (`YYYY-MM-DDTHH:mm:ss.sssZ`) for both fields, `heldOutFirstDeviceAt`,
+  and confirmation starts. `completedAt` cannot precede `startedAt`.
   Numerical checks record `tap` (`cut`, `kv`, `logits`, or `fullBlock`),
   a positive `comparedElements` count, and a finite `maxRatio` in [0, 1]
   evaluated under that freeze. The greedy record binds `promptSource`,
@@ -586,18 +587,25 @@ Substantive kinds are an allowlist
   precision/model/context) did not, a finite positive
   `achievedSpeedTokensPerSec`, and a verified `capacity-comparison`
   record. Its `split` and `bestSingle` match on `modelId`, `modelSha256`,
-  `modelBytes`, `contextTokens`, `workloadRef`, and `precision`. The
-  model or context must be larger than the report's baseline. A model with
+  `modelBytes`, `contextTokens`, `workloadRef`, and `precision`. Both arms
+  use the frozen precision. The model or context must be larger than the
+  report's baseline. A model with
   the baseline SHA-256 must have the baseline byte count. Each arm
-  records its effective `configuration` with `runtime` and `engines`.
+  records its effective `configuration`, including every setting in
+  its frozen arm object and `modelSettings` (the frozen model's settings
+  apart from model/tokenizer identity, format, precision, and context).
+  The values must match exactly: added, missing, or changed settings
+  invalidate the evidence even if the digest is valid. The split adds
+  the frozen `placement` and uses its frozen `engines` list; the control
+  uses `engines: [engine]` for its frozen `engine`. Both frozen arms
+  must specify a runtime.
   Its `configurationSha256` hashes `{modelId, modelSha256, modelBytes,
   contextTokens, workloadRef, precision, configuration}` using the canonical
   JSON recipe in §7. The engine list contains distinct physical engine IDs
   (`cpu`, `igpu`, `npu`). The `completed` split arm requires at least two
   engines and an `observedSubstantiveEngines` list matching that set, from
   substantive model work in this capacity run. The `capacity-limited`
-  single arm lists only the frozen control engine and uses its runtime if
-  frozen. A capacity refusal need not reach model execution.
+  single arm need not reach model execution.
   This comparison establishes capacity against the frozen control, not
   against untested single-engine settings.
   `split.tokensPerSec` matches the reported speed. Capacity and benefit

@@ -91,19 +91,28 @@ function capacityConfigurationBound(arm) {
     });
 }
 
-export function capacityBound(raw, block, baseline, control) {
+export function capacityBound(raw, block, frozen) {
   const {split, bestSingle} = raw ?? {};
+  if (!frozen?.model || !frozen.arms?.split || !frozen.arms?.control || !frozen.placement) return false;
+  const {arms, placement} = frozen;
+  const {id, format, tokenizerId, tokenizerSha256, fileSha256, fileBytes, contextTokens, precision,
+    ...modelSettings} = frozen.model;
+  const controlEngines = [arms.control.engine];
   return raw?.recordType === 'capacity-comparison' && isId(block.modelId) && isId(block.workloadRef)
     && Number.isSafeInteger(block.contextTokens) && block.contextTokens > 0
     && matchesFields(split, {modelId: block.modelId, contextTokens: block.contextTokens,
       workloadRef: block.workloadRef, outcome: 'completed', tokensPerSec: block.achievedSpeedTokensPerSec})
     && isSha(split.modelSha256) && ['weights', 'compute', 'kv'].every(key => isId(split.precision?.[key]))
+    && isDeepStrictEqual(split.precision, precision)
     && Number.isSafeInteger(split.modelBytes) && split.modelBytes > 0
-    && (split.modelSha256 !== baseline.fileSha256 || split.modelBytes === baseline.fileBytes)
-    && (split.modelBytes > baseline.fileBytes || split.contextTokens > baseline.contextTokens)
+    && Number.isSafeInteger(fileBytes) && fileBytes > 0
+    && Number.isSafeInteger(contextTokens) && contextTokens > 0
+    && (split.modelSha256 !== fileSha256 || split.modelBytes === fileBytes)
+    && (split.modelBytes > fileBytes || split.contextTokens > contextTokens)
     && capacityConfigurationBound(split) && capacityConfigurationBound(bestSingle)
-    && matchesFields(bestSingle.configuration, {engines: [control?.engine]})
-    && (control?.runtime === undefined || bestSingle.configuration.runtime === control.runtime)
+    && isDeepStrictEqual(split.configuration, {...arms.split, placement, modelSettings})
+    && isDeepStrictEqual(bestSingle.configuration, {engines: controlEngines, ...arms.control, modelSettings})
+    && isDeepStrictEqual(bestSingle.configuration.engines, controlEngines)
     && split.configuration.engines.length >= 2
     && Array.isArray(split.observedSubstantiveEngines)
     && split.observedSubstantiveEngines.length === split.configuration.engines.length
