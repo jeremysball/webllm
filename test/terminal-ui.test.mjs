@@ -30,7 +30,7 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
           constructor() { window.modelInstances++; }
           modelManager = {
             getModels: async () => [],
-            getModelOrDownload: async ({url}) => {
+            downloadModel: async ({url}) => {
               window.requestedGGUF = url;
               return {url, size: 666184064, validate: () => 'valid'};
             },

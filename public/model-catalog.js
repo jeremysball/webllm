@@ -11,7 +11,10 @@ function gguf(id, name, bytes, repo, revision, file, thinking,
   if (defaultTemplateKwargs) {
     entry.defaultTemplateKwargs = defaultTemplateKwargs;
   }
-  if (artifactSha256) entry.artifactSha256 = artifactSha256;
+  if (artifactSha256) {
+    entry.artifactSha256 = artifactSha256;
+    entry.xet = { repo, revision, file, sha256: artifactSha256 };
+  }
   if (templateSha256) entry.templateSha256 = templateSha256;
   if (quantization) entry.quantization = quantization;
   return entry;
@@ -56,9 +59,11 @@ export const models = [
     '741fb9ad263956c003883cb7caddeb14b4dfb9b4b67b5414ad12967e965dd547',
     'f6e3cd6dbf0f95016fff531f41f921dee541025733c14580a881cf5a5f9fa750', 'Q8_0'),
   gguf('3.7B/4B-Q4_K_M', 'K2 Horizon 3.7B Q4', 3156598144,
-    'IFM/K2-Horizon-3.7B-GGUF', '839b82cdd4e8b7c824b509172ae0cd1fab56576e', 'K2-Horizon-4B-Q4_K_M.gguf', undefined, k2LegacyLow),
+    'IFM/K2-Horizon-3.7B-GGUF', '839b82cdd4e8b7c824b509172ae0cd1fab56576e', 'K2-Horizon-4B-Q4_K_M.gguf', undefined, k2LegacyLow,
+    '07773aed93890d4f5d08b421430000d5c8d73cefc74fbdc32e67d820f23207b2'),
   gguf('7B/7B-Q4_K_M', 'K2 Horizon 7B Q4', 5592217984,
-    'IFM/K2-Horizon-7B-GGUF', 'd263b697e5b882110bba9f7213107e8c2368ef34', 'K2-Horizon-7B-Q4_K_M.gguf', undefined, k2LegacyLow),
+    'IFM/K2-Horizon-7B-GGUF', 'd263b697e5b882110bba9f7213107e8c2368ef34', 'K2-Horizon-7B-Q4_K_M.gguf', undefined, k2LegacyLow,
+    'eb89c15a0ae9712be2ee462bf43802de14200f20f93b73da6eb68c2ebdd28e4e'),
   gguf('qwen-coder-1.5b', 'Qwen2.5-Coder 1.5B Instruct Q4', 1117320768,
     'Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF', 'f86cb2c1fa58255f8052cc32aeede1b7482d4361', 'qwen2.5-coder-1.5b-instruct-q4_k_m.gguf', undefined, undefined,
     'cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046',

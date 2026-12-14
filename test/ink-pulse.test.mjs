@@ -18,7 +18,7 @@ test('measured transfer and receipt, reduced motion and native backend picker', 
  modelManager={getModels:async()=>[],downloadModel:async({},{signal,progressCallback})=>{
   window.fixtureProgress=(loaded,total)=>progressCallback({loaded,total});
   return await new Promise((resolve,reject)=>{
-   window.fixtureDone=()=>resolve({files:[{size:23}],size:23,validate:()=> 'valid'});
+   window.fixtureDone=()=>resolve({files:[{size:666184064}],size:666184064,validate:()=> 'valid'});
    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
   });
  }};

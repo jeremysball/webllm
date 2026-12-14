@@ -51,7 +51,7 @@ import {
 } from './components/webnn-diagnostic-recovery.ts';
 import {bindModelPreparation} from './components/model-prepare-controls.ts';
 import {
-  acquireGGUF, getModelOrDownloadLocked, prepareGGUF,
+  acquireGGUF, prepareGGUF,
 } from './components/prepare-gguf.ts';
 import './components/model-prepare-details.ts';
 import './components/omp-session/trust-notice.ts';
@@ -405,6 +405,10 @@ const modelHint = document.querySelector('#onnx-model');
 const runtimeFallback = document.querySelector('#runtime-fallback');
 const onnxSourcePanel = document.querySelector('#onnx-source-panel');
 const onnxSourceMode = document.querySelector('#onnx-source');
+const ggufTransportMode = document.querySelector('#gguf-transport');
+const ggufAction = transport => transport === 'xet' ? 'Trying native Xet'
+  : transport === 'http-fallback' ? 'Downloading via HTTP fallback'
+  : 'Downloading via HTTP';
 const int4SourcePanel = document.querySelector('#int4-source-panel');
 const int4PackStatus = document.querySelector('#int4-pack-status');
 const checkInt4Pack = document.querySelector('#check-int4-pack');
@@ -603,6 +607,7 @@ function setModelBusy(busy) {
   terminalTab.disabled = busy;
   updateTerminalEligibility();
   onnxSourcePanel.inert = busy;
+  ggufTransportMode.disabled = busy;
   press.toggleAttribute('busy', busy);
   press.removeAttribute('stopping');
   syncFacet();
@@ -617,8 +622,15 @@ function modelFailure(error, signal) {
 async function cacheGGUF(instance, entry, signal) {
   await showModelPhase('Checking model cache…', signal);
   try {
+    let action;
     return await acquireGGUF(instance.modelManager, entry, signal, loaded => {
-      if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes });
+      if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes }, action);
+    }, {
+      preferXet: ggufTransportMode.value === 'xet',
+      onTransport(transport) {
+        action = ggufAction(transport);
+        showDownload({ loaded: 0, total: entry.bytes }, action);
+      },
     });
   } catch (error) {
     if (error instanceof TypeError && !signal.aborted) {
@@ -671,7 +683,11 @@ const preparation = bindModelPreparation(document, {
           signal.throwIfAborted();
           await prepareONNX(run, signal, entry.id);
         } else {
-          await prepareGGUF(ggufEngine().modelManager, entry.url, signal, run);
+          await prepareGGUF(ggufEngine().modelManager, entry.url, signal, run,
+            undefined, {
+              expectedBytes: entry.bytes, xet: entry.xet,
+              preferXet: ggufTransportMode.value === 'xet',
+            });
           if (device === 'cpu') {
             if (loadedModel && engine) {
               await engine.exit();
@@ -1220,6 +1236,7 @@ terminalPrepare.addEventListener('click', async () => {
       (terminalMode === 'omp' && request)) return;
   const entry = models.find(candidate => candidate.id === terminalModelId);
   const controller = modelController = new AbortController();
+  const preferXet = ggufTransportMode.value === 'xet';
   const {signal} = controller;
   updateTerminalEligibility();
   terminalCancel.hidden = false;
@@ -1252,14 +1269,18 @@ terminalPrepare.addEventListener('click', async () => {
     const saved = (await manager.getModels()).find(compatible);
     signal.throwIfAborted();
     const stageStart = performance.now();
-    const cached = saved ?? await getModelOrDownloadLocked(manager, entry,
-      signal, ({loaded, total}) => {
-        if (signal.aborted || !Number.isFinite(loaded) ||
-            !Number.isFinite(total) || total <= 0 || loaded < 0) return;
-        terminalModelTransfer.max = total;
-        terminalModelTransfer.value = Math.min(loaded, total);
-        terminalModelTransfer.hidden = false;
-      });
+    const cached = saved ?? await acquireGGUF(manager, entry, signal, loaded => {
+      if (signal.aborted || !Number.isFinite(loaded) || loaded < 0) return;
+      terminalModelTransfer.max = entry.bytes;
+      terminalModelTransfer.value = Math.min(loaded, entry.bytes);
+      terminalModelTransfer.hidden = false;
+    }, {
+      preferXet,
+      onTransport(transport) {
+        terminalModelTransfer.value = 0;
+        modelStatus.textContent = `${ggufAction(transport)} · K2 Q4`;
+      },
+    });
     terminalModelTransfer.hidden = true;
     signal.throwIfAborted();
     if (!compatible(cached)) throw new Error('Invalid local K2 Q4 package.');

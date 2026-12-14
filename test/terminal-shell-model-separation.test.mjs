@@ -31,10 +31,10 @@ test('a prepared WebNN model cannot gate or power the local shell',
             export class Wllama {
               modelManager = {
                 getModels: async () => [],
-                getModelOrDownload: async ({url}, opts) => {
+                downloadModel: async ({url}, opts) => {
                   window.modelFetches.push(url);
                   if (window.modelFetches.length === 1) {
-                    opts.progressCallback({loaded:25, total:100});
+                    opts.progressCallback({loaded:166546016, total:666184064});
                     await new Promise(resolve=>window.finishTransfer=resolve);
                   }
                   return {url,size:666184064,validate:()=>'valid'};
@@ -138,7 +138,7 @@ test('a prepared WebNN model cannot gate or power the local shell',
     await page.locator('#terminal-prepare').click();
     const meter = page.locator('#terminal-model-transfer');
     await meter.waitFor();
-    assert.deepEqual(await meter.evaluate(m=>[m.value,m.max]), [25,100]);
+    assert.deepEqual(await meter.evaluate(m=>[m.value,m.max]), [166546016,666184064]);
     await page.evaluate(()=>window.finishTransfer());
     await page.waitForFunction(()=>window.loads===1);
     assert.ok(await meter.isHidden());

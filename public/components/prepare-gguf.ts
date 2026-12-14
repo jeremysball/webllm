@@ -1,6 +1,7 @@
 import type { Model, ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
 import type { OwnerRecorder } from './runtime-diagnostics.js';
+import { saveXetGGUF, type GGUFDownload, type XetPin } from './xet-gguf.ts';
 
 // Cross-tab guard for the cache lookup plus download sequence in this
 // module. Two tabs preparing the same GGUF could otherwise both miss the
@@ -65,17 +66,18 @@ export class GGUFCatalogSizeMismatch extends Error {
 // resumes (cache-manager.ts in wllama 4.0.0). That file belongs to the
 // download in progress, not to an existing valid model.
 export async function prepareGGUF(
-  manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
+  manager: DownloadManager,
   url: string, signal: AbortSignal, run: PreparationRun,
   recorder?: OwnerRecorder,
-  { engineLoaded = false, expectedBytes }: {
-    engineLoaded?: boolean; expectedBytes?: number;
+  { engineLoaded = false, expectedBytes, xet, preferXet }: GGUFDownload & {
+    engineLoaded?: boolean; expectedBytes?: number; xet?: XetPin;
   } = {},
 ): Promise<void> {
   recorder?.startPreparation({ engineLoaded });
   try {
     await withGGUFLock(url, signal, () =>
-      acquire(manager, url, signal, run, recorder, expectedBytes));
+      acquire(manager, url, signal, run, recorder, expectedBytes, xet,
+        preferXet));
   } catch (error) {
     recorder?.fail(error);
     throw error;
@@ -83,9 +85,10 @@ export async function prepareGGUF(
 }
 
 async function acquire(
-  manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
+  manager: DownloadManager,
   url: string, signal: AbortSignal, run: PreparationRun,
   recorder: OwnerRecorder | undefined, expectedBytes: number | undefined,
+  xet: XetPin | undefined, preferXet: boolean | undefined,
 ): Promise<void> {
   const cached = await findPreparedGGUF(manager, url, signal);
   if (cached) {
@@ -95,19 +98,24 @@ async function acquire(
     recorder?.event('cache-miss');
     recorder?.enter('downloading');
     run.phase('Downloading and saving GGUF files');
-    run.from('Network source contacted · saved bytes may be resumed');
   }
-  const model = cached ?? await manager.downloadModel({ url }, {
-    signal, retries: 2,
-    progressCallback: ({ loaded, total }) => {
+  const source = { url, bytes: expectedBytes, xet };
+  const model = cached ?? await downloadGGUF(manager, source, signal, {
+      preferXet,
+      onTransport: transport => {
+        run.from(transport === 'xet' ? 'Trying native Hugging Face Xet'
+          : transport === 'http-fallback' ? 'Using Hugging Face HTTP fallback'
+          : 'Hugging Face HTTP · saved bytes may be resumed');
+        if (transport === 'http-fallback') run.progress(0, expectedBytes);
+      },
+    }, ({ loaded, total }) => {
       const expected = Number.isSafeInteger(total) && total > 0 &&
         total >= loaded ? total : undefined;
       run.measure('Download progress (may include resumed bytes)',
         loaded, 'bytes', expected);
       run.progress(loaded, expected);
       recorder?.progress(loaded, expected);
-    },
-  });
+    });
   signal.throwIfAborted();
   if (!cached) {
     recorder?.enter('verifying');
@@ -150,6 +158,35 @@ export async function findPreparedGGUF(
 export interface GGUFSource {
   readonly url: string;
   readonly bytes: number;
+  readonly xet?: XetPin | undefined;
+}
+
+type DownloadManager = Pick<ModelManager, 'getModels' | 'downloadModel'> &
+  Partial<Pick<ModelManager, 'cacheManager'>>;
+
+async function downloadGGUF(
+  manager: DownloadManager,
+  source: Omit<GGUFSource, 'bytes'> & { bytes?: number | undefined },
+  signal: AbortSignal, options: GGUFDownload,
+  onProgress: (update: { loaded: number; total: number }) => void,
+): Promise<Model> {
+  let transport: 'saved' | 'http' | 'http-fallback' = 'http';
+  const { url, bytes, xet } = source;
+  if (options.preferXet && xet && bytes !== undefined && manager.cacheManager) {
+    transport = await saveXetGGUF(manager.cacheManager, url, bytes, xet,
+      signal, value => { options.onTransport?.(value); },
+      loaded => { onProgress({ loaded, total: bytes }); });
+    if (transport === 'saved') {
+      const model = await findPreparedGGUF(manager, url, signal);
+      if (!model) throw new Error('Could not open the verified GGUF cache.');
+      return model;
+    }
+  }
+  signal.throwIfAborted();
+  options.onTransport?.(transport);
+  return manager.downloadModel({ url }, {
+    signal, retries: 2, progressCallback: onProgress,
+  });
 }
 
 // Chat's cache-or-download step. A saved model records a cache hit and never
@@ -158,18 +195,20 @@ export interface GGUFSource {
 // before downloading, because wllama returns valid same-URL entries
 // unfetched and loadModel would otherwise fail on every retry.
 export async function cacheGGUF(
-  manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
+  manager: DownloadManager,
   source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder | undefined,
   onProgress: (update: { loaded: number; total: number }) => void,
+  options: GGUFDownload = {},
 ): Promise<Model> {
   return withGGUFLock(source.url, signal, () =>
-    cacheDownload(manager, source, signal, recorder, onProgress));
+    cacheDownload(manager, source, signal, recorder, onProgress, options));
 }
 
 async function cacheDownload(
-  manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
+  manager: DownloadManager,
   source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder | undefined,
   onProgress: (update: { loaded: number; total: number }) => void,
+  options: GGUFDownload,
 ): Promise<Model> {
   const saved = await findPreparedGGUF(manager, source.url, signal);
   if (saved) {
@@ -184,13 +223,11 @@ async function cacheDownload(
     recorder?.event('cache-miss');
   }
   recorder?.enter('downloading');
-  const fresh = await manager.downloadModel({ url: source.url }, {
-    signal, retries: 2,
-    progressCallback: ({ loaded }) => {
+  const fresh = await downloadGGUF(manager, source, signal,
+    saved ? { ...options, preferXet: false } : options, ({ loaded }) => {
       recorder?.progress(loaded, source.bytes);
       onProgress({ loaded, total: source.bytes });
-    },
-  });
+    });
   if (fresh.size !== source.bytes) {
     throw new GGUFCatalogSizeMismatch(source.bytes, fresh.size,
       fresh.files.map(file => file.name));
@@ -210,31 +247,13 @@ export interface GGUFNamedSource extends GGUFSource {
 // App-facing wrapper with the loaded-bytes progress shape app.js usage
 // already has; recording is optional for callers without diagnostics.
 export async function acquireGGUF(
-  manager: Pick<ModelManager,
-    'getModels' | 'downloadModel' | 'getModelOrDownload'>,
+  manager: DownloadManager,
   source: GGUFNamedSource, signal: AbortSignal,
   onProgress: (loaded: number) => void,
+  options?: GGUFDownload,
 ): Promise<Model> {
-  return cacheGGUF(manager, source, signal, undefined, ({ loaded }) => {
-    onProgress(loaded);
-  });
-}
-
-// The terminal Prepare path in app.js keeps its own compatible-cache
-// check (url, catalog size and validity) and progress wiring, but its
-// cache lookup plus download (getModelOrDownload) goes through this
-// wrapper so it serializes on the same per-URL lock as acquireGGUF
-// and prepareGGUF. Without it, a terminal prepare in one tab could
-// download into the same cache entries while a chat prepare in
-// another tab holds a lock this path never requests.
-export async function getModelOrDownloadLocked(
-  manager: Pick<ModelManager, 'getModelOrDownload'>,
-  source: { readonly url: string }, signal: AbortSignal,
-  onProgress: (update: { loaded: number; total: number }) => void,
-): Promise<Model> {
-  return withGGUFLock(source.url, signal, () =>
-    manager.getModelOrDownload({ url: source.url },
-      { signal, progressCallback: onProgress }));
+  return cacheGGUF(manager, source, signal, undefined,
+    ({ loaded }) => { onProgress(loaded); }, options);
 }
 
 // A read-only look at what browser storage already holds, so diagnostics can

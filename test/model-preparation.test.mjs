@@ -99,7 +99,7 @@ test('GGUF separates resumable progress from checked sizes and omits unknown tot
     },
   }, url, signal, run);
   const completed = run.read(true);
-  assert.match(completed.origin, /network source contacted/i);
+  assert.match(completed.origin, /Hugging Face HTTP/i);
   assert.equal(completed.measures.get('Bytes size-checked').value, 23);
 });
 

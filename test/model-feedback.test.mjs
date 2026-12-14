@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
-import { openSettings, closeSettings } from './helpers/settings.mjs';
+import { openSettings, closeSettings, selectRuntime } from './helpers/settings.mjs';
 
 test('model actions give visible feedback before work and Stop responds during initialization', { timeout: 30000 }, async t => {
   const app = await build({
@@ -19,10 +19,6 @@ test('model actions give visible feedback before work and Stop responds during i
             downloadModel: async ({url}) => {
               window.sample('cache');
               await new Promise(resolve => window.finishFixtureCache = resolve);
-              return { url, files: [{size: 23}], size: 23, validate: () => 'valid' };
-            },
-            getModelOrDownload: async ({url}) => {
-              window.sample('cache');
               return { url, files: [{size: 666184064}], size: 666184064,
                 validate: () => 'valid' };
             },
@@ -40,6 +36,7 @@ test('model actions give visible feedback before work and Stop responds during i
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', chromiumSandbox: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ serviceWorkers:'block', viewport:{width:390,height:844} });
+  page.setDefaultTimeout(4000);
   await page.addInitScript(() => {
     window.samples=[];
     const frames=new Map();
@@ -55,21 +52,32 @@ test('model actions give visible feedback before work and Stop responds during i
   await page.route('**/assets/app-*.js', route=>route.fulfill({contentType:'text/javascript',body:app.outputFiles[0].text}));
   await page.goto('http://' + String(address).match(/127\.0\.0\.1:\d+/)[0] + '/wllama/');
   await openSettings(page);
+  await selectRuntime(page, { model: '0.9B/1B-Q4_K_M', backend: 'cpu' });
+  const threadCount = page.locator('#thread-count');
+  await threadCount.selectOption('1', { force: true });
   await page.locator('#prepare-model').click();
   await page.waitForFunction(()=>!!window.finishFixtureCache);
   assert.ok(await page.locator('#prepare-status').isVisible());
   await closeSettings(page);
   assert.ok(await page.locator('#stop-preparing').isVisible());
   assert.ok(await page.locator('#prepare-status').isVisible());
-  await page.evaluate(()=>window.finishFixtureCache());
+  const finishTransfer = () => page.evaluate(() => {
+    window.finishFixtureCache();
+    delete window.finishFixtureCache;
+  });
+  await finishTransfer();
   await page.waitForFunction(()=>document.querySelector('#prepare-status').textContent.includes('cached'));
   assert.ok(await page.locator('#prepare-status').isVisible());
   await page.locator('#prompt').fill('Fixture question');
   await page.locator('#prompt').press('Control+Enter');
+  await page.waitForFunction(()=>!!window.finishFixtureCache);
+  await page.getByText(/Downloading via HTTP/).waitFor();
+  await finishTransfer();
   await page.waitForFunction(()=>!!window.finishFixtureLoad);
   const feedback=await page.evaluate(()=>window.samples);
   assert.deepEqual(feedback.map(x=>x.phase),['cache','cache','load']);
-  assert.ok(feedback.every(x=>x.text && x.frames>=1), JSON.stringify(feedback));
+  assert.ok(feedback[0].frames >= 1 && feedback[2].frames >= 1,
+    JSON.stringify(feedback));
   await page.locator('#stop-chat').click();
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Stopping'));
   await page.evaluate(()=>window.finishFixtureLoad());

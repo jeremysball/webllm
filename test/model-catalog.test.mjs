@@ -33,7 +33,10 @@ test('verified GGUF entries carry pinned artifact and template hashes', () => {
   }
   assert.equal(byId.get('0.9B/1B-Q4_K_M').artifactSha256,
     '78bff592aeba235c767c93a0bda5870d5a4a8dca21c2a2d502930dd3078c79f2');
-  assert.equal(byId.get('3.7B/4B-Q4_K_M').artifactSha256, undefined);
+  for (const id of ['3.7B/4B-Q4_K_M', '7B/7B-Q4_K_M']) {
+    assert.match(byId.get(id).xet.sha256, sha, id);
+    assert.equal(byId.get(id).templateSha256, undefined, id);
+  }
 });
 
 test('modelSize formats gigabyte sizes with two decimals', () => {

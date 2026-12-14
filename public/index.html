@@ -1106,6 +1106,12 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
           <button class="tip-trigger" type="button" aria-label="About model settings" popovertarget="help-model">i</button><span id="help-model" class="tip-copy" popover>Start with Q4 on CPU. Backend picks where the math runs. FP16 takes more memory. Thinking gives supported models extra room to reason before answering.</span>
         <div class="settings">
           <webllm-runtime-picker class="settings-note"></webllm-runtime-picker>
+          <label class="settings-note">GGUF download transport
+            <select id="gguf-transport">
+              <option value="http">Parallel HTTP (default)</option>
+              <option value="xet">Native Xet with HTTP fallback</option>
+            </select>
+          </label>
 <div class="settings-note" id="thread-panel" hidden>
 <label for="thread-count">CPU threads</label><button class="tip-trigger" type="button" aria-label="About CPU threads" popovertarget="help-cpu">i</button><span id="help-cpu" class="tip-copy" popover>More threads can actually slow you down. Auto tries a few counts when you prepare the model and keeps the fastest. Plug in first if that’s how you normally use it.</span>
 <div class="actions"><select id="thread-count"><option value="0">Auto</option></select>

@@ -1,0 +1,26 @@
+{
+  "sha256": {
+    "hf_xet_wasm.js": "057c60684007c46adf90aec11064cf0c75faf1edf4102644d4788e57f46526cf",
+    "hf_xet_wasm_bg.wasm": "3616b02a63c3aa9270aafca7f7c2be6f6f0ea832b1786da88407cccbb42601d5"
+  },
+  "bytes": {
+    "hf_xet_wasm.js": 57735,
+    "hf_xet_wasm_bg.wasm": 3963954
+  },
+  "upstream": {
+    "repo": "https://github.com/huggingface/xet-core",
+    "commit": "f0188865a973c08038b8a371c2e005239f8e1dc6",
+    "crate": "wasm/hf_xet_wasm",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE.xet-core"
+  },
+  "build": {
+    "script": "scripts/build-xet-wasm.sh",
+    "toolchain": "nightly-2026-12-14",
+    "rustc": "rustc 1.102.0-nightly (a27f10be2 2026-12-13)",
+    "wasmBindgen": "0.2.121",
+    "target": "wasm32-unknown-unknown",
+    "threaded": false,
+    "rustflags": "--cfg getrandom_backend=\"wasm_js\""
+  }
+}

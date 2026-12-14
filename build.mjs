@@ -78,6 +78,20 @@ const runBunVersion = runBunWorker
   ? createHash('sha256').update(runBunWorker).digest('hex') : null;
 if (!runBunVersion) notePinned('public/runbun/sw.js', 'Browser OMP (runbun/)');
 notePinned('vendor/omp-runtime/release.json', 'Browser OMP native runtime (omp-runtime/)');
+const xetPaths = ['xet-stream.js', 'hf_xet_wasm.js', 'hf_xet_wasm_bg.wasm',
+  'xet-pin.json', 'LICENSE.xet-core'].map(name => [`xet/${name}`, `public/xet/${name}`]);
+const hasXet = xetPaths.every(([, source]) => existsSync(new URL(source, import.meta.url)));
+const xetFiles = hasXet ? xetPaths : [];
+if (hasXet) {
+  const pin = JSON.parse(await readFile(new URL('./public/xet/xet-pin.json', import.meta.url)));
+  for (const [name, source] of xetFiles.slice(1, 3)) {
+    const bytes = await readFile(new URL(source, import.meta.url));
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    if (pin.sha256[basename(name)] !== digest) throw new Error(`Xet artifact hash mismatch: ${name}`);
+  }
+} else {
+  for (const [, path] of xetPaths) notePinned(path, 'Optional native GGUF Xet transport (xet/)');
+}
 const cliBase = 'runbun/omp-cli/';
 const cliFiles = [];
 if (runBunVersion) {
@@ -334,7 +348,7 @@ const shellAssets = [...releaseShellFiles.map(([path]) => path),
 const runtimeAssets = runtimeFiles.map(([path]) => path);
 const fileInfo = Object.fromEntries(bundles.map(({ path, contents }) =>
   ['assets/' + basename(path), { bytes: contents.byteLength }]));
-for (const [path, source] of [...releaseShellFiles, ...runtimeFiles]) {
+for (const [path, source] of [...releaseShellFiles, ...runtimeFiles, ...xetFiles]) {
   const fileHash = createHash('sha256');
   let bytes = 0;
   for await (const chunk of createReadStream(new URL(source, import.meta.url))) {
@@ -382,7 +396,7 @@ await distWrite('sw.js', finalWorker);
 for (const {path, contents} of bundles) {
   await distWrite('assets/' + basename(path), contents);
 }
-for (const [path, source] of [...releaseShellFiles, ...runtimeFiles]) {
+for (const [path, source] of [...releaseShellFiles, ...runtimeFiles, ...xetFiles]) {
   if (!distFiles.has(path)) await distCopy(path, source);
 }
 // Explicit approved Browser OMP artifacts only (manifest-hashable):
