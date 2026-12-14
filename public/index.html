@@ -484,6 +484,40 @@
       --wa-focus-ring-offset: var(--lw-outline-offset);
     }
     #settings-tabs > wa-tab-panel { --padding: 0 }
+    .dev-body {
+      display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:1rem 1.75rem; padding:1rem 0;
+    }
+    .dev-body :is(h3,p,dl,dd,ol) { margin:0 }
+    .dev-wide { grid-column:1/-1 }
+    .dev-body section, .dev-tools { display:grid; align-content:start; gap:.625rem; min-width:0 }
+    .dev-tools { gap:1.25rem }
+    .dev-body h3 { font:400 1.2rem/1.3 var(--lw-font-copy) }
+    .dev-row,.dev-counts { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap }
+    .dev-row strong { color:var(--text); font-size:.96rem }
+    #dev-state::before {
+      content:''; display:inline-block; width:.56rem; height:.56rem;
+      margin-right:.55rem; border-radius:50%; background:var(--muted);
+    }
+    #dev-state[data-live]::before {
+      background:linear-gradient(125deg,#fdd387,#ff6837);
+      box-shadow:0 0 10px #ff763971;
+    }
+    .dev-build,.dev-counts dt { font-size:.8rem; color:var(--muted) }
+    .dev-counts dd { font:1rem/1.6 var(--mono); color:var(--text) }
+    .dev-toggle { grid-template-columns:auto 1fr; align-items:center; gap:.5rem }
+    .dev-body input[type=password] { width:100%; min-width:0 }
+    .dev-body label { min-width:0; grid-auto-columns:minmax(0,1fr) }
+    #dev-events { list-style:none; padding:0; max-height:15rem; overflow:auto }
+    #dev-events li { display:flex; gap:.5rem; align-items:baseline; padding:.4rem 0; font-size:.85rem }
+    #dev-events time,#dev-events small { color:var(--muted); font: .75rem var(--mono) }
+    #dev-events small { margin-left:auto }
+    #dev-events:empty::before { content:'No events yet'; color:var(--muted); font-size:.85rem }
+    .dev-body [hidden], .dev-body p:empty { display:none }
+    @media(max-width:700px) {
+      .dev-body {grid-template-columns:minmax(0,1fr)}
+      #settings-tabs > wa-tab { --wa-space-l:.6rem; --wa-space-m:.55rem }
+    }
     #settings-toys > section { padding-block: .5rem 1rem }
     .settings-panel:first-of-type { border-top: 0 }
     .settings, .diagnostics, .photo-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
@@ -1068,6 +1102,7 @@
       <wa-tab id="settings-general-tab" slot="nav" panel="general" active>
         General
       </wa-tab>
+      <wa-tab id="settings-developer-tab" slot="nav" panel="developer">Developer</wa-tab>
       <wa-tab id="settings-toys-tab" slot="nav" panel="toys">Toys</wa-tab>
     <wa-tab-panel id="settings-general" name="general" active>
       <div id="settings-app-notices"></div>
@@ -1160,7 +1195,7 @@
             </div>
           </div>
         </details>
-      <details class="settings-panel">
+      <details class="settings-panel" id="device-diagnostics">
         <summary>Device diagnostics</summary>
         <div class="diagnostics">
           <section aria-labelledby="webnn-heading">
@@ -1194,28 +1229,73 @@
               <button id="save-webnn-benchmark" type="button">Download JSON</button>
             </div>
           </section>
-          <section aria-labelledby="benchmark-loop-heading">
-            <h3 id="benchmark-loop-heading">Debug and updates (opt-in)</h3>
-            <p class="hint">Shares fixed debug codes, stage timings and the build ID.
-              Agent updates use Reload to update. No prompts or raw logs.
-              Local mode can also run synthetic benchmarks.</p>
-            <label><input id="loop-lan" type="checkbox">
-              LAN diagnostics only (encrypted, no jobs). Use the receiver’s
-              private HTTP address on port 8798 and its 32-digit hex key.</label>
-            <label>Collector URL <input id="loop-url" type="url"
-              value="http://127.0.0.1:8797" autocomplete="off"></label>
-            <label>Pairing token <input id="loop-token" type="password"
-              autocomplete="off"></label>
-            <label><input id="loop-recover" type="checkbox">
-              Allow resubmitting a pending result after reload</label>
-            <div class="actions">
-              <button id="loop-connect" type="button">Connect and start</button>
-              <button id="loop-stop" type="button" hidden>Stop and disconnect</button>
-            </div>
-            <p id="loop-status" role="status"></p>
-          </section>
         </div>
       </details>
+    </wa-tab-panel>
+    <wa-tab-panel id="settings-developer" name="developer">
+      <div class="dev-body">
+        <section class="dev-wide" aria-label="Connection status">
+          <div class="dev-row">
+            <strong id="dev-state" role="status">Disconnected</strong>
+            <span class="dev-build">Build <code id="dev-build"></code></span>
+          </div>
+          <p class="hint" id="dev-runtime"></p>
+        </section>
+        <section aria-labelledby="benchmark-loop-heading" class="dev-link">
+          <h3 id="benchmark-loop-heading">Debug receiver</h3>
+          <label class="dev-toggle"><input id="loop-lan" type="checkbox">
+            Use encrypted LAN connection</label>
+          <p class="hint" id="dev-mode"></p>
+          <label>Receiver address<input id="loop-url" type="url"
+            value="http://127.0.0.1:8797" autocomplete="off" spellcheck="false"></label>
+          <label><span id="dev-key-label">Pairing token</span>
+            <input id="loop-token" type="password" autocomplete="off"
+              spellcheck="false" autocapitalize="none"></label>
+          <label id="dev-recovery" class="dev-toggle">
+            <input id="loop-recover" type="checkbox">
+            Retry a pending result after reload</label>
+          <div class="actions">
+            <button id="loop-connect" class="primary" type="button">Connect</button>
+            <button id="loop-stop" type="button" hidden>Disconnect</button>
+            <button id="dev-test" type="button" disabled>Test connection</button>
+          </div>
+          <p id="loop-status" role="status"></p>
+        </section>
+        <div class="dev-tools">
+          <section>
+            <h3>App &amp; runtime</h3>
+            <p id="dev-offline" class="hint"></p>
+            <p id="dev-version" class="hint"></p>
+            <div class="actions">
+              <button id="dev-update" type="button">Check for update</button>
+              <button id="dev-reload" type="button" hidden>Reload to update</button>
+              <button id="dev-diagnostics" type="button">Device tests</button>
+            </div>
+          </section>
+          <section>
+            <h3>Delivery</h3>
+            <dl class="dev-counts">
+              <div><dt>Received</dt><dd id="dev-delivered">0</dd></div>
+              <div><dt>Failed</dt><dd id="dev-failed">0</dd></div>
+              <div><dt>Last reply</dt><dd id="dev-last">—</dd></div>
+            </dl>
+            <p class="hint" id="dev-remote">No build announced</p>
+          </section>
+        </div>
+        <section class="dev-wide">
+          <div class="dev-row">
+            <h3>Session events</h3>
+            <div class="actions">
+              <button id="dev-copy" type="button" class="quiet">Copy</button>
+              <button id="dev-clear" type="button" class="quiet">Clear</button>
+            </div>
+          </div>
+          <p class="hint" id="dev-privacy">Only event codes, stage timings and the build ID
+            go to the receiver. Prompts and raw errors stay here.</p>
+          <p id="dev-note" role="status"></p>
+          <ol id="dev-events" aria-label="Recent diagnostic events"></ol>
+        </section>
+      </div>
     </wa-tab-panel>
     <wa-tab-panel id="settings-toys" name="toys">
       <section aria-labelledby="photo-heading">

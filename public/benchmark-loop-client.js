@@ -53,7 +53,7 @@ export function createRunner({
   baseUrl, token, fetchImpl, handlers = {}, storage = defaultStorage(),
   sleep = defaultSleep, isHidden = defaultIsHidden, now = () => Date.now(),
   enabled = true, maxSubmitAttempts = 3, backoffMs = 250, onStatus,
-  leaseRenewMs, onContact,
+  leaseRenewMs, onContact, onUnavailable,
 } = {}) {
   if (!isLoopbackBaseUrl(baseUrl)) {
     throw new Error('Benchmark collector base URL must be loopback ' +
@@ -152,6 +152,8 @@ export function createRunner({
         leaseResponse = await doFetch(`${base}/jobs/next`, {headers: authHeaders(),
           cache: 'no-store', redirect: 'error'});
       } catch {
+        if (stopped) return {status: 'stopped'};
+        onUnavailable?.();
         status('Collector unreachable; will retry on next poll.');
         return {status: 'unreachable'};
       }
@@ -161,6 +163,9 @@ export function createRunner({
       }
       if (leaseResponse.status === 204) return {status: 'idle'};
       if (!leaseResponse.ok && leaseResponse.status !== 200) {
+        if (stopped) return {status: 'stopped'};
+        onUnavailable?.();
+        status('Collector refused connection. Check the address and token.');
         return {status: 'error', httpStatus: leaseResponse.status};
       }
       let payload;

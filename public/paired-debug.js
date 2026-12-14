@@ -1,6 +1,6 @@
 // One opt-in session. The only inbound value is a release digest.
 // The collector can request a check, never a navigation or script.
-export function pairedDebug(baseUrl, token, status, send) {
+export function pairedDebug(baseUrl, token, status, send, panel) {
   const release = document.querySelector('meta[name="offline-release"]')?.content;
   const reload = document.querySelector('#reload-app');
   const check = document.querySelector('#check-app-update');
@@ -24,11 +24,15 @@ export function pairedDebug(baseUrl, token, status, send) {
     });
     void delivery.then(response => {
       if (!response.ok) throw new Error();
+      if (signal.aborted) return;
+      panel?.record(code,ms,'Received');
       if (code === 'connected' && !signal.aborted) {
         status.textContent = 'Paired. Debug receiver acknowledged this build.';
       }
     }).catch(() => {
-      if (!signal.aborted) status.textContent = 'Debug delivery failed.';
+      if (signal.aborted) return;
+      panel?.record(code,ms,'Failed');
+      status.textContent = 'Debug delivery failed.';
     }).finally(() => { pending--; });
   }
   const observer = new MutationObserver(() => {
@@ -40,6 +44,7 @@ export function pairedDebug(baseUrl, token, status, send) {
       if (signal.aborted || !release) return;
       if (connected && Date.now() - lastContact > 5500) log('connected');
       lastContact = Date.now();
+      panel?.contact(id);
       if (!connected) {
         connected = true;
         log('connected');

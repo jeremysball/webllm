@@ -1,3 +1,4 @@
+import {developerPanel} from './developer-panel.js';
 import './cold-press.mjs';
 import {attachActivity} from './activity.js';
 import { createWebNNReport } from './webnn-benchmark-report.js';
@@ -823,14 +824,21 @@ document.querySelector('#save-webnn-benchmark')?.addEventListener('click', () =>
 const loopStatus = document.querySelector('#loop-status');
 const loopStop = document.querySelector('#loop-stop');
 let loopRunner, debugLink;
+const panel = developerPanel(()=>debugLink);
+function stageLog(code, start) {
+  if (debugLink) debugLink.log(code, start);
+  else panel.record(code, start === undefined ? 0 :
+    Math.round(performance.now()-start), 'Local');
+}
 loopStop?.addEventListener('click', () => {
+  panel.session(false);
   debugLink?.stop();
   debugLink = undefined;
   loopRunner?.stop();
   loopRunner = undefined;
   loopStop.hidden = true;
   document.querySelector('#loop-connect').hidden = false;
-  if (loopStatus) loopStatus.textContent = 'Benchmark runner stopped.';
+  if (loopStatus) loopStatus.textContent = 'Disconnected.';
 });
 document.querySelector('#loop-connect')?.addEventListener('click', async () => {
   if (loopRunner) return;
@@ -843,8 +851,9 @@ document.querySelector('#loop-connect')?.addEventListener('click', async () => {
   try {
     if (document.querySelector('#loop-lan')?.checked) {
       const {lanDebug} = await import('./lan-debug.js');
-      const link = await lanDebug(baseUrl, token, loopStatus);
+      const link = await lanDebug(baseUrl, token, loopStatus, panel);
       if (loopRunner) { link.stop(); return; }
+      panel.session(true);
       debugLink = loopRunner = link;
       loopStop.hidden = false;
       document.querySelector('#loop-connect').hidden = true;
@@ -929,10 +938,11 @@ document.querySelector('#loop-connect')?.addEventListener('click', async () => {
     };
     const {pairedDebug} = await import('./paired-debug.js');
     if (loopRunner) return;
-    const link = pairedDebug(baseUrl, token, loopStatus);
+    const link = pairedDebug(baseUrl, token, loopStatus, undefined, panel);
     loopRunner = createRunner({baseUrl, token, handlers,
-      onContact: link.contact,
+      onContact: link.contact, onUnavailable: panel.unavailable,
       onStatus: text => { if (loopStatus) loopStatus.textContent = text; }});
+    panel.session(true);
     debugLink = link;
     loopRunner.setRecoverConsent(
       document.querySelector('#loop-recover')?.checked === true);
@@ -1143,7 +1153,7 @@ terminalPrepare.addEventListener('click', async () => {
   terminalCancel.disabled = false;
   let instance, url;
   const started = performance.now();
-  debugLink?.log('prepare');
+  stageLog('prepare');
   try {
     if (terminalMode === 'omp') {
       modelStatus.textContent = 'Saving OMP runtime…';
@@ -1180,7 +1190,7 @@ terminalPrepare.addEventListener('click', async () => {
     terminalModelTransfer.hidden = true;
     signal.throwIfAborted();
     if (!compatible(cached)) throw new Error('Invalid local K2 Q4 package.');
-    debugLink?.log(saved ? 'cached' : 'staging', stageStart);
+    stageLog(saved ? 'cached' : 'staging', stageStart);
     modelStatus.textContent = 'Loading K2 Q4…';
     await paintCheckpoint(signal);
     const loadOptions = terminalMode === 'omp' ? ompK2LoadOptions : {
@@ -1194,12 +1204,12 @@ terminalPrepare.addEventListener('click', async () => {
     });
     signal.throwIfAborted();
     if (!instance.getChatTemplate()) throw new Error('Missing K2 template.');
-    debugLink?.log('loading', loadStart);
-    debugLink?.log('ready', started);
+    stageLog('loading', loadStart);
+    stageLog('ready', started);
     ompModel = instance;
     modelStatus.textContent = 'K2 Q4 is ready for OMP.';
   } catch (error) {
-    debugLink?.log(signal.aborted ? 'cancelled' : 'prepare-failed', started);
+    stageLog(signal.aborted ? 'cancelled' : 'prepare-failed', started);
     modelStatus.textContent = signal.aborted
       ? 'Model preparation canceled.' : `OMP unavailable: ${error.message}`;
     await instance?.exit().catch(() => {});

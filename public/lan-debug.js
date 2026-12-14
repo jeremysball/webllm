@@ -2,7 +2,7 @@ import {privateIPv4, lanKey, open, seal} from './lan-wire.js';
 import {pairedDebug} from './paired-debug.js';
 
 // No benchmark jobs, raw logs, release URLs or executable payloads.
-export async function lanDebug(address, secret, status) {
+export async function lanDebug(address, secret, status, panel) {
   const url = new URL(address);
   if (!privateIPv4(url.hostname) || address !== url.origin ||
       url.protocol !== 'http:' || url.port !== '8798' || !window.isSecureContext) {
@@ -24,7 +24,7 @@ export async function lanDebug(address, secret, status) {
   const link = pairedDebug(null,null,status,async event=>{
     await exchange(event);
     return {ok:true};
-  });
+  },panel);
   let timer;
   async function poll() {
     if (signal.aborted) return;
@@ -33,7 +33,9 @@ export async function lanDebug(address, secret, status) {
         const {release} = await exchange(null);
         if (!signal.aborted) link.contact(release);
       } catch {
-        if (!signal.aborted) status.textContent =
+        if (signal.aborted) return;
+        panel?.unavailable();
+        status.textContent =
           'LAN pairing failed. Check network permission, key and receiver.';
       }
     }
