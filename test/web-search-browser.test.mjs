@@ -67,6 +67,12 @@ test('chat web search is explicit, renders safe links, survives offline',
     await page.locator('webllm-web-search button').first().click();
     const input = page.locator('webllm-web-search input[name="q"]');
     await input.waitFor({ state: 'visible' });
+    const info = page.locator('webllm-web-search .note summary');
+    const provider = page.locator('webllm-web-search .note a');
+    assert.equal(await provider.isVisible(), false);
+    await info.click();
+    assert.equal(await provider.isVisible(), true);
+    assert.equal(providerCalls, 0);
     assert.match(
       await page.locator('webllm-web-search .note').innerText(),
       /DuckDuckGo/);

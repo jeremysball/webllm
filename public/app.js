@@ -1,3 +1,4 @@
+import {cpuOptions,showThreads,threadBusy,tuneCPU} from './thread-tuning.js';
 import {developerPanel} from './developer-panel.js';
 import './cold-press.mjs';
 import {attachActivity} from './activity.js';
@@ -543,6 +544,7 @@ function updateBackend(selection, changed) {
       generationMaxTokens]) {
     input.disabled = update.generationDisabled;
   }
+  showThreads(update.entry, selection.backend);
   runtimePicker.preference = selection;
   runtimePicker.thinking = thinkingModeFor(thinkingOptions,
     selection.model, selection.backend);
@@ -594,6 +596,7 @@ window.addEventListener('pageshow', syncFacet);
 syncFacet();
 
 function setModelBusy(busy) {
+  threadBusy(busy);
   runtimePicker.disabled = button.disabled = newChat.disabled = busy;
   terminalTab.disabled = busy;
   updateTerminalEligibility();
@@ -667,6 +670,14 @@ const preparation = bindModelPreparation(document, {
           await prepareONNX(run, signal, entry.id);
         } else {
           await prepareGGUF(ggufEngine().modelManager, entry.url, signal, run);
+          if (device === 'cpu') {
+            if (loadedModel && engine) {
+              await engine.exit();
+              engine = undefined;
+              loadedModel = undefined;
+            }
+            await tuneCPU(entry,signal,localModelLoadOptions(entry,device));
+          }
         }
       },
       after() {
@@ -1048,7 +1059,9 @@ async function loadLocalModel(entry, device, signal) {
       rememberHalfGpuLayers(entry.id, gpuLayers);
     }
   }
-  const identity = effectivePlacementIdentity(entry, device, gpuLayers);
+  const cpu = device === 'cpu' ? cpuOptions(entry) : {};
+  const identity = effectivePlacementIdentity(entry, device, gpuLayers) +
+    (cpu.n_threads ? '/threads=' + cpu.n_threads : '');
   const decision = localModelDecision(loadedModel, device, entry.id, identity);
   setStatus(decision.statusText);
 
@@ -1065,7 +1078,7 @@ async function loadLocalModel(entry, device, signal) {
       await showModelPhase('Initializing local model…', signal);
       try {
         await instance.loadModel(cached,
-          localModelLoadOptions(entry, device, gpuLayers));
+          {...localModelLoadOptions(entry, device, gpuLayers), ...cpu});
         const templateError = missingChatTemplateError(
           entry.name, instance.getChatTemplate());
         if (templateError !== null) throw new Error(templateError);
@@ -1077,6 +1090,10 @@ async function loadLocalModel(entry, device, signal) {
     },
   });
   if (decision.needsLoad) signal.throwIfAborted();
+  if (device === 'cpu' && engine?.getNumThreads) {
+    document.querySelector('#thread-actual').textContent =
+      'Last chat run · ' + entry.name + ' · ' + engine.getNumThreads() + ' threads';
+  }
 
   return engine;
 }
@@ -1253,7 +1270,7 @@ terminalPrepare.addEventListener('click', async () => {
     const loadStart = performance.now();
     await instance.loadModel(cached, {
       ...loadOptions,
-      ...(terminalDevice.value === 'cpu' ? {n_gpu_layers: 0} : {}),
+      ...(terminalDevice.value === 'cpu' ? {n_gpu_layers: 0, ...cpuOptions(entry)} : {}),
     });
     signal.throwIfAborted();
     if (!instance.getChatTemplate()) throw new Error('Missing K2 template.');

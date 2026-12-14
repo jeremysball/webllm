@@ -253,16 +253,14 @@ export class WebllmWebSearch extends LitElement {
               </button>` : html`
               <button type="submit">Search</button>`}
           </form>
-          <p class="note">
-            Uses <a href=${providerHomeUrl(this.provider)} target="_blank"
+          <details class="note"><summary aria-label="About search">ⓘ</summary>
+            Search sends your query to <a href=${providerHomeUrl(this.provider)}
+              target="_blank"
               rel="noopener noreferrer">${
                 this.provider === 'wikipedia'
-                  ? 'Wikipedia' : 'DuckDuckGo'}</a> directly in
-            this browser; if it blocks in-page results, you will be
-            offered an external search link instead.
-            Only this query is sent — never your chat or prompts;
-            chat, files, and model stay on this device.
-          </p>
+                  ? 'Wikipedia' : 'DuckDuckGo'}</a>.
+            If results are blocked, open the search in a new tab.
+          </details>
           ${phase.phase === 'searching' ? html`
             <p class="status" role="status">Searching…</p>` : ''}
           ${phase.phase === 'error' ? html`

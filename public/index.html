@@ -885,7 +885,12 @@
       .state-strip dd {--tune-width:0px}
     }
   </style>
-</head>
+<style>
+label[for^="generation-"],label[for="thread-count"]{display:inline-block}
+.tip-trigger{display:inline-grid;place-items:center;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;width:1.2rem;height:1.2rem;min-height:0;padding:0;font:italic 600 .9rem Georgia;cursor:pointer;margin-inline:.4rem}
+.tip-copy{position:fixed;inset:auto 0 10%;margin:auto;max-width:min(28rem,85vw);padding:1rem;color:var(--text);background:var(--page);border:1px solid currentColor;border-radius:.7rem;line-height:1.45;box-shadow:0 12px 60px #0008}
+#thread-panel select{padding:.55rem .75rem}#thread-note,#thread-results{font-size:.86rem;overflow-wrap:anywhere}#thread-results{display:block}
+</style></head>
 <body>
   <header class="topbar">
     <div class="frame">
@@ -1011,16 +1016,15 @@
           hidden></div>
         <details class="terminal-help" hidden>
           <summary>Terminal help</summary>
-          <p class="hint">Use Linux without a model, or prepare K2 Q4 and
-            type <code>omp</code> in the shell to use the local agent.</p>
-          <p class="hint">Choose a project before starting to give OMP a read-only copy of eligible text files. Reopen the folder to refresh that copy. Shell changes stay in Linux and aren’t saved back to your computer.</p>
+
+
           <p class="hint" id="project-exclusions"></p>
           <p class="hint"><kbd>Shift</kbd> + <kbd>Esc</kbd> moves focus out of the terminal.</p>
         </details>
         <p id="terminal-metrics" class="hint generation-metrics"></p>
         <details id="terminal-activity" class="generation-log" hidden>
           <summary>Generation log</summary>
-          <p class="hint">Latest run only. OMP tool calls, results, and model events.</p>
+
           <ol tabindex="0" aria-label="Terminal generation events"></ol>
         </details>
       </section>
@@ -1093,8 +1097,16 @@
       <div id="settings-prepare-fallback"></div>
       <details class="settings-panel" id="model-settings">
         <summary>Model settings</summary>
+          <button class="tip-trigger" type="button" aria-label="About model settings" popovertarget="help-model">i</button><span id="help-model" class="tip-copy" popover>Start with Q4 on CPU. Backend picks where the math runs. FP16 takes more memory. Thinking gives supported models extra room to reason before answering.</span>
         <div class="settings">
           <webllm-runtime-picker class="settings-note"></webllm-runtime-picker>
+<div class="settings-note" id="thread-panel" hidden>
+<label for="thread-count">CPU threads</label><button class="tip-trigger" type="button" aria-label="About CPU threads" popovertarget="help-cpu">i</button><span id="help-cpu" class="tip-copy" popover>More threads can actually slow you down. Auto tries a few counts when you prepare the model and keeps the fastest. Plug in first if that’s how you normally use it.</span>
+<div class="actions"><select id="thread-count"><option value="0">Auto</option></select>
+<button type="button" id="thread-bench">Benchmark again</button></div>
+<output id="thread-note"></output>
+<details><summary>Test results</summary><span id="thread-results"></span>
+<span id="thread-actual"></span></details></div>
           <p id="runtime-fallback" class="hint settings-note"
             role="status" hidden></p>
           <p id="onnx-model" class="hint settings-note"></p>
@@ -1110,8 +1122,7 @@
                 <option value="mirror">HTTPS mirror for legacy exports</option>
               </select>
             </label>
-              <p class="hint">Downloads go directly to this browser.
-                Imported files stay on this device.</p>
+
             </details>
             <details class="settings-panel" id="int4-source-panel" hidden>
               <summary>Prepacked INT4 source</summary>
@@ -1133,24 +1144,23 @@
       </details>
       <details class="settings-panel">
         <summary>Generation</summary>
-        <label>Temperature <span id="temperature-value">0.8</span>
+        <label for="generation-temperature">Temperature</label><button class="tip-trigger" type="button" aria-label="About Temperature" popovertarget="help-temperature">i</button><span id="help-temperature" class="tip-copy" popover>Getting the same answer every time? Turn this up a little. If the model starts wandering, turn it down.</span><label> <span id="temperature-value">0.8</span>
           <input id="generation-temperature" type="range" min="0" max="2"
             step="0.05" value="0.8"></label>
-        <label>Top P <span id="top-p-value">0.9</span>
+        <label for="generation-top-p">Top P</label><button class="tip-trigger" type="button" aria-label="About Top P" popovertarget="help-top-p">i</button><span id="help-top-p" class="tip-copy" popover>This limits how far down the list of likely tokens the model can go. I’d leave it at 0.9 while tuning temperature.</span><label> <span id="top-p-value">0.9</span>
           <input id="generation-top-p" type="range" min="0.05" max="1"
             step="0.05" value="0.9"></label>
-        <label>Max output tokens
+        <label for="generation-max-tokens">Max output tokens</label><button class="tip-trigger" type="button" aria-label="About Max output tokens" popovertarget="help-max-tokens">i</button><span id="help-max-tokens" class="tip-copy" popover>If the answer cuts off mid-sentence, raise this. Thinking can use up part of the budget before you see an answer.</span><label>
           <input id="generation-max-tokens" type="number" min="16"
             max="4096" step="16" value="512"></label>
-        <p class="hint">Applies to GGUF chat. ONNX generation keeps its
-          own sampling.</p>
+
       </details>
       <details class="settings-panel">
         <summary>Reading font</summary>
         <webllm-reading-font></webllm-reading-font>
       </details>
       <details class="settings-panel" id="terminal-packages-panel">
-        <summary>Terminal packages</summary>
+        <summary>Terminal packages</summary><button class="tip-trigger" type="button" aria-label="About terminal packages" popovertarget="help-terminal">i</button><span id="help-terminal" class="tip-copy" popover>Linux can run without a model. For OMP, prepare K2 Q4 too. The guest gets a copy of your project. Check the diff before you apply edits.</span>
         <webllm-terminal-packages></webllm-terminal-packages>
       </details>
       <div id="package-notices"></div>
@@ -1194,9 +1204,7 @@
           </section>
           <section aria-labelledby="webnn-benchmark-heading">
             <h3 id="webnn-benchmark-heading">K2 ONNX timing</h3>
-            <p class="hint">Select a prepared K2 Horizon 0.9B model.
-              FP16 supports WebNN and experimental ONNX CPU;
-              INT4 requires WebNN.</p>
+
             <details><summary>About the timing test</summary>
               <p class="hint">The test never downloads model files or uses
                 your chat.</p>
@@ -1285,7 +1293,7 @@
     <wa-tab-panel id="settings-toys" name="toys">
       <section id="vision-toys" aria-labelledby="vision-heading">
         <h3 id="vision-heading">Light in motion</h3>
-        <p class="hint">Paint spectral trails or turn movement into a live sketch. An animated demo is ready to play.</p>
+
         <div class="vision-stage">
           <canvas width="320" height="180" role="img" aria-label="Live local motion trails or edge sketch"></canvas>
         </div>
@@ -1308,14 +1316,12 @@
           <button id="vision-demo" type="button">Synthetic demo</button>
           <button id="vision-pause" type="button">Pause</button>
         </div>
-        <p class="hint">Camera starts only when you choose it. No audio. Pixels stay on this device, never uploaded or logged. Leaving Toys turns the camera off. Processing is capped at 320 × 180.</p>
+
         <p role="status" aria-live="polite">Synthetic demo · no camera needed. Try both effects.</p>
       </section>
       <section aria-labelledby="photo-heading">
         <h3 id="photo-heading">Detect edges in a photo</h3>
-        <p class="hint">
-          Choose a photo from your device. The image stays in this browser.
-        </p>
+
         <form id="photo-form" aria-labelledby="photo-heading">
           <label>Photo
             <input id="photo-file" type="file" accept="image/*" required>
