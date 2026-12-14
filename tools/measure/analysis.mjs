@@ -140,7 +140,7 @@ function groupPairs(runs) {
     if (confirmation.length === 0) continue;
     const splits = confirmation.filter((r) => r.arm === 'split');
     const controls = confirmation.filter((r) => r.arm === 'control');
-    if (splits.length !== 1 || controls.length !== 1) {
+    if (confirmation.length !== 2 || splits.length !== 1 || controls.length !== 1) {
       throw codedError('unpaired-run', `pair ${pairId} needs exactly one split and one control confirmation run`);
     }
     const [split, control] = [splits[0], controls[0]];
@@ -163,7 +163,7 @@ function groupPairs(runs) {
       throw codedError('invalid-run', `pair ${pairId} arm startedAt chronology disagrees with orderPattern`);
     }
     pairs.push({pairId, sessionId: split.sessionId, workloadId: split.workloadId,
-      family: split.family, orderPattern: split.orderPattern,
+      family: split.family, orderPattern: split.orderPattern, startedMs: Math.min(splitMs, controlMs),
       splitE2eMs: split.e2eMs, controlE2eMs: control.e2eMs,
       splitP95ItlMs: split.p95ItlMs, controlP95ItlMs: control.p95ItlMs,
       instability: split.instability === true || control.instability === true,
@@ -175,7 +175,9 @@ function groupPairs(runs) {
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  if (sorted.length % 2 === 1) return sorted[mid];
+  const sum = sorted[mid - 1] + sorted[mid];
+  return Number.isFinite(sum) ? sum / 2 : sorted[mid - 1] / 2 + sorted[mid] / 2;
 }
 
 function percentile(sortedValues, q) {
@@ -185,7 +187,8 @@ function percentile(sortedValues, q) {
 }
 
 function round6(value) {
-  return Math.round(value * 1e6) / 1e6;
+  if (!Number.isFinite(value)) throw codedError('invalid-run', 'non-finite paired statistic');
+  return Number(value.toFixed(6));
 }
 
 function verdictFor(reductionCI, p95CI) {
@@ -205,8 +208,7 @@ function sessionVerdict(pairs, random, bootstraps) {
   const medianSplitE2eMs = median(pairs.map((p) => p.splitE2eMs));
   const reductionPct = (1 - medianSplitE2eMs / medianControlE2eMs) * 100;
   const pairedRatioReductionPct = median(pairs.map((p) => 1 - p.splitE2eMs / p.controlE2eMs)) * 100;
-  const p95ChangeOf = (p) => (p.controlP95ItlMs > 0
-    ? ((p.splitP95ItlMs - p.controlP95ItlMs) / p.controlP95ItlMs) * 100 : 0);
+  const p95ChangeOf = (p) => ((p.splitP95ItlMs - p.controlP95ItlMs) / p.controlP95ItlMs) * 100;
   const p95RegressionPct = median(pairs.map(p95ChangeOf));
 
   const reductionSamples = [];
@@ -257,7 +259,10 @@ export function analyzePairs(runs, options = {}) {
   const seed = Number.isInteger(options.seed) ? options.seed : 1;
   const bootstraps = Number.isInteger(options.bootstraps) && options.bootstraps > 0
     ? options.bootstraps : PRACTICAL_RULE.bootstrapResamples;
-  const pairs = groupPairs(runs);
+  const compareId = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  // Canonical traversal fixes the mapping from PRNG draws to groups and pairs.
+  const pairs = groupPairs(runs).sort((a, b) => compareId(a.sessionId, b.sessionId)
+    || compareId(a.workloadId, b.workloadId) || a.startedMs - b.startedMs || compareId(a.pairId, b.pairId));
   const sessions = {};
   const workloadsPresent = WORKLOADS.map((w) => w.id)
     .filter((id) => pairs.some((p) => p.workloadId === id));

@@ -52,6 +52,16 @@ test('correctness prompts carry explicit pending reference fields, not invented 
   }
 });
 
+test('additional F6: a correct token hash does not excuse changed workload dimensions', () => {
+  const manifest = buildFixtureManifest();
+  assert.equal(verifyFixtureManifest(manifest).ok, true);
+  for (const field of ['genSteps', 'capacityTokens']) {
+    const changed = structuredClone(manifest);
+    changed.prompts.find(p => p.workloadId === 'w3968x128')[field] += 1;
+    assert.ok(verifyFixtureManifest(changed).issues.some(i => i.code === 'fixture-size-mismatch'), field);
+  }
+});
+
 test('a tampered seed or a leaked prompt id fails verification', () => {
   const manifest = buildFixtureManifest();
   assert.equal(verifyFixtureManifest(manifest).ok, true);

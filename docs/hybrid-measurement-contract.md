@@ -19,6 +19,8 @@ analysis completeness fields, all-lines budget validation, degenerate
 half-width rejection). Version 1.4 binds attribution, the AB/BA seed and
 confirmation session IDs to verified collector files, enforces the
 preregistered cohort and pair count, and rejects invalid KV capacity.
+The pending revision also binds collector outcomes, freezes the confirmation
+schedule and configurations, and makes the bootstrap independent of row order.
 
 Chronology (exact): the initial draft of this contract was written before
 placement or device instrumentation and reviewed against the approved
@@ -76,7 +78,7 @@ Every report carries six verdicts. Each is `PASS`, `FAIL`, `BLOCKED`,
 | `heterogeneous` | ≥2 physical engines perform substantive model math for the same answer | target host + attributed substantive ops on ≥2 engines (G-ATTR) + placement proven (G-PLACE) + correctness gate passed (G-BLOCK) |
 | `igpuNpu` | iGPU **and** NPU both do model math in one generation | `heterogeneous` conditions with observed engines exactly including `igpu` and `npu` |
 | `overlap` | concurrent execution, not just serial placement | parallel-projection runs measured including both joins against a fused block, common completion point (G-OVL) |
-| `benefit` | a split is practically faster | §8 decision rule on held-out confirmation, vs the fastest correct unsplit control and the fastest usable app path |
+| `benefit` | a split is practically faster than the frozen control | §8 decision rule on held-out confirmation; calling the control the fastest correct unsplit or fastest usable app path also requires pilot selection evidence |
 | `capacity` | a larger model/context completes where the best single-device config cannot | matched precision/model/context capacity run (§9) |
 | `offline` | the full offline sequence works on target | §10 sequence complete on the 265U |
 
@@ -184,6 +186,16 @@ look.
 | Corrupted input (V-probe) | `status: detected`; the `int4corrupt` arm (both nibbles flipped, first 64 code bytes of V row 0) must FAIL vs the clean reference with `maxAbs > 0.05` | `negative-control-undetected` |
 | Provenance canaries | `cutHiddenStatePerturbation`, `kvSuffixCorruption`, `headInputCorruption` each `{status: 'detected', refId}` with `refId` a verified provenance sha: perturbing the cut hidden state changes logits/next-token as the reference predicts; corrupting one KV-suffix element flags that layer/index; corrupting head input flags head output vs reference | `canary-missing`, `canary-undetected`, `evidence-ref-missing` |
 
+Control refs point to individual UTF-8 JSON collector objects with these
+`recordType` values:
+
+| `recordType` | Recorded outcome |
+|---|---|
+| `disabled-engine` | Two records share `engine`, `workloadId`, and `promptId`. The positive run has `enabled: true`, positive integer `substantiveCount`, and the attribution `correlationRef`. The disabled run has a distinct `correlationRef`, `enabled: false`, `substantiveCount: 0`, `hybridLabel: false`, and `outcome: correct-single-engine` or `clean-refusal`. |
+| `forced-fallback` | `correlationRef`, `forcedOff: true`, `hybridCounterDelta: 0`, `hybridDisplayed: false`. |
+| `vprobe-negative-control` | `arm: int4corrupt`, `outcome: fail`, finite `maxAbs > 0.05`. |
+| `provenance-canary` | `name`, `modelSha256`, and the corresponding signal: `outputChanged` and `referencePredictionMatched`; matching non-negative `injectedLayer`/`detectedLayer` and `injectedIndex`/`detectedIndex`; or `headMismatchDetected`. |
+
 Positive-before-absence (developing-software rule 2): every absence claim in
 a test or report pairs with the positive run that triggered the behaviour
 first (counters > 0 before counters = 0). The validator enforces the field
@@ -205,11 +217,22 @@ against an independent reference → only then split, and only then time.
   carries a `refId`, and every check entry below is `{status: 'pass',
   refId}` (plain-string checks are invalid): all of these refs —
   reference, `cutIntermediate`, `kvSuffix`, `logits`, `fullBlock`,
-  `greedyNextToken` — must resolve to verified provenance files, else
-  `evidence-ref-missing` and no PASS.
+  `greedyNextToken` — must resolve to verified JSON collector artifacts.
+  An `independent-reference` record binds `id`, `independent`, and
+  `modelSha256`. Each `correctness-check` record binds `name`,
+  `modelSha256`, `referenceId`, `toleranceSha256`, and `startedAt`.
+  Numerical checks record `tap` (`cut`, `kv`, `logits`, or `fullBlock`),
+  a positive `comparedElements` count, and a finite `maxRatio` in [0, 1]
+  evaluated under that freeze. The greedy record binds `promptSource`,
+  `promptIds`, `exactCount`, and `total`, with one exact match per distinct
+  prompt. Missing refs raise `evidence-ref-missing`; mismatched outcomes
+  raise `evidence-record-invalid`.
 - **Freeze first.** `correctness.toleranceFreeze` = `{artifactRef, sha256,
   frozenAt, inputPromptIds, tolerances, refGrounding}`. The artifact must
-  resolve in provenance (path + sha256 + verified file), `frozenAt` and
+  resolve by path and digest and contain a `tolerance-freeze` JSON object
+  with the same timestamp, input IDs, tolerances, and grounding as the
+  report. `heldOutFirstDeviceAt` equals the earliest collector check
+  timestamp; all checks start before confirmation. `frozenAt` and
   `heldOutFirstDeviceAt` must parse as timestamps with `frozenAt`
   **strictly before** `heldOutFirstDeviceAt` — equality fails
   (else `tolerance-ungrounded` / `tolerance-freeze-after-device`), and
@@ -227,7 +250,11 @@ against an independent reference → only then split, and only then time.
   recorded before any held-out device output is inspected. The validator
   requires all four families (`fullBlock`, `cut`, `kv`, `logits`), each
   `{atol, rtol}` finite and non-negative, plus resolvable
-  `refGrounding.referenceRunRefs`; anything less raises
+  `refGrounding.referenceRunRefs` and a parallel `referenceRunSha256s`
+  array in both report and artifact. These paths and digests name
+  `independent-reference` records with `recordedAt` no later than the
+  freeze and `promptIds` that together cover exactly the freeze inputs.
+  Anything less raises
   `tolerance-ungrounded` (an empty freeze object included).
 - **Required checks, contents level:** intermediate output at each cut
   (expected hidden row for the 0.9B ONNX shape: 1,536 FP16 elements = 3 KiB;
@@ -265,6 +292,8 @@ seeded token-id sequences, SHA-256 per prompt, partitioned into `pilot`,
 Confirmation ids are assigned before any confirmation run. Random token
 ids are mechanics fixtures only — not tokenizer-valid text, and never a
 substitute for natural-language or high-margin acceptance prompts (§6).
+Manifest verification checks all three workload dimensions in addition
+to the token hash.
 
 Design freeze (`design` block):
 
@@ -295,7 +324,16 @@ Design freeze (`design` block):
   benefit decision.
   Store the frozen plan as a UTF-8 JSON object (at most 64 KiB) with
   `frozenAt`, `plannedPairsPerSession`, `seed` (integer from 1 through
-  2³²−1), and `sessionIds` (the two fresh session IDs). List its path,
+  2³²−1), `sessionIds` (the two fresh session IDs), `comparison`, and
+  `schedule`. `comparison` copies the report's `model`, `placement`,
+  `git`, `browser`, and `design.confirmation.arms` (as `arms`). Give each
+  arm a distinct `id` and record its actual runtime settings; `control`
+  names its single `engine`. Each scheduled pair names `sessionId`,
+  `workloadId`, `pairId`, `promptId`, `splitSourceRecordId`, and
+  `controlSourceRecordId`. Allocate pair and source IDs before collection,
+  use a declared workload prompt, and list pairs in execution order within
+  each session and workload. The first arm of each pair starts after
+  both starts of the preceding pair in that group. List the plan's path,
   SHA-256 and byte length in `provenance.rawRefs`; use the same path and
   hash in the report's preregistration. The CLI parses the bytes it
   hashes. The report's timestamp, pair count, `design.seed`, and session
@@ -328,9 +366,17 @@ fields into the report row and add the report-local `runId` and `rawRef`.
 The validator hashes the same bytes it parses. It requires the row's source
 ID to resolve to exactly one record in that file, and all listed collector
 fields (including timestamps and timings) to match. Missing or mismatched
-evidence raises `evidence-ref-missing`. Provenance files other than run
-records, attribution records (§4), and the preregistration retain their
-original formats.
+evidence raises `evidence-ref-missing`. Confirmation records also carry
+`recordType: timing-run`, `hostClass`, `preregistrationSha256` (hash of
+the frozen plan file), and `configurationSha256`. Compute the latter
+from the **observed** settings using `configurationSha256()` in
+`tools/measure/evidence.mjs`: hash UTF-8 JSON with recursively sorted
+object keys of `{model, git, browser, arm, settings}` and add `placement`
+for the split arm. `settings` is the corresponding frozen arm object.
+The report copies those values; the validator matches them to the
+verified record and plan. Extra or duplicate confirmation records for
+the same plan in a referenced timing file cannot be omitted. This
+does not prove that unsubmitted files do not exist.
 
 Timing rules:
 
@@ -354,8 +400,10 @@ Timing rules:
 Families never pool. GGUF and ONNX runs in one causal comparison raise
 `cross-family-pooling` (validator) / throw (analysis). Cross-family numbers
 may be tabled descriptively, labelled non-causal; the split-vs-control
-comparison is always within one family, one precision, one model, one
-context, against the fastest *correct* unsplit counterpart.
+comparison is always within one family, one precision, one model, and one
+context, against the frozen unsplit counterpart. To describe that control
+as the fastest correct option or app path, retain the pilot comparison
+against those candidates; the validator certifies only the frozen arms.
 
 ## 8. Analysis and the practical-benefit rule
 
@@ -369,7 +417,10 @@ per-pair `(split−control)/control × 100`. The independent unit is the
 **pair** (run-level), never the token, step or row. Uncertainty:
 percentile bootstrap (95%, 2,000 resamples — approved exploratory
 precision) resampling whole pairs with the recorded seed, all statistics
-from the same resamples. Duplicating evidence does not add evidence:
+from the same resamples. Analysis visits sessions and workloads in lexical
+ID order and pairs in first-arm start order (pair ID breaks ties for
+standalone analysis), so reordering report rows does not change the
+result. Duplicating evidence does not add evidence:
 a duplicated `runId`, a duplicated `sourceRecordId`, or an exact
 duplicate sample tuple (same session/workload/prompt/arm with
 identical `e2eMs`/`p95ItlMs`/`startedAt`, under fresh ids) throws
@@ -387,8 +438,9 @@ Session verdicts from the intervals:
   reportable outcome, not a retry trigger.
 
 A 5-pair pilot is a screen and can never confirm benefit. Confirmation
-uses exactly the preregistered sessions and pair count (§7). An invalid
-confirmation cannot establish a benefit PASS or FAIL. A threshold-crossing
+uses exactly the preregistered sessions, schedule, and settings (§7).
+An invalid confirmation, including a cohort rejected by the analyzer,
+blocks every PASS and cannot establish a benefit FAIL. A threshold-crossing
 interval is inconclusive, not an invitation to collect more pairs.
 
 Combined `benefit` = `pass` only if **both** confirmation sessions pass;
@@ -453,8 +505,11 @@ block carries `rawRefs` (SHA-256 values in `provenance.rawRefs` whose
 files check out by sha256 + bytes). The `validate-report` CLI verifies
 every provenance file relative to the report; library validation without
 a verifier resolves nothing and computes no PASS. Self-certified
-booleans without verified refs compute no PASS and raise
-`evidence-ref-missing`.
+booleans without verified refs raise `evidence-ref-missing`. The first
+`rawRefs` digest names the JSON collector object that establishes the
+outcome; other refs are supplemental. Missing or contradictory contents
+raise `evidence-record-invalid` and block every PASS. The CLI buffers at
+most 64 KiB per JSON artifact and streams timing and attribution logs.
 
 Attribution requires verified raw records for both evidence classes on
 each attributed engine, tied to one correlation ID (§4). **No PASS computes while
@@ -470,7 +525,13 @@ Substantive kinds are an allowlist
 
 - `overlapEvidence{parallelProjectionsExecuted, joinsMeasured,
   commonCompletion, fusedBlockRef, rawRefs}` — all three flags true, a
-  verified `fusedBlockRef`, plus verified raw refs. Sequential cuts
+  verified `fusedBlockRef`, plus verified raw refs. The
+  `parallel-projections` record carries two `projections` (distinct
+  `engine` values, `startMs`, `endMs`, `joinMs` on a common clock) and
+  `completedMs`. The intervals must overlap, and both joins must finish
+  by completion. `fusedBlockRef` names a `fused-block` record with
+  matching `comparisonId` and `completionPoint`, `synchronized: true`,
+  and positive `elapsedMs`. Sequential cuts
   alone compute `overlap: UNKNOWN` on target and can never pass it.
   No KV movement across runtimes at the prefill/decode boundary without
   cache-equivalence and break-even proof recorded first.
@@ -479,7 +540,12 @@ Substantive kinds are an allowlist
   achievedSpeedTokensPerSec, rawRefs}` —
   `capacity: PASS` needs split completed, best single-device config (same
   precision/model/context) did not, a finite positive
-  `achievedSpeedTokensPerSec`, and verified refs. Labelled separately
+  `achievedSpeedTokensPerSec`, and a verified `capacity-comparison`
+  record. Its `split` and `bestSingle` match on `modelId`, `modelSha256`,
+  `modelBytes`, `contextTokens`, `workloadRef`, and `precision`. The
+  model or context must be larger than the report's baseline. The arms carry distinct
+  configuration digests and outcomes `completed` and `capacity-limited`,
+  respectively. `split.tokensPerSec` matches the reported speed. Labelled separately
   from `benefit` always.
 - `offlineEvidence{provisioned, browserClosed, disconnected,
   relaunchedViaEntry, promptAnswered, followUpSameConversation, stopped,
@@ -488,7 +554,13 @@ Substantive kinds are an allowlist
   sequence and every post-disconnect request classified:
   Cache Storage/OPFS and same-origin service-worker fetches are valid
   offline; any *required* external fetch fails it and names the request.
-  An open tab is insufficient.
+  The `offline-sequence` object records `events` in this order:
+  `provisioned`, `browserClosed`, `disconnected`, `networkDisabled`,
+  `relaunchedViaEntry`, `localModelUsed`, `promptAnswered`,
+  `followUpSameConversation`, `stopped`, `freshConversation`. Each
+  `postDisconnectRequests` entry records `url`, `required` (boolean),
+  and `source` (`cache-storage`, `opfs`, `same-origin-service-worker`,
+  or `external`). An open tab is insufficient.
 
 ## 11. Issue codes
 
@@ -519,7 +591,7 @@ Validator (`tools/measure/validate-report.mjs`, exit 0 = valid,
 `cross-family-pooling`, `family-mismatch`, `memory-kv-mismatch`,
 `memory-unknown-unexplained`, `memory-budget-invalid`,
 `wasm32-addressability`,
-`evidence-ref-missing`, `invalid-run`, `pass-claim-on-simulated`,
+`evidence-ref-missing`, `evidence-record-invalid`, `invalid-run`, `pass-claim-on-simulated`,
 `pass-claim-off-target`, `pass-claim-unsupported`.
 
 Analysis (`tools/measure/analyze-pairs.mjs`) throws coded errors for
@@ -541,9 +613,10 @@ with `orderPattern`.
 | `tools/measure/contract.mjs` | schema constants, exact workloads, thresholds, KV/WASM32 arithmetic, report validator |
 | `tools/measure/analysis.mjs` | paired median + pair-bootstrap analysis, practical-rule verdicts, preregistration sizing, seeded AB/BA sequence helper |
 | `tools/measure/fixtures.mjs` | deterministic seeded prompt fixtures + manifest verification |
-| `tools/measure/validate-report.mjs` | CLI: streams each provenance file once to hash it and index referenced NDJSON records; buffers only the bounded preregistration |
+| `tools/measure/evidence.mjs` | Collector outcome predicates and canonical configuration digest |
+| `tools/measure/validate-report.mjs` | CLI: streams provenance files to hash and index NDJSON records, with bounded buffering for JSON artifacts |
 | `tools/measure/analyze-pairs.mjs` | CLI: runs JSON → analysis JSON |
-| `tools/measure/make-fixtures.mjs` | CLI: `--write` / `--check` the fixture manifest |
+| `tools/measure/make-fixtures.mjs` | CLI: print the manifest, or write it to a supplied path |
 | `test/measure-contract.test.mjs`, `test/measure-analysis.test.mjs`, `test/measure-fixtures.test.mjs` | assertion-red-first behaviour tests (stdlib only, no installs) |
 
 Run focused: `node --test --test-force-exit test/measure-*.test.mjs`.

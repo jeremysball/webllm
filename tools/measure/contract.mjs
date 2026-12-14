@@ -3,11 +3,14 @@
 // (see docs/hybrid-measurement-contract.md). The validator computes the
 // six verdicts from evidence; claim fields never self-certify, and every
 // evidence boolean needs raw refs verified against provenance files
-// (options.verifyFile returns {sha256, bytes, records?, preregistration?},
-// indexing collector records and parsing the preregistration artifact).
+// (options.verifyFile returns {sha256, bytes, records?, preregistration?, artifact?}).
 // Without a verifier nothing resolves and no PASS can compute.
 
 import {analyzePairs, expectedOrderSequence} from './analysis.mjs';
+import {
+  CANARIES, CORRECTNESS_TAPS, OFFLINE_EVENTS, canaryDetected, capacityBound,
+  configurationSha256, disabledEngineBound, isId, matchesFields, offlineBound, overlapBound,
+} from './evidence.mjs';
 
 export const SCHEMA = 'tabrun-measure/v1';
 export const CONTRACT_VERSION = '1.4';
@@ -48,7 +51,7 @@ export const INVALIDATING_CODES = new Set([
   'schema-mismatch', 'model-hash-missing', 'tokenizer-hash-missing',
   'precision-missing', 'cache-identity-missing', 'git-sha-missing',
   'provenance-raw-missing', 'pass-claim-on-simulated', 'pass-claim-off-target',
-  'pass-claim-unsupported', 'evidence-ref-missing', 'cross-family-pooling',
+  'pass-claim-unsupported', 'evidence-ref-missing', 'evidence-record-invalid', 'cross-family-pooling',
   'family-mismatch', 'run-family-mismatch-model', 'duplicate-run',
   'pair-incomplete', 'order-unbalanced', 'order-seed-missing',
   'partition-mixing', 'workload-size-mismatch', 'workload-mismatch',
@@ -73,11 +76,6 @@ const SUBSTANTIVE_KINDS = new Set([
   'matmul', 'gemm', 'attention', 'projection', 'head-projection', 'conv',
   'linear', 'ffn', 'mlp', 'embedding',
 ]);
-const OFFLINE_SEQUENCE_FIELDS = [
-  'provisioned', 'browserClosed', 'disconnected', 'relaunchedViaEntry',
-  'promptAnswered', 'followUpSameConversation', 'stopped', 'freshConversation',
-  'networkDisabled', 'localModelUsed',
-];
 const TELEMETRY_KINDS = new Set(['graph-device-telemetry', 'buffer-assignment']);
 const PHYSICAL_KINDS = new Set(['backend-counter', 'trace']);
 const UNKNOWN_BUDGET_FIELDS = [
@@ -92,6 +90,7 @@ const RAW_RUN_FIELDS = [
   'orderPattern', 'phaseKind', 'synchronized', 'e2eMs', 'ttftMs',
   'promptTokPerS', 'decodeTokPerS', 'p95ItlMs', 'startedAt', 'instability',
   'memoryPressure', 'thermalState', 'prefixReuseDisabled',
+  'configurationSha256', 'preregistrationSha256', 'hostClass',
 ];
 const PAIR_IDENTITY_FIELDS = ['sessionId', 'workloadId', 'promptId'];
 
@@ -155,7 +154,8 @@ export function validateMeasureReport(report, options = {}) {
   const evidenceClass = typeof report.evidenceClass === 'string' ? report.evidenceClass : null;
   const host = isPlainObject(report.host) ? report.host : {};
   const hostClass = typeof host.class === 'string' ? host.class : null;
-  const initialVerdict = evidenceClass === 'simulated' ? 'BLOCKED' : 'UNKNOWN';
+  const targetEvidence = evidenceClass === 'target' && hostClass === TARGET_HOST.class;
+  const initialVerdict = targetEvidence ? 'UNKNOWN' : 'BLOCKED';
   const computedVerdicts = {
     heterogeneous: initialVerdict, igpuNpu: initialVerdict, overlap: initialVerdict,
     benefit: initialVerdict, capacity: initialVerdict, offline: initialVerdict,
@@ -178,6 +178,8 @@ export function validateMeasureReport(report, options = {}) {
   const verifyFile = typeof options.verifyFile === 'function' ? options.verifyFile : null;
   const verifiedShaSet = new Set();
   const recordsBySha = new Map();
+  const artifactsBySha = new Map();
+  const artifactsByPath = new Map();
   const prereg = report.design?.confirmation?.preregistration;
   let verifiedPreregistration = null;
   if (verifyFile) {
@@ -189,8 +191,12 @@ export function validateMeasureReport(report, options = {}) {
       if (verified && verified.sha256 === ref.sha256 && verified.bytes === ref.bytes) {
         verifiedShaSet.add(ref.sha256);
         if (verified.records) recordsBySha.set(ref.sha256, verified.records);
+        if (isPlainObject(verified.artifact)) {
+          artifactsBySha.set(ref.sha256, verified.artifact);
+          artifactsByPath.set(ref.path, {sha256: ref.sha256, artifact: verified.artifact});
+        }
         if (ref.path === prereg?.artifactRef && ref.sha256 === prereg.sha256) {
-          verifiedPreregistration = verified.preregistration;
+          verifiedPreregistration = verified.artifact ?? verified.preregistration;
         }
       } else {
         issue(issues, 'evidence-ref-missing', `provenance.rawRefs[${i}].path`);
@@ -198,11 +204,13 @@ export function validateMeasureReport(report, options = {}) {
     }
   }
   const resolveSha = (sha) => typeof sha === 'string' && SHA256.test(sha) && verifiedShaSet.has(sha);
-  const resolvePath = (path) => typeof path === 'string'
-    && rawRefEntries.some((entry) => entry.path === path && verifiedShaSet.has(entry.sha256));
-  const resolveArtifact = (path, sha) => typeof path === 'string' && typeof sha === 'string'
-    && SHA256.test(sha) && verifiedShaSet.has(sha)
-    && rawRefEntries.some((entry) => entry.path === path && entry.sha256 === sha);
+  function verifyOutcome(sha, field, accepts) {
+    if (!resolveSha(sha)) {
+      issue(issues, 'evidence-ref-missing', field);
+    } else if (!accepts(artifactsBySha.get(sha))) {
+      issue(issues, 'evidence-record-invalid', field);
+    }
+  }
   const refsResolvable = (block) => isPlainObject(block)
     && Array.isArray(block.rawRefs) && block.rawRefs.length > 0
     && block.rawRefs.every((sha) => resolveSha(sha));
@@ -320,14 +328,19 @@ export function validateMeasureReport(report, options = {}) {
     issue(issues, 'control-not-executed', 'controls.disabledEngine');
   } else if (!resolveSha(disabledEngine.positiveRefId) || !resolveSha(disabledEngine.zeroedRefId)) {
     issue(issues, 'evidence-ref-missing', 'controls.disabledEngine');
+  } else if (!disabledEngineBound(artifactsBySha.get(disabledEngine.positiveRefId),
+    artifactsBySha.get(disabledEngine.zeroedRefId), attributedEngines, correlationRefs, WORKLOADS)) {
+    issue(issues, 'evidence-record-invalid', 'controls.disabledEngine');
   }
   const forcedFallback = isPlainObject(controls.forcedFallback) ? controls.forcedFallback : null;
   if (!forcedFallback) {
     issue(issues, 'control-missing', 'controls.forcedFallback');
   } else if (forcedFallback.status !== 'executed') {
     issue(issues, 'control-not-executed', 'controls.forcedFallback');
-  } else if (!resolveSha(forcedFallback.refId)) {
-    issue(issues, 'evidence-ref-missing', 'controls.forcedFallback.refId');
+  } else {
+    verifyOutcome(forcedFallback.refId, 'controls.forcedFallback.refId', raw => matchesFields(raw, {
+      recordType: 'forced-fallback', forcedOff: true, hybridCounterDelta: 0, hybridDisplayed: false,
+    }) && isId(raw.correlationRef));
   }
   const corruptedInput = isPlainObject(controls.corruptedInput) ? controls.corruptedInput : null;
   if (!corruptedInput) {
@@ -336,11 +349,13 @@ export function validateMeasureReport(report, options = {}) {
     issue(issues, 'negative-control-undetected', 'controls.corruptedInput');
   } else if (corruptedInput.status !== 'detected') {
     issue(issues, 'control-not-executed', 'controls.corruptedInput');
-  } else if (!resolveSha(corruptedInput.refId)) {
-    issue(issues, 'evidence-ref-missing', 'controls.corruptedInput.refId');
+  } else {
+    verifyOutcome(corruptedInput.refId, 'controls.corruptedInput.refId', raw => matchesFields(raw, {
+      recordType: 'vprobe-negative-control', arm: 'int4corrupt', outcome: 'fail',
+    }) && Number.isFinite(raw.maxAbs) && raw.maxAbs > 0.05);
   }
   const canaries = isPlainObject(controls.canaries) ? controls.canaries : null;
-  for (const name of ['cutHiddenStatePerturbation', 'kvSuffixCorruption', 'headInputCorruption']) {
+  for (const name of CANARIES) {
     if (!canaries || !(name in canaries)) {
       issue(issues, 'canary-missing', `controls.canaries.${name}`);
     } else {
@@ -348,45 +363,36 @@ export function validateMeasureReport(report, options = {}) {
       const status = isPlainObject(entry) ? entry.status : entry;
       if (status !== 'detected') {
         issue(issues, 'canary-undetected', `controls.canaries.${name}`);
-      } else if (!isPlainObject(entry) || !resolveSha(entry.refId)) {
-        issue(issues, 'evidence-ref-missing', `controls.canaries.${name}.refId`);
+      } else {
+        verifyOutcome(entry?.refId, `controls.canaries.${name}.refId`, raw =>
+          canaryDetected(raw, name) && raw.modelSha256 === model.fileSha256);
       }
     }
   }
 
   const correctness = isPlainObject(report.correctness) ? report.correctness : {};
   const checks = isPlainObject(correctness.checks) ? correctness.checks : {};
-  const checkEntryValid = (entry) => isPlainObject(entry) && entry.status === 'pass'
-    && resolveSha(entry.refId);
   const greedy = isPlainObject(checks.greedyNextToken) ? checks.greedyNextToken : null;
   if (greedy && greedy.promptSource === 'fixture') {
     issue(issues, 'correctness-fixture-prompts', 'correctness.checks.greedyNextToken.promptSource');
   } else if (!greedy || greedy.promptSource !== 'tokenizer-reference') {
     issue(issues, 'correctness-check-missing', 'correctness.checks.greedyNextToken.promptSource');
   }
-  if (greedy && greedy.status === 'pass' && !resolveSha(greedy.refId)) {
-    issue(issues, 'evidence-ref-missing', 'correctness.checks.greedyNextToken.refId');
-  }
-  for (const name of ['cutIntermediate', 'kvSuffix', 'logits', 'fullBlock']) {
-    if (!(name in checks)) {
-      issue(issues, 'correctness-check-missing', `correctness.checks.${name}`);
-    } else if (!isPlainObject(checks[name]) || checks[name].status !== 'pass') {
-      issue(issues, 'correctness-check-missing', `correctness.checks.${name}`);
-    } else if (!resolveSha(checks[name].refId)) {
-      issue(issues, 'evidence-ref-missing', `correctness.checks.${name}.refId`);
-    }
-  }
-
+  const reference = isPlainObject(correctness.reference) ? correctness.reference : null;
   const freeze = isPlainObject(correctness.toleranceFreeze) ? correctness.toleranceFreeze : null;
-  let freezeGrounded = false;
   if (!freeze) {
     issue(issues, 'tolerance-freeze-missing', 'correctness.toleranceFreeze');
   } else {
-    const frozenMs = Date.parse(freeze.frozenAt);
-    const heldOutMs = Date.parse(correctness.heldOutFirstDeviceAt);
-    const artifactOk = resolveArtifact(freeze.artifactRef, freeze.sha256);
+    const frozenMs = typeof freeze.frozenAt === 'string' ? Date.parse(freeze.frozenAt) : NaN;
+    const heldOutMs = typeof correctness.heldOutFirstDeviceAt === 'string'
+      ? Date.parse(correctness.heldOutFirstDeviceAt) : NaN;
+    const artifact = artifactsByPath.get(freeze.artifactRef);
+    const artifactOk = artifact?.sha256 === freeze.sha256 && matchesFields(artifact?.artifact, {
+      recordType: 'tolerance-freeze', frozenAt: freeze.frozenAt, inputPromptIds: freeze.inputPromptIds,
+      tolerances: freeze.tolerances, refGrounding: freeze.refGrounding,
+    });
     const freezeIds = Array.isArray(freeze.inputPromptIds)
-      ? freeze.inputPromptIds.filter((id) => typeof id === 'string' && id !== '') : [];
+      ? freeze.inputPromptIds.filter(isId) : [];
     const toleranceValid = (family) => {
       const tolerance = freeze.tolerances?.fp16?.[family];
       return isPlainObject(tolerance)
@@ -394,18 +400,30 @@ export function validateMeasureReport(report, options = {}) {
         && Number.isFinite(tolerance.rtol) && tolerance.rtol >= 0;
     };
     const groundedRefs = freeze.refGrounding?.referenceRunRefs;
+    const groundedShas = freeze.refGrounding?.referenceRunSha256s;
+    const covered = new Set();
     const groundingOk = Array.isArray(groundedRefs) && groundedRefs.length > 0
-      && groundedRefs.every((path) => resolvePath(path));
+      && Array.isArray(groundedShas) && groundedShas.length === groundedRefs.length
+      && new Set(groundedRefs).size === groundedRefs.length
+      && groundedRefs.every((path, i) => {
+        const source = artifactsByPath.get(path);
+        const raw = source?.artifact;
+        if (!source || source.sha256 !== groundedShas[i] || !matchesFields(raw, {
+          recordType: 'independent-reference', id: reference?.id, independent: true, modelSha256: model.fileSha256,
+        }) || !Array.isArray(raw.promptIds) || raw.promptIds.length === 0
+          || !raw.promptIds.every(id => freezeIds.includes(id))
+          || !(typeof raw.recordedAt === 'string' && Date.parse(raw.recordedAt) <= frozenMs)) return false;
+        for (const id of raw.promptIds) covered.add(id);
+        return true;
+      }) && covered.size === freezeIds.length;
     const familiesOk = ['fullBlock', 'cut', 'kv', 'logits'].every(toleranceValid);
     if (!Number.isFinite(frozenMs) || !Number.isFinite(heldOutMs) || !artifactOk
-      || freezeIds.length === 0 || !familiesOk || !groundingOk) {
+      || freezeIds.length === 0 || freezeIds.length !== freeze.inputPromptIds.length
+      || new Set(freezeIds).size !== freezeIds.length || !familiesOk || !groundingOk) {
       issue(issues, 'tolerance-ungrounded', 'correctness.toleranceFreeze');
-    } else {
-      freezeGrounded = true;
     }
     if (Number.isFinite(frozenMs) && Number.isFinite(heldOutMs) && frozenMs >= heldOutMs) {
       issue(issues, 'tolerance-freeze-after-device', 'correctness.toleranceFreeze.frozenAt');
-      freezeGrounded = false;
     }
     const greedyIds = new Set(greedy && Array.isArray(greedy.promptIds) ? greedy.promptIds : []);
     const confirmationPromptIds = new Set(
@@ -415,26 +433,46 @@ export function validateMeasureReport(report, options = {}) {
     );
     if (freezeIds.some((id) => greedyIds.has(id) || confirmationPromptIds.has(id))) {
       issue(issues, 'tolerance-input-overlap', 'correctness.toleranceFreeze.inputPromptIds');
-      freezeGrounded = false;
     }
   }
-  const reference = isPlainObject(correctness.reference) ? correctness.reference : null;
-  if (!reference || reference.independent !== true
-    || typeof reference.id !== 'string' || reference.id === '') {
+  if (!reference || reference.independent !== true || !isId(reference.id)) {
     issue(issues, 'reference-not-independent', 'correctness.reference');
-  } else if (!resolveSha(reference.refId)) {
-    issue(issues, 'evidence-ref-missing', 'correctness.reference.refId');
+  } else {
+    verifyOutcome(reference.refId, 'correctness.reference.refId', raw => matchesFields(raw, {
+      recordType: 'independent-reference', id: reference.id, independent: true, modelSha256: model.fileSha256,
+    }));
   }
-  const correctnessValid = freezeGrounded
-    && reference !== null && reference.independent === true
-    && typeof reference.id === 'string' && reference.id !== ''
-    && resolveSha(reference.refId)
-    && checkEntryValid(checks.cutIntermediate) && checkEntryValid(checks.kvSuffix)
-    && checkEntryValid(checks.logits) && checkEntryValid(checks.fullBlock)
-    && greedy !== null && greedy.status === 'pass' && resolveSha(greedy.refId)
-    && greedy.promptSource === 'tokenizer-reference'
-    && Number.isInteger(greedy.exactCount) && Number.isInteger(greedy.total)
-    && greedy.total > 0 && greedy.exactCount === greedy.total;
+  let firstCheckAt = Infinity;
+  let lastCheckAt = -Infinity;
+  for (const name of [...Object.keys(CORRECTNESS_TAPS), 'greedyNextToken']) {
+    const entry = checks[name];
+    const field = `correctness.checks.${name}`;
+    if (!isPlainObject(entry) || entry.status !== 'pass') {
+      issue(issues, 'correctness-check-missing', field);
+      continue;
+    }
+    verifyOutcome(entry.refId, `${field}.refId`, raw => {
+      if (!matchesFields(raw, {recordType: 'correctness-check', name, modelSha256: model.fileSha256,
+        referenceId: reference?.id, toleranceSha256: freeze?.sha256})) return false;
+      const checkedAt = typeof raw.startedAt === 'string' ? Date.parse(raw.startedAt) : NaN;
+      if (!Number.isFinite(checkedAt)) return false;
+      firstCheckAt = Math.min(firstCheckAt, checkedAt);
+      lastCheckAt = Math.max(lastCheckAt, checkedAt);
+      if (name !== 'greedyNextToken') {
+        return raw.tap === CORRECTNESS_TAPS[name] && positiveSafeInteger(raw.comparedElements)
+          && Number.isFinite(raw.maxRatio) && raw.maxRatio >= 0 && raw.maxRatio <= 1;
+      }
+      return matchesFields(raw, {promptSource: 'tokenizer-reference', promptIds: entry.promptIds,
+        exactCount: entry.exactCount, total: entry.total})
+        && positiveSafeInteger(raw.total) && raw.total === raw.exactCount
+        && Array.isArray(raw.promptIds) && raw.promptIds.length === raw.total
+        && raw.promptIds.every(isId) && new Set(raw.promptIds).size === raw.total;
+    });
+  }
+  if (typeof correctness.heldOutFirstDeviceAt !== 'string'
+    || firstCheckAt !== Date.parse(correctness.heldOutFirstDeviceAt)) {
+    issue(issues, 'tolerance-ungrounded', 'correctness.heldOutFirstDeviceAt');
+  }
 
   const declaredWorkloads = Array.isArray(report.workloads) ? report.workloads : [];
   for (const canonical of WORKLOADS) {
@@ -504,9 +542,53 @@ export function validateMeasureReport(report, options = {}) {
     issue(issues, 'preregistration-invalid', `${preregField}.sessionIds`);
   }
 
+  const frozenComparison = verifiedPreregistration?.comparison;
+  const arms = confirmationDesign.arms;
+  const configurationHashes = new Map();
+  if (isPlainObject(verifiedPreregistration)) {
+    if (!isPlainObject(arms?.split) || !isPlainObject(arms?.control)
+      || !isId(arms.split.id) || !isId(arms.control.id) || arms.split.id === arms.control.id
+      || !GRAMMAR_ENGINES.includes(arms.control.engine)
+      || !matchesFields(frozenComparison, {model, placement, git, browser, arms})) {
+      issue(issues, 'preregistration-invalid', `${preregField}.comparison`);
+    } else {
+      for (const arm of ['split', 'control']) {
+        configurationHashes.set(arm, configurationSha256({
+          model, git, browser, arm, settings: arms[arm], ...(arm === 'split' ? {placement} : {}),
+        }));
+      }
+    }
+  }
+  const schedule = verifiedPreregistration?.schedule;
+  const scheduledGroups = new Map();
+  const scheduledPairIds = new Set();
+  const scheduledSources = new Set();
+  if (isPlainObject(verifiedPreregistration)) {
+    const scheduleValid = Array.isArray(schedule) && schedule.length / (2 * WORKLOADS.length) === plannedPairs
+      && schedule.every(entry => {
+        const {sessionId, workloadId, pairId, promptId, splitSourceRecordId, controlSourceRecordId} = entry ?? {};
+        const workload = declaredWorkloads.find(w => w?.id === workloadId);
+        if (!declaredSessionIds.has(sessionId) || !WORKLOADS.some(w => w.id === workloadId)
+          || ![pairId, promptId, splitSourceRecordId, controlSourceRecordId].every(isId)
+          || !Array.isArray(workload?.promptIds) || !workload.promptIds.includes(promptId)
+          || scheduledPairIds.has(pairId) || scheduledSources.has(splitSourceRecordId)
+          || scheduledSources.has(controlSourceRecordId) || splitSourceRecordId === controlSourceRecordId) return false;
+        scheduledPairIds.add(pairId);
+        scheduledSources.add(splitSourceRecordId);
+        scheduledSources.add(controlSourceRecordId);
+        const key = `${sessionId}::${workloadId}`;
+        if (!scheduledGroups.has(key)) scheduledGroups.set(key, []);
+        scheduledGroups.get(key).push(entry);
+        return true;
+      }) && scheduledGroups.size === 2 * WORKLOADS.length
+      && [...scheduledGroups.values()].every(group => group.length === plannedPairs);
+    if (!scheduleValid) issue(issues, 'preregistration-invalid', `${preregField}.schedule`);
+  }
+
   const runs = Array.isArray(report.runs) ? report.runs : [];
   const seenRunIds = new Set();
   const seenSourceIds = new Set();
+  const reportedConfirmationSources = new Map();
   const seenTuples = new Set();
   const sessionConfirmationPairs = new Map();
   const promptPartitions = new Map();
@@ -532,7 +614,8 @@ export function validateMeasureReport(report, options = {}) {
       seenSourceIds.add(run.sourceRecordId);
       if (resolveSha(run.rawRef)) {
         const raw = recordsBySha.get(run.rawRef)?.get(run.sourceRecordId);
-        if (!raw || raw.sourceRecordId !== run.sourceRecordId) {
+        if (!raw || raw.sourceRecordId !== run.sourceRecordId
+          || (run.partition === 'confirmation' && raw.recordType !== 'timing-run')) {
           issue(issues, 'evidence-ref-missing', `${field}.sourceRecordId`);
         } else {
           for (const key of RAW_RUN_FIELDS) {
@@ -559,17 +642,26 @@ export function validateMeasureReport(report, options = {}) {
       promptPartitions.get(run.promptId).add(run.partition);
     }
     if (run.partition === 'confirmation') {
+      reportedConfirmationSources.set(run.sourceRecordId, run.rawRef);
       if (!declaredSessionIds.has(run.sessionId)) {
         issue(issues, 'confirmation-session-undeclared', `${field}.sessionId`);
       }
       if (!WORKLOADS.some(w => w.id === run.workloadId)) {
         issue(issues, 'workload-mismatch', `${field}.workloadId`);
       }
-      if (!Number.isFinite(run.e2eMs) || !Number.isFinite(run.p95ItlMs)) {
+      if (!isId(run.runId) || !['split', 'control'].includes(run.arm)
+        || run.hostClass !== hostClass || typeof run.startedAt !== 'string'
+        || typeof run.instability !== 'boolean' || typeof run.memoryPressure !== 'boolean'
+        || !Number.isFinite(run.e2eMs) || run.e2eMs <= 0
+        || !Number.isFinite(run.p95ItlMs) || run.p95ItlMs < 0) {
         issue(issues, 'invalid-run', field);
       }
       if (run.arm === 'control' && Number.isFinite(run.p95ItlMs) && run.p95ItlMs <= 0) {
         issue(issues, 'invalid-run', field);
+      }
+      if (!configurationHashes.has(run.arm) || run.configurationSha256 !== configurationHashes.get(run.arm)
+        || run.preregistrationSha256 !== prereg?.sha256) {
+        issue(issues, 'preregistration-invalid', `${field}.configurationSha256`);
       }
       if (typeof run.startedAt === 'string') {
         const startedMs = Date.parse(run.startedAt);
@@ -592,9 +684,25 @@ export function validateMeasureReport(report, options = {}) {
         }
         sessionConfirmationPairs.get(sessionWorkloadKey).add(run.pairId);
       }
+    } else if (declaredSessionIds.has(run.sessionId)) {
+      issue(issues, 'confirmation-sessions-invalid', `${field}.sessionId`);
     }
   }
 
+  for (const [sha, records] of recordsBySha) {
+    for (const [id, raw] of records) {
+      if (raw === null && !seenSourceIds.has(id)) {
+        issue(issues, 'evidence-record-invalid', 'runs.sourceRecordId');
+      } else if (raw?.recordType === 'timing-run' && raw.partition === 'confirmation'
+        && raw.preregistrationSha256 === prereg?.sha256
+        && reportedConfirmationSources.get(raw.sourceRecordId) !== sha) {
+        issue(issues, 'preregistration-invalid', 'runs.unreportedConfirmation');
+      }
+    }
+  }
+  if (earliestConfirmationMs !== null && earliestConfirmationMs <= lastCheckAt) {
+    issue(issues, 'invalid-run', 'runs.startedAt');
+  }
   for (const partitions of promptPartitions.values()) {
     if (partitions.size > 1) {
       issue(issues, 'partition-mixing', 'runs.promptId');
@@ -620,7 +728,7 @@ export function validateMeasureReport(report, options = {}) {
     if (confirmation.length === 0) continue;
     const splits = confirmation.filter((r) => r.arm === 'split');
     const controlRuns = confirmation.filter((r) => r.arm === 'control');
-    if (splits.length !== 1 || controlRuns.length !== 1) {
+    if (confirmation.length !== 2 || splits.length !== 1 || controlRuns.length !== 1) {
       issue(issues, 'pair-incomplete', 'runs.pairId');
       continue;
     }
@@ -643,7 +751,10 @@ export function validateMeasureReport(report, options = {}) {
     const key = `${split.sessionId}::${split.workloadId}`;
     if (!patternsBySessionWorkload.has(key)) patternsBySessionWorkload.set(key, []);
     patternsBySessionWorkload.get(key).push({
-      startedMs: Math.min(splitMs, controlMs), orderPattern: split.orderPattern,
+      startedMs: Math.min(splitMs, controlMs), laterArmMs: Math.max(splitMs, controlMs),
+      orderPattern: split.orderPattern,
+      pairId: split.pairId, promptId: split.promptId,
+      splitSourceRecordId: split.sourceRecordId, controlSourceRecordId: control.sourceRecordId,
     });
   }
   if (crossFamilyPooling) {
@@ -688,7 +799,7 @@ export function validateMeasureReport(report, options = {}) {
   // Complete session × workload groups must match the frozen shuffle.
   // An incomplete group cannot establish a decision at an altered sample size.
   // Missing, unparsable or equal startedAt values make chronology unknowable.
-  for (const entries of patternsBySessionWorkload.values()) {
+  for (const [key, entries] of patternsBySessionWorkload) {
     const stamps = entries.map((entry) => entry.startedMs);
     if (stamps.some((ms) => !Number.isFinite(ms))
       || new Set(stamps).size !== stamps.length) {
@@ -698,10 +809,18 @@ export function validateMeasureReport(report, options = {}) {
     if (frozenSeed === null || entries.length !== plannedPairs) continue;
     const ordered = entries.sort((a, b) => a.startedMs - b.startedMs);
     const expected = expectedOrderSequence(frozenSeed, plannedPairs);
+    const frozenGroup = scheduledGroups.get(key);
     ordered.forEach((entry, index) => {
+      if (index > 0 && entry.startedMs <= ordered[index - 1].laterArmMs) {
+        issue(issues, 'invalid-run', 'runs.startedAt');
+      }
       if (entry.orderPattern !== expected[index]) {
         issue(issues, 'order-unbalanced', 'runs.orderPattern');
       }
+      if (!matchesFields(frozenGroup?.[index], {
+        pairId: entry.pairId, promptId: entry.promptId, splitSourceRecordId: entry.splitSourceRecordId,
+        controlSourceRecordId: entry.controlSourceRecordId,
+      })) issue(issues, 'preregistration-invalid', `${preregField}.schedule`);
     });
   }
 
@@ -746,13 +865,16 @@ export function validateMeasureReport(report, options = {}) {
     if (block !== undefined && !refsResolvable(block)) {
       issue(issues, 'evidence-ref-missing', name);
     }
-    if (isPlainObject(block) && block.fusedBlockRef !== undefined
-      && !resolveSha(block.fusedBlockRef)) {
-      issue(issues, 'evidence-ref-missing', `${name}.fusedBlockRef`);
+    if (!refsResolvable(block)) continue;
+    if (name === 'overlapEvidence') {
+      verifyOutcome(block.fusedBlockRef, `${name}.fusedBlockRef`, fused =>
+        overlapBound(artifactsBySha.get(block.rawRefs[0]), fused));
+    } else {
+      verifyOutcome(block.rawRefs[0], name, raw =>
+        name === 'capacityEvidence' ? capacityBound(raw, block, model) : offlineBound(raw));
     }
   }
 
-  const targetEvidence = evidenceClass === 'target' && hostClass === 'target-265u';
   // All structural/evidence issues (underfill included) are computed before
   // any verdict. Check every cell of the frozen cohort, including empty ones.
   if (targetEvidence && plannedPairs !== null) {
@@ -767,7 +889,20 @@ export function validateMeasureReport(report, options = {}) {
       }
     }
   }
-  const prerequisitesPass = targetEvidence && correctnessValid && issues.length === 0;
+  let combined;
+  if (targetEvidence && plannedPairs !== null) {
+    computedVerdicts.benefit = 'INCONCLUSIVE';
+    // Instability and pressure are outcomes, not exclusions. Other issues
+    // prevent analysis; a rejected analysis must invalidate every claim.
+    if (issues.every(i => i.code === 'run-instability' || i.code === 'memory-pressure-run')) {
+      try {
+        combined = analyzePairs(runs, {seed: frozenSeed, bootstraps: PRACTICAL_RULE.bootstrapResamples}).combined;
+      } catch (error) {
+        issue(issues, error.code ?? 'invalid-run', 'runs');
+      }
+    }
+  }
+  const prerequisitesPass = targetEvidence && issues.length === 0;
   const attributionComplete = cuts !== null && cuts.length > 0
     && attributedEngines.size >= 2
     && [...attributedEngines].every((engine) => telemetryByEngine.has(engine) && physicalByEngine.has(engine))
@@ -801,31 +936,15 @@ export function validateMeasureReport(report, options = {}) {
   }
   const offlineBlock = isPlainObject(report.offlineEvidence) ? report.offlineEvidence : null;
   if (offlineBlock && prerequisitesPass
-    && OFFLINE_SEQUENCE_FIELDS.every((name) => offlineBlock[name] === true)
+    && OFFLINE_EVENTS.every((name) => offlineBlock[name] === true)
     && refsResolvable(offlineBlock)) {
     computedVerdicts.offline = 'PASS';
   }
 
-  if (targetEvidence && plannedPairs !== null) {
-    computedVerdicts.benefit = 'INCONCLUSIVE';
-    // Instability and pressure are prespecified outcomes, not exclusions.
-    // Other invalidating issues prevent a decision from this confirmation.
-    if (issues.every(i => i.code === 'run-instability' || i.code === 'memory-pressure-run')) {
-      let combined;
-      try {
-        combined = analyzePairs(runs, {
-          seed: frozenSeed,
-          bootstraps: PRACTICAL_RULE.bootstrapResamples,
-        }).combined;
-      } catch {
-        // A rejected analysis cannot support a decision.
-      }
-      if (combined === 'pass' && prerequisitesPass && attributionComplete) {
-        computedVerdicts.benefit = 'PASS';
-      } else if (combined === 'fail') {
-        computedVerdicts.benefit = 'FAIL';
-      }
-    }
+  if (combined === 'pass' && prerequisitesPass && attributionComplete) {
+    computedVerdicts.benefit = 'PASS';
+  } else if (combined === 'fail') {
+    computedVerdicts.benefit = 'FAIL';
   }
 
   const declared = isPlainObject(report.verdictsClaimed) ? report.verdictsClaimed : {};

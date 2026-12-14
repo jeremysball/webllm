@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -10,9 +10,18 @@ import {
   validateMeasureReport as validateRaw,
 } from '../tools/measure/contract.mjs';
 import {expectedOrderSequence} from '../tools/measure/analysis.mjs';
+import {configurationSha256} from '../tools/measure/evidence.mjs';
 
 const sha = (c) => c.repeat(64);
 const PREREG_PATH = 'design/preregistration.json';
+const FREEZE_PATH = 'freeze/tolerances.json';
+const extraSha = n => n.toString(16).padStart(64, '0');
+const CHECK_REFS = {cutIntermediate: extraSha(1), kvSuffix: extraSha(2), logits: extraSha(3),
+  fullBlock: extraSha(4), greedyNextToken: sha('c')};
+const OVERLAP_REF = extraSha(5);
+const FUSED_REF = extraSha(6);
+const CAPACITY_REF = extraSha(7);
+const OFFLINE_REF = extraSha(8);
 const FROZEN_PLAN = {frozenAt: '2026-12-13T01:30:00.000Z', plannedPairsPerSession: 12,
   seed: 20261213, sessionIds: ['sess-a', 'sess-b']};
 
@@ -20,13 +29,14 @@ const FROZEN_PLAN = {frozenAt: '2026-12-13T01:30:00.000Z', plannedPairsPerSessio
 // CLI cases verify independent on-disk bytes and test forgery and tampering.
 function validateMeasureReport(report, preregistration = FROZEN_PLAN, collectorOps = fixtureOps()) {
   const records = new Map(report.runs.map(run => [run.sourceRecordId, {...run}]));
+  const artifacts = fixtureArtifacts();
   const verifyFile = (relPath) => {
     const entry = report.provenance.rawRefs.find((ref) => ref.path === relPath);
     return entry ? {sha256: entry.sha256, bytes: entry.bytes,
       records: relPath === 'raw/run-1.ndjson' ? records : relPath.startsWith('raw/ops-')
         ? new Map(attributionRecords(entry.sha256, collectorOps).map(record => [record.sourceRecordId, record]))
         : null,
-      preregistration: relPath === PREREG_PATH ? preregistration : null} : null;
+      artifact: relPath === PREREG_PATH ? preregistration : artifacts.get(entry.sha256)} : null;
   };
   return validateRaw(report, {verifyFile});
 }
@@ -87,14 +97,18 @@ function baseReport() {
         {path: 'raw/canary-cut.json', sha256: sha('9'), bytes: 109},
         {path: 'raw/canary-kv.json', sha256: sha('0'), bytes: 110},
         {path: 'raw/canary-head.json', sha256: sha('d'), bytes: 111},
-        {path: 'freeze/tolerances.json', sha256: sha('f'), bytes: 112},
+        {path: FREEZE_PATH, sha256: sha('f'), bytes: 112},
         {path: PREREG_PATH, sha256: sha('e'), bytes: 113},
         {path: 'raw/ref-logits.json', sha256: sha('b'), bytes: 114},
         {path: 'raw/check-greedy.json', sha256: sha('c'), bytes: 201},
-        {path: 'raw/check-cut.json', sha256: sha('a'), bytes: 202},
-        {path: 'raw/check-kv.json', sha256: sha('a'), bytes: 203},
-        {path: 'raw/check-logits.json', sha256: sha('a'), bytes: 204},
-        {path: 'raw/check-fullblock.json', sha256: sha('a'), bytes: 205},
+        {path: 'raw/check-cut.json', sha256: CHECK_REFS.cutIntermediate, bytes: 202},
+        {path: 'raw/check-kv.json', sha256: CHECK_REFS.kvSuffix, bytes: 203},
+        {path: 'raw/check-logits.json', sha256: CHECK_REFS.logits, bytes: 204},
+        {path: 'raw/check-fullblock.json', sha256: CHECK_REFS.fullBlock, bytes: 205},
+        {path: 'raw/parallel.json', sha256: OVERLAP_REF, bytes: 206},
+        {path: 'raw/fused.json', sha256: FUSED_REF, bytes: 207},
+        {path: 'raw/capacity.json', sha256: CAPACITY_REF, bytes: 208},
+        {path: 'raw/offline.json', sha256: OFFLINE_REF, bytes: 209},
       ]},
     model: {id: 'k2-horizon-0.9b-int4-onnx', format: 'onnx', fileSha256: sha('b'),
       fileBytes: 753487285, tokenizerId: 'k2-horizon', tokenizerSha256: sha('c'),
@@ -115,29 +129,30 @@ function baseReport() {
     },
     correctness: {
       status: 'pass',
-      reference: {id: 'float64-independent-reference', independent: true, refId: sha('a')},
+      reference: {id: 'float64-independent-reference', independent: true, refId: sha('b')},
       heldOutFirstDeviceAt: '2026-12-13T00:00:00.000Z',
       toleranceFreeze: {
-        artifactRef: 'freeze/tolerances.json', sha256: sha('f'),
+        artifactRef: FREEZE_PATH, sha256: sha('f'),
         frozenAt: '2026-12-12T00:00:00.000Z', inputPromptIds: ['tol-w32x64-0'],
         tolerances: {fp16: {normed: {atol: 0.002, rtol: 0.01},
           projectionKv: {atol: 0.004, rtol: 0.01},
           fullBlock: {atol: 0.003, rtol: 0.01}, cut: {atol: 0.003, rtol: 0.01},
           kv: {atol: 0.002, rtol: 0.01}, logits: {atol: 0.005, rtol: 0.02}}},
-        refGrounding: {referenceRunRefs: ['raw/ref-logits.json']},
+        refGrounding: {referenceRunRefs: ['raw/ref-logits.json'], referenceRunSha256s: [sha('b')]},
       },
       checks: {
-        cutIntermediate: {status: 'pass', refId: sha('a')},
-        kvSuffix: {status: 'pass', refId: sha('a')},
-        logits: {status: 'pass', refId: sha('a')},
-        fullBlock: {status: 'pass', refId: sha('a')},
+        cutIntermediate: {status: 'pass', refId: CHECK_REFS.cutIntermediate},
+        kvSuffix: {status: 'pass', refId: CHECK_REFS.kvSuffix},
+        logits: {status: 'pass', refId: CHECK_REFS.logits},
+        fullBlock: {status: 'pass', refId: CHECK_REFS.fullBlock},
         greedyNextToken: {status: 'pass', refId: sha('c'), promptIds: ['corr-0'],
-          promptSource: 'tokenizer-reference', exactCount: 4, total: 4}},
+          promptSource: 'tokenizer-reference', exactCount: 1, total: 1}},
     },
-    workloads: WORKLOADS.map((w) => ({...w, promptIds: [`pilot-${w.id}-0`]})),
+    workloads: WORKLOADS.map((w) => ({...w, promptIds: [`pilot-${w.id}-0`, `confirmation-${w.id}-0`]})),
     design: {
       seed: 20261213, warmups: 2, pilot: {pairs: 5},
       confirmation: {
+        arms: {split: {id: 'npu-igpu', runtime: 'webnn'}, control: {id: 'igpu-unsplit', engine: 'igpu', runtime: 'webnn'}},
         sessions: [{sessionId: 'sess-a', fresh: true}, {sessionId: 'sess-b', fresh: true}],
         preregistration: {artifactRef: PREREG_PATH, sha256: sha('e'),
           frozenAt: FROZEN_PLAN.frozenAt, plannedPairsPerSession: FROZEN_PLAN.plannedPairsPerSession},
@@ -163,6 +178,60 @@ function baseReport() {
   };
 }
 
+function fixtureArtifacts(freezeSha = sha('f'), referenceSha = sha('b')) {
+  const {model, correctness} = baseReport();
+  const {artifactRef, sha256, ...freeze} = correctness.toleranceFreeze;
+  freeze.refGrounding.referenceRunSha256s = [referenceSha];
+  const modelSha256 = model.fileSha256;
+  const disabled = {recordType: 'disabled-engine', engine: 'npu', workloadId: 'w32x64',
+    promptId: 'disabled-engine-prompt'};
+  const capacityArm = {modelId: 'k2-horizon-7b', modelSha256: sha('e'),
+    contextTokens: 4096, modelBytes: 5_592_217_984,
+    workloadRef: 'w3968x128', precision: model.precision};
+  const artifacts = new Map([
+    [sha('5'), {...disabled, enabled: true, substantiveCount: 12, correlationRef: 'answer-run-1'}],
+    [sha('6'), {...disabled, enabled: false, substantiveCount: 0, correlationRef: 'disabled-answer',
+      hybridLabel: false, outcome: 'correct-single-engine'}],
+    [sha('7'), {recordType: 'forced-fallback', forcedOff: true, hybridCounterDelta: 0,
+      hybridDisplayed: false, correlationRef: 'fallback-answer'}],
+    [sha('8'), {recordType: 'vprobe-negative-control', arm: 'int4corrupt', maxAbs: 0.2, outcome: 'fail'}],
+    [sha('9'), {recordType: 'provenance-canary', name: 'cutHiddenStatePerturbation', modelSha256,
+      outputChanged: true, referencePredictionMatched: true}],
+    [sha('0'), {recordType: 'provenance-canary', name: 'kvSuffixCorruption', modelSha256,
+      injectedLayer: 2, detectedLayer: 2, injectedIndex: 13, detectedIndex: 13}],
+    [sha('d'), {recordType: 'provenance-canary', name: 'headInputCorruption', modelSha256,
+      headMismatchDetected: true}],
+    [sha('f'), {...freeze, recordType: 'tolerance-freeze'}],
+    [sha('b'), {recordType: 'independent-reference', id: correctness.reference.id, independent: true,
+      modelSha256, promptIds: freeze.inputPromptIds, recordedAt: '2026-12-11T00:00:00.000Z'}],
+    [OVERLAP_REF, {recordType: 'parallel-projections', comparisonId: 'projection-test', completionPoint: 'readback',
+      projections: [{engine: 'npu', startMs: 1, endMs: 3, joinMs: 4},
+        {engine: 'igpu', startMs: 2, endMs: 4, joinMs: 5}], completedMs: 6}],
+    [FUSED_REF, {recordType: 'fused-block', comparisonId: 'projection-test', completionPoint: 'readback',
+      synchronized: true, elapsedMs: 7}],
+    [CAPACITY_REF, {recordType: 'capacity-comparison',
+      split: {...capacityArm, configurationSha256: sha('1'), outcome: 'completed', tokensPerSec: 42},
+      bestSingle: {...capacityArm, configurationSha256: sha('2'), outcome: 'capacity-limited'}}],
+    [OFFLINE_REF, {recordType: 'offline-sequence', events: [
+      'provisioned', 'browserClosed', 'disconnected', 'networkDisabled', 'relaunchedViaEntry',
+      'localModelUsed', 'promptAnswered', 'followUpSameConversation', 'stopped', 'freshConversation',
+    ], postDisconnectRequests: [{url: '/app', source: 'same-origin-service-worker', required: true}]}],
+  ]);
+  for (const [name, tap] of Object.entries({cutIntermediate: 'cut', kvSuffix: 'kv', logits: 'logits',
+    fullBlock: 'fullBlock', greedyNextToken: null})) {
+    const {promptSource, promptIds, exactCount, total} = correctness.checks[name];
+    artifacts.set(CHECK_REFS[name], {recordType: 'correctness-check', name, modelSha256,
+      referenceId: correctness.reference.id, toleranceSha256: freezeSha, startedAt: correctness.heldOutFirstDeviceAt,
+      ...(tap ? {tap, comparedElements: 32, maxRatio: 0.5} : {promptSource, promptIds, exactCount, total})});
+  }
+  return artifacts;
+}
+
+function comparisonSettings() {
+  const {model, placement, git, browser, design} = baseReport();
+  return {model, placement, git, browser, arms: design.confirmation.arms};
+}
+
 function codes(report) {
   return validateMeasureReport(report).issues.map((issue) => issue.code);
 }
@@ -170,6 +239,13 @@ function codes(report) {
 function makeRuns({sessionId, pairs, ratio, p95Ratio = 1, family = 'onnx', startMinute = 120,
   workloadId = 'w32x64', partition = 'confirmation'}) {
   const runs = [];
+  const {model, placement, git, browser, arms} = comparisonSettings();
+  const armFields = arm => ({recordType: 'timing-run',
+    ...(partition === 'confirmation' ? {preregistrationSha256: sha('e'), hostClass: 'target-265u',
+      configurationSha256: configurationSha256({
+        model, git, browser, arm, settings: arms[arm], ...(arm === 'split' ? {placement} : {}),
+      })} : {})});
+  const rawFields = {control: armFields('control'), split: armFields('split')};
   const sequence = expectedOrderSequence(20261213, pairs);
   for (let i = 0; i < pairs; i += 1) {
     const pairId = `${sessionId}-${partition}-${workloadId}-pair-${i}`;
@@ -179,14 +255,14 @@ function makeRuns({sessionId, pairs, ratio, p95Ratio = 1, family = 'onnx', start
     const secondAt = new Date(firstMs + 30000).toISOString();
     const r = typeof ratio === 'function' ? ratio(i) : ratio;
     runs.push(
-      {runId: `${pairId}-control`, pairId, sessionId, partition,
+      {...rawFields.control, runId: `${pairId}-control`, pairId, sessionId, partition,
         arm: 'control', family, promptId: `${partition}-${workloadId}-0`, workloadId,
         rawRef: sha('a'), sourceRecordId: `${pairId}-control-src`,
         orderPattern, phaseKind: 'warm', synchronized: true, e2eMs: 1000,
         p95ItlMs: 50, ttftMs: 100, startedAt: orderPattern === 'AB' ? secondAt : firstAt,
         instability: false, memoryPressure: false,
         thermalState: 'recorded', prefixReuseDisabled: true},
-      {runId: `${pairId}-split`, pairId, sessionId, partition,
+      {...rawFields.split, runId: `${pairId}-split`, pairId, sessionId, partition,
         arm: 'split', family, promptId: `${partition}-${workloadId}-0`, workloadId,
         rawRef: sha('a'), sourceRecordId: `${pairId}-split-src`,
         orderPattern, phaseKind: 'warm', synchronized: true, e2eMs: 1000 * r,
@@ -398,7 +474,9 @@ test('logits/full-block tolerances without held-out reference grounding are refu
   delete invented.correctness.toleranceFreeze.refGrounding;
   assert.ok(codes(invented).includes('tolerance-ungrounded'));
   const grounded = baseReport();
-  grounded.correctness.toleranceFreeze.refGrounding = {referenceRunRefs: ['raw/ref-logits.json']};
+  grounded.correctness.toleranceFreeze.refGrounding = {
+    referenceRunRefs: ['raw/ref-logits.json'], referenceRunSha256s: [sha('b')],
+  };
   assert.equal(codes(grounded).includes('tolerance-ungrounded'), false);
   const empty = baseReport();
   empty.correctness.toleranceFreeze = {};
@@ -451,7 +529,7 @@ test('heterogeneous PASS needs correlated telemetry plus physical counters, not 
 test('optional verdict evidence needs resolvable raw refs, not self-certified booleans', () => {
   const flags = {parallelProjectionsExecuted: true, joinsMeasured: true, commonCompletion: true};
   const valid = targetReport(winRuns());
-  valid.overlapEvidence = {...flags, fusedBlockRef: sha('a'), rawRefs: [sha('a')]};
+  valid.overlapEvidence = {...flags, fusedBlockRef: FUSED_REF, rawRefs: [OVERLAP_REF]};
   assert.equal(validateMeasureReport(valid).computedVerdicts.overlap, 'PASS');
 
   const bogus = targetReport(makeRuns({sessionId: 'sess-a', pairs: 6, ratio: 0.8, startMinute: 120}));
@@ -488,20 +566,33 @@ test('mechanics fixture prompts cannot support greedy-token correctness', () => 
 
 function realify(report, dir) {
   const remap = new Map();
-  for (const entry of report.provenance.rawRefs) {
-    const content = entry.path === 'raw/run-1.ndjson'
-      ? report.runs.map(({rawRef, runId, ...record}) => JSON.stringify(record) + '\n').join('') || '\n'
-      : entry.path === PREREG_PATH ? `${JSON.stringify(FROZEN_PLAN)}\n`
-        : entry.path.startsWith('raw/ops-')
-          ? attributionRecords(entry.sha256).map(record => JSON.stringify(record) + '\n').join('')
-          : `fixture:${entry.path}\n`;
+  const save = (entry, content) => {
     const full = join(dir, entry.path);
     mkdirSync(dirname(full), {recursive: true});
     writeFileSync(full, content);
     const fresh = createHash('sha256').update(content).digest('hex');
-    if (!remap.has(entry.sha256)) remap.set(entry.sha256, fresh);
+    remap.set(entry.sha256, fresh);
     entry.sha256 = fresh;
     entry.bytes = Buffer.byteLength(content);
+    return fresh;
+  };
+  const saveJson = (path, artifact) => save(report.provenance.rawRefs.find(ref => ref.path === path),
+    `${JSON.stringify(artifact)}\n`);
+  const planSha = saveJson(PREREG_PATH, FROZEN_PLAN);
+  const referenceSha = saveJson('raw/ref-logits.json', fixtureArtifacts().get(sha('b')));
+  const freezeSha = saveJson(FREEZE_PATH, fixtureArtifacts(undefined, referenceSha).get(sha('f')));
+  const artifacts = fixtureArtifacts(freezeSha, referenceSha);
+  for (const entry of report.provenance.rawRefs) {
+    if ([PREREG_PATH, FREEZE_PATH, 'raw/ref-logits.json'].includes(entry.path)) continue;
+    const content = entry.path === 'raw/run-1.ndjson'
+      ? report.runs.map(({rawRef, runId, ...record}) => {
+        if (record.partition === 'confirmation') record.preregistrationSha256 = planSha;
+        return `${JSON.stringify(record)}\n`;
+      }).join('') || '\n'
+      : entry.path.startsWith('raw/ops-')
+        ? attributionRecords(entry.sha256).map(record => `${JSON.stringify(record)}\n`).join('')
+        : `${JSON.stringify(artifacts.get(entry.sha256))}\n`;
+    save(entry, content);
   }
   const swap = (value) => remap.get(value) ?? value;
   for (const op of report.ops) op.evidence.refId = swap(op.evidence.refId);
@@ -511,13 +602,23 @@ function realify(report, dir) {
   report.controls.corruptedInput.refId = swap(report.controls.corruptedInput.refId);
   for (const entry of Object.values(report.controls.canaries)) entry.refId = swap(entry.refId);
   report.correctness.toleranceFreeze.sha256 = swap(report.correctness.toleranceFreeze.sha256);
+  report.correctness.toleranceFreeze.refGrounding.referenceRunSha256s =
+    report.correctness.toleranceFreeze.refGrounding.referenceRunSha256s.map(swap);
   report.design.confirmation.preregistration.sha256 =
     swap(report.design.confirmation.preregistration.sha256);
   for (const entry of Object.values(report.correctness.checks)) {
     if (entry !== null && typeof entry === 'object') entry.refId = swap(entry.refId);
   }
   report.correctness.reference.refId = swap(report.correctness.reference.refId);
-  for (const run of report.runs) run.rawRef = swap(run.rawRef);
+  for (const run of report.runs) {
+    run.rawRef = swap(run.rawRef);
+    if (run.partition === 'confirmation') run.preregistrationSha256 = planSha;
+  }
+  for (const block of [report.overlapEvidence, report.offlineEvidence, report.capacityEvidence]) {
+    if (!block) continue;
+    block.rawRefs = block.rawRefs.map(swap);
+    if (block.fusedBlockRef) block.fusedBlockRef = swap(block.fusedBlockRef);
+  }
   return report;
 }
 
@@ -549,12 +650,14 @@ test('validate-report CLI verifies real files: matching hashes pass, a tampered 
     const cli = new URL('../tools/measure/validate-report.mjs', import.meta.url).pathname;
     const runs = winRuns();
     const reportPath = join(dir, 'report.json');
-    writeFileSync(reportPath, JSON.stringify(realify(targetReport(runs), dir)));
+    const report = targetReport(runs);
+    addOptionalEvidence(report);
+    writeFileSync(reportPath, JSON.stringify(realify(report, dir)));
     const runCli = () => spawnSync(process.execPath, [cli, reportPath], {encoding: 'utf8'});
     const good = runCli();
     assert.equal(good.status, 0, good.stderr);
     assert.equal(JSON.parse(good.stdout).computedVerdicts.benefit, 'PASS');
-    assert.equal(JSON.parse(good.stdout).computedVerdicts.heterogeneous, 'PASS');
+    assert.deepEqual(Object.values(JSON.parse(good.stdout).computedVerdicts), Array(6).fill('PASS'));
 
     writeFileSync(join(dir, 'raw/ops-head.ndjson'), 'tampered\n');
     const tampered = runCli();
@@ -563,6 +666,86 @@ test('validate-report CLI verifies real files: matching hashes pass, a tampered 
     assert.ok(parsed.issues.some((i) => i.code === 'evidence-ref-missing'));
     assert.notEqual(parsed.computedVerdicts.benefit, 'PASS');
     assert.notEqual(parsed.computedVerdicts.heterogeneous, 'PASS');
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('collector bytes with fresh valid hashes still reject contradictory and omitted outcomes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'measure-outcomes-'));
+  try {
+    const cli = new URL('../tools/measure/validate-report.mjs', import.meta.url).pathname;
+    const path = join(dir, 'report.json');
+    const report = targetReport(winRuns());
+    addOptionalEvidence(report);
+    realify(report, dir);
+    const runCli = candidate => {
+      writeFileSync(path, JSON.stringify(candidate));
+      const result = spawnSync(process.execPath, [cli, path], {encoding: 'utf8'});
+      return [result.status, JSON.parse(result.stdout)];
+    };
+    const [status, good] = runCli(report);
+    assert.equal(status, 0, JSON.stringify(good.issues));
+    assert.deepEqual(Object.values(good.computedVerdicts), Array(6).fill('PASS'));
+
+    for (const [file, revise, remap, code] of [
+      ['raw/offline.json', raw => raw.postDisconnectRequests.push({
+        url: 'https://example.invalid/weights', required: true, source: 'external',
+      }), (r, hash) => { r.offlineEvidence.rawRefs[0] = hash; }, 'evidence-record-invalid'],
+      ['raw/parallel.json', raw => { raw.projections[1].startMs = raw.projections[0].endMs; },
+        (r, hash) => { r.overlapEvidence.rawRefs[0] = hash; }, 'evidence-record-invalid'],
+      ['raw/capacity.json', raw => { raw.bestSingle.precision.compute = 'FP32'; },
+        (r, hash) => { r.capacityEvidence.rawRefs[0] = hash; }, 'evidence-record-invalid'],
+      ['raw/capacity.json', raw => {
+        for (const arm of [raw.split, raw.bestSingle]) {
+          arm.contextTokens = 1024;
+          arm.modelBytes = report.model.fileBytes;
+        }
+      }, (r, hash) => {
+        r.capacityEvidence.contextTokens = 1024;
+        r.capacityEvidence.rawRefs[0] = hash;
+      }, 'evidence-record-invalid'],
+      ['raw/check-logits.json', raw => { raw.maxRatio = 1.01; },
+        (r, hash) => { r.correctness.checks.logits.refId = hash; }, 'evidence-record-invalid'],
+      ['raw/ctl-disabled-zero.json', raw => { raw.substantiveCount = 1; },
+        (r, hash) => { r.controls.disabledEngine.zeroedRefId = hash; }, 'evidence-record-invalid'],
+    ]) {
+      const full = join(dir, file);
+      const original = readFileSync(full, 'utf8');
+      const raw = JSON.parse(original);
+      revise(raw);
+      const content = `${JSON.stringify(raw)}\n`;
+      const candidate = structuredClone(report);
+      const entry = candidate.provenance.rawRefs.find(ref => ref.path === file);
+      entry.sha256 = createHash('sha256').update(content).digest('hex');
+      entry.bytes = Buffer.byteLength(content);
+      remap(candidate, entry.sha256);
+      writeFileSync(full, content);
+      const [exit, rejected] = runCli(candidate);
+      assert.equal(exit, 2, file);
+      assert.ok(rejected.issues.some(i => i.code === code), JSON.stringify(rejected.issues));
+      assert.equal(Object.values(rejected.computedVerdicts).filter(v => v === 'PASS').length, 0, file);
+      writeFileSync(full, original);
+    }
+
+    const edited = structuredClone(report);
+    edited.correctness.toleranceFreeze.tolerances.fp16.logits.atol = 99999;
+    const [freezeExit, freezeRejected] = runCli(edited);
+    assert.equal(freezeExit, 2);
+    assert.ok(freezeRejected.issues.some(i => i.code === 'tolerance-ungrounded'));
+
+    const entry = report.provenance.rawRefs.find(ref => ref.path === 'raw/run-1.ndjson');
+    const full = join(dir, entry.path);
+    const original = readFileSync(full, 'utf8');
+    const raw = original.trimEnd().split('\n').map(JSON.parse).find(r => r.partition === 'confirmation');
+    const content = original + JSON.stringify({...raw, sourceRecordId: 'unreported-confirmation'}) + '\n';
+    writeFileSync(full, content);
+    entry.sha256 = createHash('sha256').update(content).digest('hex');
+    entry.bytes = Buffer.byteLength(content);
+    for (const run of report.runs) run.rawRef = entry.sha256;
+    const [exit, rejected] = runCli(report);
+    assert.equal(exit, 2);
+    assert.deepEqual(rejected.issues, [{code: 'preregistration-invalid', field: 'runs.unreportedConfirmation'}]);
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
@@ -696,6 +879,103 @@ test('NaN run timings cannot compute a benefit pass', () => {
   assert.ok(result.issues.some((i) => i.code === 'invalid-run'));
 });
 
+test('additional F1: verified timing or unrelated outcome files cannot certify outcomes', () => {
+  const timing = sha('a');
+  const valid = targetReport(winRuns());
+  addOptionalEvidence(valid);
+  assert.deepEqual(Object.values(validateMeasureReport(valid).computedVerdicts), Array(6).fill('PASS'));
+  for (const [label, mutate] of [
+    ['disabled', r => { r.controls.disabledEngine.zeroedRefId = r.controls.disabledEngine.positiveRefId; }],
+    ['fallback', r => { r.controls.forcedFallback.refId = timing; }],
+    ['corruption', r => { r.controls.corruptedInput.refId = timing; }],
+    ['canary', r => { r.controls.canaries.headInputCorruption.refId = timing; }],
+    ['check', r => { r.correctness.checks.logits.refId = timing; }],
+    ['reference', r => { r.correctness.reference.refId = timing; }],
+    ['offline', r => { r.offlineEvidence.rawRefs = [timing]; }],
+    ['overlap', r => { r.overlapEvidence.fusedBlockRef = timing; }],
+    ['capacity', r => { r.capacityEvidence.achievedSpeedTokensPerSec *= 2; }],
+  ]) {
+    const report = structuredClone(valid);
+    mutate(report);
+    const result = validateMeasureReport(report);
+    assert.equal(result.ok, false, label);
+    assert.equal(Object.values(result.computedVerdicts).filter(v => v === 'PASS').length, 0, label);
+  }
+});
+
+function addOptionalEvidence(report) {
+  report.overlapEvidence = {parallelProjectionsExecuted: true, joinsMeasured: true,
+    commonCompletion: true, fusedBlockRef: FUSED_REF, rawRefs: [OVERLAP_REF]};
+  report.capacityEvidence = {modelId: 'k2-horizon-7b', contextTokens: 4096,
+    completedOnSplit: true, bestSingleCompleted: false, matchedPrecisionModelContext: true,
+    workloadRef: 'w3968x128', achievedSpeedTokensPerSec: 42, rawRefs: [CAPACITY_REF]};
+  report.offlineEvidence = {provisioned: true, browserClosed: true, disconnected: true,
+    relaunchedViaEntry: true, promptAnswered: true, followUpSameConversation: true,
+    stopped: true, freshConversation: true, networkDisabled: true, localModelUsed: true,
+    rawRefs: [OFFLINE_REF]};
+}
+
+test('additional F2: report edits cannot change the verified tolerance freeze', () => {
+  const report = targetReport(winRuns());
+  assert.equal(validateMeasureReport(report).computedVerdicts.benefit, 'PASS');
+  for (const mutate of [
+    f => { f.tolerances.fp16.logits.atol = 99999; },
+    f => { f.inputPromptIds = ['different-input']; },
+    f => { f.frozenAt = '2026-12-11T00:00:00.000Z'; },
+    f => { f.refGrounding.referenceRunSha256s[0] = sha('a'); },
+  ]) {
+    const edited = structuredClone(report);
+    mutate(edited.correctness.toleranceFreeze);
+    assert.ok(codes(edited).includes('tolerance-ungrounded'));
+  }
+});
+
+test('additional F3: confirmation cannot substitute a scheduled sample or selected cut', () => {
+  const report = targetReport(winRuns());
+  assert.equal(validateMeasureReport(report).computedVerdicts.benefit, 'PASS');
+  const {pairId, workloadId, promptId} = report.runs.find(r => r.partition === 'confirmation');
+  for (const field of ['pairId', 'sourceRecordId', 'promptId']) {
+    const replacement = structuredClone(report);
+    replacement.workloads.find(w => w.id === workloadId).promptIds.push(`${promptId}-replacement`);
+    for (const run of replacement.runs.filter(r => r.pairId === pairId)) run[field] += '-replacement';
+    assert.ok(validateMeasureReport(replacement).issues.some(i =>
+      i.code === 'preregistration-invalid' && i.field.endsWith('.schedule')), field);
+  }
+  for (const mutate of [
+    r => { r.placement.cuts[0].afterLayer += 1; },
+    r => { r.design.confirmation.arms.control.engine = 'cpu'; },
+    r => { r.runs.find(row => row.partition === 'confirmation').configurationSha256 = sha('1'); },
+    r => { r.runs.find(row => row.partition === 'confirmation').preregistrationSha256 = sha('1'); },
+  ]) {
+    const changed = structuredClone(report);
+    mutate(changed);
+    assert.ok(codes(changed).includes('preregistration-invalid'));
+  }
+});
+
+test('additional F5: analyzer-rejected collector runs block every PASS', () => {
+  const report = targetReport(winRuns());
+  assert.equal(validateMeasureReport(report).computedVerdicts.igpuNpu, 'PASS');
+  for (const [field, value] of [['e2eMs', -1], ['p95ItlMs', -1], ['runId', 12], ['arm', 'other'],
+    ['instability', undefined], ['memoryPressure', undefined]]) {
+    const broken = structuredClone(report);
+    broken.runs.find(r => r.partition === 'confirmation' && r.arm === 'split')[field] = value;
+    const result = validateMeasureReport(broken);
+    assert.ok(result.issues.some(i => i.code === 'invalid-run'), field);
+    assert.equal(Object.values(result.computedVerdicts).filter(v => v === 'PASS').length, 0, field);
+  }
+});
+
+test('additional F5: an analyzer-only rejection invalidates the report', () => {
+  const report = targetReport(winRuns());
+  assert.equal(validateMeasureReport(report).computedVerdicts.igpuNpu, 'PASS');
+  report.runs.find(r => r.partition === 'pilot').e2eMs = -1;
+  const rejected = validateMeasureReport(report);
+  assert.equal(rejected.ok, false);
+  assert.deepEqual(rejected.issues, [{code: 'invalid-run', field: 'runs'}]);
+  assert.equal(Object.values(rejected.computedVerdicts).filter(v => v === 'PASS').length, 0);
+});
+
 let winCache = null;
 const winRuns = () => {
   if (!winCache) {
@@ -710,6 +990,17 @@ const winRuns = () => {
   }
   return structuredClone(winCache);
 };
+
+FROZEN_PLAN.comparison = comparisonSettings();
+FROZEN_PLAN.schedule = fixtureSchedule(winRuns());
+
+function fixtureSchedule(runs) {
+  return runs.filter(r => r.partition === 'confirmation' && r.arm === 'split')
+    .map(({sessionId, workloadId, pairId, promptId, sourceRecordId}) => ({
+      sessionId, workloadId, pairId, promptId, splitSourceRecordId: sourceRecordId,
+      controlSourceRecordId: `${pairId}-control-src`,
+    }));
+}
 
 test('benefit cannot PASS when prerequisites or attribution are invalid', () => {
   const noCanary = targetReport(winRuns());
@@ -739,7 +1030,7 @@ test('offline PASS needs the complete approved sequence', () => {
   report.offlineEvidence = {provisioned: true, browserClosed: true, disconnected: true,
     relaunchedViaEntry: true, promptAnswered: true, followUpSameConversation: true,
     stopped: true, freshConversation: true, networkDisabled: true, localModelUsed: true,
-    rawRefs: [sha('a')]};
+    rawRefs: [OFFLINE_REF]};
   assert.equal(validateMeasureReport(report).computedVerdicts.offline, 'PASS');
   const broken = structuredClone(report);
   broken.offlineEvidence.followUpSameConversation = false;
@@ -830,10 +1121,18 @@ test('preregistered pairs below the floor of five are invalid', () => {
   const result = validateMeasureReport(report, {...FROZEN_PLAN, plannedPairsPerSession: 3});
   assert.ok(result.issues.some((i) => i.code === 'preregistration-invalid'));
   assert.notEqual(result.computedVerdicts.benefit, 'PASS');
-  const floored = targetReport(winRuns());
+  const floorRuns = winRuns().filter(r => r.partition !== 'confirmation');
+  for (const {id} of WORKLOADS) {
+    for (const [sessionId, startMinute] of [['sess-a', 120], ['sess-b', 180]]) {
+      floorRuns.push(...makeRuns({sessionId, startMinute, workloadId: id, pairs: 5, ratio: 0.8}));
+    }
+  }
+  const floored = targetReport(floorRuns);
   floored.design.confirmation.preregistration.plannedPairsPerSession = 5;
-  assert.equal(validateMeasureReport(floored, {...FROZEN_PLAN, plannedPairsPerSession: 5}).issues
-    .some((i) => i.code === 'preregistration-invalid'), false);
+  const resultAtFloor = validateMeasureReport(floored, {...FROZEN_PLAN, plannedPairsPerSession: 5,
+    schedule: fixtureSchedule(floorRuns)});
+  assert.equal(resultAtFloor.ok, true, JSON.stringify(resultAtFloor.issues));
+  assert.equal(resultAtFloor.computedVerdicts.benefit, 'PASS');
 });
 
 test('fresh-ID exact duplicate samples are duplicate-run; distinct measurements are not', () => {

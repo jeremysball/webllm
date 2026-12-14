@@ -1,0 +1,104 @@
+import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
+
+export const CANARIES = ['cutHiddenStatePerturbation', 'kvSuffixCorruption', 'headInputCorruption'];
+export const CORRECTNESS_TAPS = {
+  cutIntermediate: 'cut', kvSuffix: 'kv', logits: 'logits', fullBlock: 'fullBlock',
+};
+export const OFFLINE_EVENTS = [
+  'provisioned', 'browserClosed', 'disconnected', 'networkDisabled', 'relaunchedViaEntry',
+  'localModelUsed', 'promptAnswered', 'followUpSameConversation', 'stopped', 'freshConversation',
+];
+
+export function isId(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+export function isSha(value) {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+}
+
+export function matchesFields(raw, expected) {
+  return raw != null && Object.entries(expected).every(([key, value]) => isDeepStrictEqual(raw[key], value));
+}
+
+// Hash the settings recorded by the collector, independent of JSON key order.
+export function configurationSha256(settings) {
+  const ordered = value => Array.isArray(value) ? value.map(ordered)
+    : value !== null && typeof value === 'object'
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])])) : value;
+  return createHash('sha256').update(JSON.stringify(ordered(settings))).digest('hex');
+}
+
+export function outcomeArtifactShas(report) {
+  const {disabledEngine, forcedFallback, corruptedInput, canaries} = report?.controls ?? {};
+  const {reference, checks} = report?.correctness ?? {};
+  const {overlapEvidence, capacityEvidence, offlineEvidence} = report ?? {};
+  return new Set([
+    disabledEngine?.positiveRefId, disabledEngine?.zeroedRefId, forcedFallback?.refId, corruptedInput?.refId,
+    ...CANARIES.map(name => canaries?.[name]?.refId), reference?.refId,
+    ...Object.keys(CORRECTNESS_TAPS).map(name => checks?.[name]?.refId), checks?.greedyNextToken?.refId,
+    overlapEvidence?.rawRefs?.[0], overlapEvidence?.fusedBlockRef,
+    capacityEvidence?.rawRefs?.[0], offlineEvidence?.rawRefs?.[0],
+  ].filter(isSha));
+}
+
+export function disabledEngineBound(positive, zeroed, engines, correlationRefs, workloads) {
+  return positive?.recordType === 'disabled-engine' && zeroed?.recordType === 'disabled-engine'
+    && positive.enabled === true && zeroed.enabled === false
+    && engines.has(positive.engine) && zeroed.engine === positive.engine
+    && workloads.some(workload => workload.id === positive.workloadId)
+    && isId(positive.promptId) && matchesFields(zeroed, {workloadId: positive.workloadId, promptId: positive.promptId})
+    && correlationRefs.has(positive.correlationRef)
+    && isId(zeroed.correlationRef) && zeroed.correlationRef !== positive.correlationRef
+    && Number.isSafeInteger(positive.substantiveCount) && positive.substantiveCount > 0
+    && zeroed.substantiveCount === 0 && zeroed.hybridLabel === false
+    && (zeroed.outcome === 'clean-refusal' || zeroed.outcome === 'correct-single-engine');
+}
+
+export function canaryDetected(raw, name) {
+  if (!matchesFields(raw, {recordType: 'provenance-canary', name})) return false;
+  if (name === 'cutHiddenStatePerturbation') return raw.outputChanged === true && raw.referencePredictionMatched === true;
+  if (name === 'headInputCorruption') return raw.headMismatchDetected === true;
+  return [raw.injectedLayer, raw.injectedIndex].every(n => Number.isSafeInteger(n) && n >= 0)
+    && raw.detectedLayer === raw.injectedLayer && raw.detectedIndex === raw.injectedIndex;
+}
+
+export function overlapBound(raw, fused) {
+  if (raw?.recordType !== 'parallel-projections' || fused?.recordType !== 'fused-block'
+    || !isId(raw.comparisonId) || !isId(raw.completionPoint)
+    || !matchesFields(fused, {comparisonId: raw.comparisonId, completionPoint: raw.completionPoint, synchronized: true})
+    || !Number.isFinite(fused.elapsedMs) || fused.elapsedMs <= 0
+    || !Array.isArray(raw.projections) || raw.projections.length !== 2
+    || !Number.isFinite(raw.completedMs)) return false;
+  const [a, b] = raw.projections;
+  return [a, b].every(p => p && ['igpu', 'npu', 'cpu'].includes(p.engine)
+    && [p.startMs, p.endMs, p.joinMs].every(Number.isFinite)
+    && p.startMs >= 0 && p.startMs < p.endMs && p.endMs <= p.joinMs && p.joinMs <= raw.completedMs)
+    && a.engine !== b.engine && Math.max(a.startMs, b.startMs) < Math.min(a.endMs, b.endMs);
+}
+
+export function capacityBound(raw, block, baseline) {
+  const {split, bestSingle} = raw ?? {};
+  return raw?.recordType === 'capacity-comparison' && isId(block.modelId) && isId(block.workloadRef)
+    && Number.isSafeInteger(block.contextTokens) && block.contextTokens > 0
+    && matchesFields(split, {modelId: block.modelId, contextTokens: block.contextTokens,
+      workloadRef: block.workloadRef, outcome: 'completed', tokensPerSec: block.achievedSpeedTokensPerSec})
+    && isSha(split.modelSha256) && ['weights', 'compute', 'kv'].every(key => isId(split.precision?.[key]))
+    && Number.isSafeInteger(split.modelBytes) && split.modelBytes > 0
+    && (split.modelBytes > baseline.fileBytes || split.contextTokens > baseline.contextTokens)
+    && isSha(split.configurationSha256) && isSha(bestSingle?.configurationSha256)
+    && split.configurationSha256 !== bestSingle.configurationSha256
+    && matchesFields(bestSingle, {modelId: split.modelId, modelSha256: split.modelSha256,
+      contextTokens: split.contextTokens, workloadRef: split.workloadRef, precision: split.precision,
+      modelBytes: split.modelBytes,
+      outcome: 'capacity-limited'});
+}
+
+export function offlineBound(raw) {
+  return raw?.recordType === 'offline-sequence' && isDeepStrictEqual(raw.events, OFFLINE_EVENTS)
+    && Array.isArray(raw.postDisconnectRequests) && raw.postDisconnectRequests.every(request =>
+      isId(request?.url) && typeof request.required === 'boolean'
+      && (['cache-storage', 'opfs', 'same-origin-service-worker'].includes(request.source)
+        || (request.source === 'external' && request.required === false)));
+}

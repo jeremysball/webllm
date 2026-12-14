@@ -116,7 +116,8 @@ export function verifyFixtureManifest(manifest, options = {}) {
       push('fixture-workload-unknown', field);
       continue;
     }
-    if (prompt.promptTokens !== workload.promptTokens) {
+    if (prompt.promptTokens !== workload.promptTokens || prompt.genSteps !== workload.genSteps
+      || prompt.capacityTokens !== workload.capacityTokens) {
       push('fixture-size-mismatch', field);
     }
     if (!Array.isArray(prompt.tokenIds) || prompt.tokenIds.length !== workload.promptTokens) {

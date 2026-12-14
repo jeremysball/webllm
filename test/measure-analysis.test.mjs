@@ -39,6 +39,14 @@ const twoSessions = (opts) => [
   ...makeRuns({sessionId: 'sess-b', ...opts}),
 ];
 
+test('additional F4: fixed-seed bootstrap is invariant to pair and group order', () => {
+  const runs = twoSessions({pairs: 8, ratio: i => [0.95, 0.8, 0.8, 0.95, 0.8, 0.8, 0.8, 0.8][i]});
+  const options = {seed: 20261213, bootstraps: 2000};
+  const original = analyzePairs(runs, options);
+  assert.equal(original.sessions['sess-a'].nPairs, 8);
+  assert.deepEqual(analyzePairs([...runs].reverse(), options), original);
+});
+
 const CANONICAL = ['w32x64', 'w512x64', 'w3968x128'];
 const twoSessionsAll = (opts) => CANONICAL.flatMap((workloadId) => [
   ...makeRuns({sessionId: 'sess-a', workloadId, ...opts}),

@@ -9,12 +9,13 @@
 // never read whole into memory; each unique path is hashed once and the
 // validator's synchronous verifyFile reads from that cache. Run and
 // attribution records are NDJSON, parsed from the chunks used to hash them.
-// Only the small preregistration JSON is buffered for whole-file parsing.
+// Only small JSON artifacts are buffered for whole-file parsing.
 import {createHash} from 'node:crypto';
 import {createReadStream, readFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {StringDecoder} from 'node:string_decoder';
 import {validateMeasureReport} from './contract.mjs';
+import {outcomeArtifactShas} from './evidence.mjs';
 
 const reportPath = process.argv[2];
 if (!reportPath) {
@@ -33,15 +34,16 @@ try {
   process.exit(2);
 }
 
-const MAX_PREREGISTRATION_BYTES = 64 * 1024;
+const MAX_ARTIFACT_BYTES = 64 * 1024;
+const preregistration = report?.design?.confirmation?.preregistration;
 
-async function verifyFileStreaming(fullPath, readRecords, readPreregistration) {
+async function verifyFileStreaming(fullPath, readRecords, readArtifact) {
   const hash = createHash('sha256');
   let bytes = 0;
   let records = readRecords ? new Map() : null;
   const decoder = readRecords ? new StringDecoder('utf8') : null;
   let pending = '';
-  let preregistrationChunks = readPreregistration ? [] : null;
+  let artifactChunks = readArtifact ? [] : null;
   function indexRecord(line) {
     if (!records || !line.trim()) return;
     try {
@@ -49,7 +51,8 @@ async function verifyFileStreaming(fullPath, readRecords, readPreregistration) {
       const id = record?.sourceRecordId;
       if (typeof id !== 'string' || !id) {
         records = null;
-      } else if (requestedIds.has(id)) {
+      } else if (requestedIds.has(id) || (record.recordType === 'timing-run'
+        && record.partition === 'confirmation' && record.preregistrationSha256 === preregistration?.sha256)) {
         records.set(id, records.has(id) ? null : record);
       }
     } catch {
@@ -60,9 +63,9 @@ async function verifyFileStreaming(fullPath, readRecords, readPreregistration) {
     for await (const chunk of createReadStream(fullPath)) {
       bytes += chunk.length;
       hash.update(chunk);
-      if (preregistrationChunks) {
-        if (bytes <= MAX_PREREGISTRATION_BYTES) preregistrationChunks.push(chunk);
-        else preregistrationChunks = null;
+      if (artifactChunks) {
+        if (bytes <= MAX_ARTIFACT_BYTES) artifactChunks.push(chunk);
+        else artifactChunks = null;
       }
       if (records) {
         const lines = (pending + decoder.write(chunk)).split('\n');
@@ -71,15 +74,15 @@ async function verifyFileStreaming(fullPath, readRecords, readPreregistration) {
       }
     }
     if (records) indexRecord(pending + decoder.end());
-    let preregistration = null;
-    if (preregistrationChunks) {
+    let artifact = null;
+    if (artifactChunks) {
       try {
-        preregistration = JSON.parse(Buffer.concat(preregistrationChunks, bytes).toString('utf8'));
+        artifact = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(artifactChunks, bytes)));
       } catch {
-        // The digest still verifies; malformed JSON cannot bind a plan.
+        // The digest still verifies; malformed JSON cannot support an outcome.
       }
     }
-    return {sha256: hash.digest('hex'), bytes, records, preregistration};
+    return {sha256: hash.digest('hex'), bytes, records, artifact};
   } catch {
     return null;
   }
@@ -108,11 +111,17 @@ for (const op of Array.isArray(report?.ops) ? report.ops : []) {
   if (op?.substantive === true) requestRecord(op.evidence?.refId, op.evidence?.sourceRecordId);
 }
 const recordPaths = new Set(provenance.filter(ref => recordShas.has(ref?.sha256)).map(ref => ref?.path));
-const preregistrationPath = report?.design?.confirmation?.preregistration?.artifactRef;
+const freeze = report?.correctness?.toleranceFreeze;
+const groundedShas = freeze?.refGrounding?.referenceRunSha256s;
+const artifactShas = outcomeArtifactShas(report);
+if (Array.isArray(groundedShas)) for (const sha of groundedShas) artifactShas.add(sha);
+const artifactPaths = new Set(provenance.filter(ref => artifactShas.has(ref?.sha256)).map(ref => ref?.path));
+artifactPaths.add(preregistration?.artifactRef);
+artifactPaths.add(freeze?.artifactRef);
 const verifiedCache = new Map();
 await Promise.all(uniquePaths.map(async (relPath) => {
   verifiedCache.set(relPath, await verifyFileStreaming(
-    join(baseDir, relPath), recordPaths.has(relPath), relPath === preregistrationPath));
+    join(baseDir, relPath), recordPaths.has(relPath), artifactPaths.has(relPath)));
 }));
 const verifyFile = (relPath) => verifiedCache.get(relPath) ?? null;
 
