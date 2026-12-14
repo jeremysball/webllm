@@ -43,6 +43,7 @@ import {
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {finished} from 'node:stream/promises';
+import {StringDecoder} from 'node:string_decoder';
 import os from 'node:os';
 import {basename, dirname, isAbsolute, join, sep} from 'node:path';
 import {chromium} from 'playwright-core';
@@ -175,6 +176,7 @@ try {
     let traceStream;
     const hash = createHash('sha256');
     const scanner = makeMarkerScanner(RUN_MARKER);
+    const decoder = new StringDecoder('utf8');
     try {
       await page.evaluate(marker => {
         try { performance.mark(marker + ':end'); } catch {}
@@ -187,7 +189,7 @@ try {
       }));
       await cdp.send('Tracing.end');
       await complete;
-      traceStream = createWriteStream(traceOutPath, {encoding: 'utf8'});
+      traceStream = createWriteStream(traceOutPath);
       const drain = new AbortController();
       const output = finished(traceStream, {cleanup: true}).catch(error => {
         drain.abort(error);
@@ -198,22 +200,22 @@ try {
           const r = await cdp.send('IO.read', {handle, size: 1 << 20});
           drain.signal.throwIfAborted();
           return {
-            data: r.base64Encoded
-              ? Buffer.from(r.data, 'base64').toString('utf8') : r.data,
+            data: r.data ? Buffer.from(r.data, r.base64Encoded ? 'base64' : 'utf8') : null,
             eof: r.eof,
           };
         },
         chunk => traceStream.write(chunk),
         () => once(traceStream, 'drain', {signal: drain.signal}),
         chunk => {
-          scanner.push(chunk);
-          hash.update(chunk, 'utf8');
-          traceBytes += Buffer.byteLength(chunk, 'utf8');
+          scanner.push(decoder.write(chunk));
+          hash.update(chunk);
+          traceBytes += chunk.length;
         });
       // Observe output failure even while IO.read is pending. A late
       // read must not write or wait for drain on an aborted stream.
       await Promise.race([output, pump.then(() => traceStream.end())]);
       await output;
+      scanner.push(decoder.end());
       markerFound = scanner.found;
       const traceRef = {
         attached: true, kind: 'cdp-tracing',

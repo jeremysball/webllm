@@ -31,7 +31,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function sleeperIgnoringTerm() {
   const child = spawn(process.execPath, ['-e',
     'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);'],
-    {stdio: ['ignore', 'pipe', 'ignore']});
+    {detached: true, stdio: ['ignore', 'pipe', 'ignore']});
   // The child prints only after its SIGTERM handler is installed, so a
   // SIGTERM sent after this resolves is genuinely ignored (SIGKILL path).
   await new Promise((resolve, reject) => {
@@ -44,7 +44,7 @@ async function sleeperIgnoringTerm() {
 async function sleeperPlain() {
   const child = spawn(process.execPath, ['-e',
     'console.log("ready"); setInterval(() => {}, 1000);'],
-    {stdio: ['ignore', 'pipe', 'ignore']});
+    {detached: true, stdio: ['ignore', 'pipe', 'ignore']});
   await new Promise((resolve, reject) => {
     child.stdout.once('data', resolve);
     child.once('error', reject);
@@ -278,7 +278,7 @@ import {armBoundedExit, ownedPidRecord, reapOwnedBounded, runBoundedSteps, termi
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sleeper = spawn(process.execPath, ['-e',
   'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);'],
-  {stdio: ['ignore', 'pipe', 'ignore']});
+  {detached: true, stdio: ['ignore', 'pipe', 'ignore']});
 await new Promise(resolve => sleeper.stdout.once('data', resolve));
 const record = ownedPidRecord(sleeper.pid);
 const {results} = await runBoundedSteps([
@@ -367,6 +367,41 @@ test('closeContextVerified reports unknown after a root exits and leaves a live 
   } finally {
     if (root.exitCode === null && root.signalCode === null) await cleanupChild(root);
     if (childRecord && pidAlive(childRecord)) process.kill(childRecord.pid, 'SIGKILL');
+  }
+});
+
+test('F9: a descendant spawned during close prevents teardown verification', async () => {
+  const root = spawn(process.execPath, ['-e', `
+    process.stdin.once('data', () => {
+      const child = require('node:child_process').spawn(
+        process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], {stdio: 'ignore'});
+      console.log(child.pid);
+    });
+    setInterval(() => {}, 1000);
+  `], {detached: true, stdio: ['pipe', 'pipe', 'ignore']});
+  let late;
+  try {
+    await new Promise((resolve, reject) => {
+      root.once('spawn', resolve);
+      root.once('error', reject);
+    });
+    const record = await recordOf(root);
+    const result = await closeContextVerified({close: async () => {
+      const reported = new Promise(resolve => root.stdout.once('data', resolve));
+      root.stdin.write('spawn');
+      const pid = Number((await reported).toString().trim());
+      late = (await descendantPids([record])).find(child => child.pid === pid);
+      assert.ok(late, 'late process is an owned descendant before the root exits');
+      root.kill('SIGTERM');
+      await exited(root);
+    }}, [record], {closeMs: 1_000, reapedMs: 200});
+    assert.equal(result.graceful.status, 'fulfilled', result.graceful.error?.stack);
+    assert.equal(pidAlive(late), true, 'late descendant outlived the root undisturbed');
+    assert.equal(result.ownership, 'unknown');
+    assert.equal(result.ok, false);
+  } finally {
+    if (root.exitCode === null && root.signalCode === null) await cleanupChild(root);
+    if (late && pidAlive(late)) process.kill(late.pid, 'SIGKILL');
   }
 });
 
