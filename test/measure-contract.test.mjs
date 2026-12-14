@@ -262,7 +262,10 @@ function makeRuns({sessionId, pairs, ratio, p95Ratio = 1, family = 'onnx', start
   const armFields = arm => ({recordType: 'timing-run', hostClass: context.hostClass, hostId: context.hostId,
     ...(partition === 'confirmation' ? {preregistrationSha256: sha('e'),
       configurationSha256: context[`${arm}ConfigurationSha256`]} : {})});
-  const rawFields = {control: armFields('control'), split: armFields('split')};
+  const {promptTokens, genSteps, capacityTokens} = WORKLOADS.find(w => w.id === workloadId) ?? {};
+  const dimensions = {promptTokens, genSteps, capacityTokens};
+  const rawFields = {control: {...armFields('control'), ...dimensions},
+    split: {...armFields('split'), ...dimensions}};
   const sequence = expectedOrderSequence(20261213, pairs);
   const workloadOffset = Math.max(0, WORKLOADS.findIndex(w => w.id === workloadId)) * pairs;
   for (let i = 0; i < pairs; i += 1) {
@@ -1099,7 +1102,7 @@ test('additional F5: analyzer-rejected collector runs block every PASS', () => {
 test('additional F5: an analyzer-only rejection invalidates the report', () => {
   const report = targetReport(winRuns());
   assert.equal(validateMeasureReport(report).computedVerdicts.igpuNpu, 'PASS');
-  report.runs.find(r => r.partition === 'pilot').e2eMs = -1;
+  report.runs.find(r => r.partition === 'pilot').p95ItlMs = -1;
   const rejected = validateMeasureReport(report);
   assert.equal(rejected.ok, false);
   assert.deepEqual(rejected.issues, [{code: 'invalid-run', field: 'runs'}]);
@@ -1308,6 +1311,87 @@ test('pilot screen excludes late warmups and pairs with even one late arm', () =
       assert.ok(result.issues.some(i => i.code === code), `${partition}: ${when}`);
       assert.notEqual(result.computedVerdicts.benefit, 'PASS');
     }
+  }
+});
+
+test('F11: pilot and warmup completion must strictly precede the freeze', () => {
+  for (const [partition, code] of [
+    ['warmup', 'pilot-warmups-insufficient'], ['pilot', 'pilot-pairs-insufficient'],
+  ]) {
+    const report = targetReport(winRuns());
+    assert.equal(validateMeasureReport(report).computedVerdicts.benefit, 'PASS');
+    const rows = report.runs.filter(run => run.partition === partition
+      && run.workloadId === 'w32x64' && (partition === 'warmup' || run.arm === 'split'));
+    for (const shift of [0, 0.5, 7_200_000]) {
+      for (const run of rows) {
+        run.e2eMs = Date.parse(FROZEN_PLAN.frozenAt) - Date.parse(run.startedAt) + shift;
+      }
+      const result = validateMeasureReport(report);
+      assert.ok(result.issues.some(i => i.code === code), `${partition}, offset ${shift}`);
+      assert.notEqual(result.computedVerdicts.benefit, 'PASS');
+    }
+  }
+});
+
+test('F11: unsynchronized warmups and overlapping pilot arms do not count', () => {
+  const report = targetReport(winRuns());
+  assert.equal(validateMeasureReport(report).computedVerdicts.benefit, 'PASS');
+  for (const row of report.runs.filter(r => r.workloadId === 'w32x64')) {
+    if (row.partition === 'warmup') row.synchronized = false;
+    if (row.partition === 'pilot') row.e2eMs = 30_001;
+  }
+  const result = validateMeasureReport(report);
+  assert.ok(result.issues.some(i => i.code === 'pilot-warmups-insufficient'));
+  assert.ok(result.issues.some(i => i.code === 'pilot-pairs-insufficient'));
+  assert.notEqual(result.computedVerdicts.benefit, 'PASS');
+});
+
+test('F11: surplus warmups cannot overlap confirmation', () => {
+  const report = targetReport(winRuns());
+  assert.equal(validateMeasureReport(report).computedVerdicts.benefit, 'PASS');
+  report.runs.find(run => run.partition === 'warmup').e2eMs = 7_200_000;
+  const result = validateMeasureReport(report);
+  assert.ok(result.issues.some(i => i.code === 'invalid-run' && i.field === 'runs.startedAt'));
+  assert.notEqual(result.computedVerdicts.benefit, 'PASS');
+});
+
+test('F12: collector workload dimensions must exist, match the canonical workload and bind to the row', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'measure-workload-'));
+  try {
+    const cli = new URL('../tools/measure/validate-report.mjs', import.meta.url).pathname;
+    const path = join(dir, 'report.json');
+    const runCli = report => {
+      writeFileSync(path, JSON.stringify(report));
+      const result = spawnSync(process.execPath, [cli, path], {encoding: 'utf8'});
+      return [result.status, JSON.parse(result.stdout)];
+    };
+    const [exit, good] = runCli(realify(targetReport(winRuns()), dir));
+    assert.equal(exit, 0, JSON.stringify(good.issues));
+    assert.equal(good.computedVerdicts.benefit, 'PASS');
+    for (const [partition, key, value, editRow, code] of [
+      ['confirmation', 'genSteps', 32, false, 'evidence-ref-missing'],
+      ['confirmation', 'genSteps', 32, true, 'workload-size-mismatch'],
+      ['confirmation', 'capacityTokens', 512, true, 'workload-size-mismatch'],
+      ['confirmation', 'promptTokens', 16, true, 'workload-size-mismatch'],
+      ['confirmation', 'promptTokens', undefined, true, 'workload-size-mismatch'],
+      ['pilot', 'genSteps', undefined, true, 'workload-size-mismatch'],
+      ['warmup', 'capacityTokens', undefined, true, 'workload-size-mismatch'],
+    ]) {
+      const candidate = targetReport(winRuns());
+      const rowIndex = candidate.runs.findIndex(r => r.partition === partition && r.arm === 'split');
+      const row = candidate.runs[rowIndex];
+      const original = row[key];
+      row[key] = value;
+      realify(candidate, dir);
+      if (!editRow) row[key] = original;
+      const [status, rejected] = runCli(candidate);
+      assert.equal(status, 2, `${partition} ${key} ${value}`);
+      assert.ok(rejected.issues.some(i => i.code === code && i.field === `runs[${rowIndex}].${key}`),
+        JSON.stringify(rejected.issues));
+      assert.notEqual(rejected.computedVerdicts.benefit, 'PASS');
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
   }
 });
 

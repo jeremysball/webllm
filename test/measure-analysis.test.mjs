@@ -64,6 +64,22 @@ test('a tight 20% paired win passes the practical rule in both sessions', () => 
   assert.equal(result.combined, 'pass');
 });
 
+test('F13: display rounding cannot move either practical threshold', () => {
+  for (const [ratio, p95Ratio, verdict] of [
+    [0.9, 1.05, 'pass'],
+    [0.899999999, 1.049999999, 'pass'],
+    [0.900000001, 1.05, 'fail'],
+    [0.9, 1.050000001, 'fail'],
+  ]) {
+    const result = analyzePairs(twoSessionsAll({pairs: 5, ratio, p95Ratio}),
+      {seed: 7, bootstraps: 100});
+    const group = result.sessions['sess-a::w32x64'];
+    assert.deepEqual(group.reductionCI95, [10, 10]);
+    assert.deepEqual(group.p95CI95, [5, 5]);
+    assert.equal(result.combined, verdict, `${ratio}, ${p95Ratio}`);
+  }
+});
+
 test('the primary estimand is 1 - median(split)/median(control); the paired-ratio median is distinct', () => {
   const controls = [100, 100, 1000, 1000];
   const splits = [90, 10, 900, 100];

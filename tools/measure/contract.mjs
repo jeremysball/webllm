@@ -84,6 +84,9 @@ const UNKNOWN_BUDGET_FIELDS = [
 ];
 const WASM32_LIMIT = 4294967296;
 
+const WORKLOAD_DIMENSIONS = ['promptTokens', 'genSteps', 'capacityTokens'];
+const SCREEN_PARTITIONS = new Set(['warmup', 'pilot']);
+
 // Report-local runId and rawRef are not collector fields.
 const RAW_RUN_FIELDS = [
   'recordType', 'pairId', 'sessionId', 'partition', 'arm', 'family', 'promptId', 'workloadId',
@@ -91,6 +94,7 @@ const RAW_RUN_FIELDS = [
   'promptTokPerS', 'decodeTokPerS', 'p95ItlMs', 'startedAt', 'instability',
   'memoryPressure', 'thermalState', 'prefixReuseDisabled',
   'configurationSha256', 'preregistrationSha256', 'hostClass', 'hostId',
+  ...WORKLOAD_DIMENSIONS,
 ];
 const PAIR_IDENTITY_FIELDS = ['sessionId', 'workloadId', 'promptId'];
 
@@ -509,9 +513,7 @@ export function validateMeasureReport(report, options = {}) {
   const declaredWorkloads = Array.isArray(report.workloads) ? report.workloads : [];
   for (const canonical of WORKLOADS) {
     const declared = declaredWorkloads.find((w) => w?.id === canonical.id);
-    if (!declared || declared.promptTokens !== canonical.promptTokens
-      || declared.genSteps !== canonical.genSteps
-      || declared.capacityTokens !== canonical.capacityTokens
+    if (!declared || WORKLOAD_DIMENSIONS.some(key => declared[key] !== canonical[key])
       || !Array.isArray(declared.promptIds) || declared.promptIds.length === 0) {
       issue(issues, 'workload-size-mismatch', `workloads.${canonical.id}`);
     }
@@ -608,6 +610,7 @@ export function validateMeasureReport(report, options = {}) {
   for (let i = 0; i < runs.length; i += 1) {
     const run = isPlainObject(runs[i]) ? runs[i] : {};
     const field = `runs[${i}]`;
+    const timedWorkload = SCREEN_PARTITIONS.has(run.partition) || run.partition === 'confirmation';
     if (!run.runId || seenRunIds.has(run.runId)) {
       issue(issues, 'duplicate-run', field);
     }
@@ -627,7 +630,7 @@ export function validateMeasureReport(report, options = {}) {
       if (resolveSha(run.rawRef)) {
         const raw = recordsBySha.get(run.rawRef)?.get(run.sourceRecordId);
         if (!raw || raw.sourceRecordId !== run.sourceRecordId
-          || (['warmup', 'pilot', 'confirmation'].includes(run.partition) && raw.recordType !== 'timing-run')) {
+          || (timedWorkload && raw.recordType !== 'timing-run')) {
           issue(issues, 'evidence-ref-missing', `${field}.sourceRecordId`);
         } else {
           for (const key of RAW_RUN_FIELDS) {
@@ -649,6 +652,16 @@ export function validateMeasureReport(report, options = {}) {
     if (!declaredWorkloadIds.has(run.workloadId)) {
       issue(issues, 'workload-mismatch', field);
     }
+    if (timedWorkload) {
+      const canonical = WORKLOADS.find(w => w.id === run.workloadId);
+      if (!canonical) {
+        issue(issues, 'workload-mismatch', `${field}.workloadId`);
+      } else {
+        for (const key of WORKLOAD_DIMENSIONS) {
+          if (run[key] !== canonical[key]) issue(issues, 'workload-size-mismatch', `${field}.${key}`);
+        }
+      }
+    }
     if (typeof run.promptId === 'string' && typeof run.partition === 'string') {
       if (!promptPartitions.has(run.promptId)) promptPartitions.set(run.promptId, new Set());
       promptPartitions.get(run.promptId).add(run.partition);
@@ -657,9 +670,6 @@ export function validateMeasureReport(report, options = {}) {
       reportedConfirmationSources.set(run.sourceRecordId, run.rawRef);
       if (!declaredSessionIds.has(run.sessionId)) {
         issue(issues, 'confirmation-session-undeclared', `${field}.sessionId`);
-      }
-      if (!WORKLOADS.some(w => w.id === run.workloadId)) {
-        issue(issues, 'workload-mismatch', `${field}.workloadId`);
       }
       if (!isId(run.runId) || !['split', 'control'].includes(run.arm)
         || run.hostClass !== hostClass || run.hostId !== host.id || typeof run.startedAt !== 'string'
@@ -794,13 +804,20 @@ export function validateMeasureReport(report, options = {}) {
   // complete pilot pairs must precede both the freeze and confirmation.
   if (evidenceClass === 'target') {
     const pilotCutoffMs = Math.min(frozenMs, earliestConfirmationMs ?? Infinity);
-    const precedesCutoff = (run) => run.recordType === 'timing-run'
-      && run.hostClass === hostClass && run.hostId === host.id
-      && typeof run.startedAt === 'string' && Date.parse(run.startedAt) < pilotCutoffMs;
+    const screenStarts = new Map();
     const warmupsByWorkload = new Map();
     for (const run of runs) {
-      if (isPlainObject(run) && run.partition === 'warmup' && typeof run.workloadId === 'string'
-        && precedesCutoff(run)) {
+      if (!isPlainObject(run) || !SCREEN_PARTITIONS.has(run.partition)
+        || run.recordType !== 'timing-run' || run.hostClass !== hostClass || run.hostId !== host.id
+        || typeof run.startedAt !== 'string' || !Number.isFinite(run.e2eMs) || run.e2eMs <= 0) continue;
+      const start = Date.parse(run.startedAt);
+      if (!Number.isFinite(start)) continue;
+      if (earliestConfirmationMs !== null && run.e2eMs >= earliestConfirmationMs - start) {
+        issue(issues, 'invalid-run', 'runs.startedAt');
+      }
+      if (run.synchronized !== true || !(run.e2eMs < pilotCutoffMs - start)) continue;
+      screenStarts.set(run, start);
+      if (run.partition === 'warmup') {
         warmupsByWorkload.set(run.workloadId, (warmupsByWorkload.get(run.workloadId) ?? 0) + 1);
       }
     }
@@ -811,8 +828,11 @@ export function validateMeasureReport(report, options = {}) {
       const pilotControls = pilot.filter((r) => r.arm === 'control');
       if (pilot.length === 2 && pilotSplits.length === 1 && pilotControls.length === 1
         && samePairIdentity(pilotSplits[0], pilotControls[0])
-        && pilot.every(precedesCutoff)) {
-        const id = pilotSplits[0].workloadId;
+        && pilot.every(run => screenStarts.has(run))) {
+        const [split, control] = [pilotSplits[0], pilotControls[0]];
+        const gap = screenStarts.get(control) - screenStarts.get(split);
+        if (gap < 0 ? -gap < control.e2eMs : gap < split.e2eMs) continue;
+        const id = split.workloadId;
         pilotPairsByWorkload.set(id, (pilotPairsByWorkload.get(id) ?? 0) + 1);
       }
     }

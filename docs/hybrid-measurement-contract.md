@@ -317,9 +317,11 @@ Design freeze (`design` block):
   target reports — `partition: 'warmup'` records and complete
   `partition: 'pilot'` split/control pairs (`pilot-warmups-insufficient`,
   `pilot-pairs-insufficient`). Each warmup and both arms of each pilot
-  pair must have a parseable `startedAt` strictly before the verified
-  freeze and the first confirmation run. Declared counts alone never
-  satisfy the screen.
+  pair must finish at synchronized completion (`startedAt` plus positive,
+  finite `e2eMs`) strictly before the verified freeze and the first
+  confirmation run. Pilot arms in a pair cannot overlap. Even surplus
+  screen runs must finish before confirmation starts. Declared counts
+  alone never satisfy the screen.
 - Confirmation: held-out prompts in **two fresh sessions** (distinct ids,
   `fresh: true`; else `confirmation-sessions-invalid`).
 - Sample size preregistered from pilot variability
@@ -337,7 +339,8 @@ Design freeze (`design` block):
   `confirmation-overfilled`. A confirmation run outside the declared
   sessions raises `confirmation-session-undeclared` and prevents a
   benefit decision.
-  Store the frozen plan as a UTF-8 JSON object (at most 64 KiB) with
+  Store the frozen plan as a UTF-8 JSON object (subject to the configurable
+  16 MiB default artifact budget in §12) with
   `frozenAt`, `plannedPairsPerSession`, `seed` (integer from 1 through
   2³²−1), `sessionIds` (the two fresh session IDs), `comparison`, and
   `schedule`. `comparison` copies the report's `model`, `placement`,
@@ -388,6 +391,15 @@ fields (including timestamps and timings) to match. Missing or mismatched
 evidence raises `evidence-ref-missing`. Warmup, pilot, and confirmation
 rows use `recordType: timing-run`, `hostClass`, and `hostId`. Only
 same-host warmup and pilot records count toward the target screen.
+For each warmup, pilot, and confirmation arm, collect `promptTokens`
+(tokens actually submitted to the model), `genSteps` (steps actually
+completed), and `capacityTokens` (actual configured KV capacity in
+token slots). Copy these values from the collector record, not the
+workload label or requested sizes. The validator requires all three
+in both the raw record and the report row and matches them to the
+canonical workload (§7). A missing or noncanonical row dimension
+raises `workload-size-mismatch`; a raw/row disagreement raises
+`evidence-ref-missing`. Cold-prep rows do not require these dimensions.
 Confirmation rows also carry `preregistrationSha256` (hash of the
 frozen plan file) and `configurationSha256`. Compute the latter
 from the **observed** settings using `configurationSha256()` in
@@ -449,7 +461,8 @@ identical `e2eMs`/`p95ItlMs`/`startedAt`, under fresh ids) throws
 validator. Legitimate repeated prompts with distinct measurements or
 times are distinct samples and never collide.
 
-Session verdicts from the intervals:
+Session × workload verdicts use the unrounded intervals. Output rounds
+statistics and interval bounds to six decimals for display:
 
 - `pass` — reduction CI lower bound ≥ 10% **and** p95-regression CI upper
   bound ≤ +5%, no instability, no memory pressure in any paired run.
@@ -464,8 +477,10 @@ An invalid confirmation, including a cohort rejected by the analyzer,
 blocks every PASS and cannot establish a benefit FAIL. A threshold-crossing
 interval is inconclusive, not an invitation to collect more pairs.
 
-Combined `benefit` = `pass` only if **both** confirmation sessions pass;
-`fail` if any session fails; else `inconclusive`. This is the brief's rule:
+Combined analysis reads `pass` only if **both** confirmation sessions
+pass for **every** canonical workload; `fail` if any group fails; otherwise
+`inconclusive`. The validator additionally enforces the frozen cohort
+and all evidence prerequisites. This is the brief's rule:
 ≥10% median end-to-end reduction in both sessions on the named workload,
 ≤5% worse p95 token latency, no instability, no memory pressure. Setup
 costs (model reload, cache conversion) are included in end-to-end when the
@@ -530,7 +545,8 @@ booleans without verified refs raise `evidence-ref-missing`. The first
 `rawRefs` digest names the JSON collector object that establishes the
 outcome; other refs are supplemental. Missing or contradictory contents
 raise `evidence-record-invalid` and block every PASS. The CLI buffers at
-most 64 KiB per JSON artifact and streams timing and attribution logs.
+16 MiB per JSON artifact by default (configurable in §12) and streams
+timing and attribution logs.
 
 Attribution requires verified raw records for both evidence classes on
 each attributed engine, tied to one correlation ID (§4). **No PASS computes while

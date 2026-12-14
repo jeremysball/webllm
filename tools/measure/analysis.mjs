@@ -206,7 +206,8 @@ function sessionVerdict(pairs, random, bootstraps) {
   if (pairs.some((p) => p.memoryPressure)) reasons.push('memory-pressure');
   const medianControlE2eMs = median(pairs.map((p) => p.controlE2eMs));
   const medianSplitE2eMs = median(pairs.map((p) => p.splitE2eMs));
-  const reductionPct = (1 - medianSplitE2eMs / medianControlE2eMs) * 100;
+  const reductionOf = (split, control) => ((control - split) / control) * 100;
+  const reductionPct = reductionOf(medianSplitE2eMs, medianControlE2eMs);
   const pairedRatioReductionPct = median(pairs.map((p) => 1 - p.splitE2eMs / p.controlE2eMs)) * 100;
   const p95ChangeOf = (p) => ((p.splitP95ItlMs - p.controlP95ItlMs) / p.controlP95ItlMs) * 100;
   const p95RegressionPct = median(pairs.map(p95ChangeOf));
@@ -221,13 +222,13 @@ function sessionVerdict(pairs, random, bootstraps) {
     }
     const sampleMedianControl = median(sample.map((p) => p.controlE2eMs));
     const sampleMedianSplit = median(sample.map((p) => p.splitE2eMs));
-    reductionSamples.push((1 - sampleMedianSplit / sampleMedianControl) * 100);
+    reductionSamples.push(reductionOf(sampleMedianSplit, sampleMedianControl));
     pairedSamples.push(median(sample.map((p) => 1 - p.splitE2eMs / p.controlE2eMs)) * 100);
     p95Samples.push(median(sample.map(p95ChangeOf)));
   }
   const ciOf = (samples) => {
-    const sorted = [...samples].sort((a, b) => a - b);
-    return [round6(percentile(sorted, 0.025)), round6(percentile(sorted, 0.975))];
+    samples.sort((a, b) => a - b);
+    return [percentile(samples, 0.025), percentile(samples, 0.975)];
   };
   const reductionCI95 = ciOf(reductionSamples);
   const pairedRatioCI95 = ciOf(pairedSamples);
@@ -245,11 +246,11 @@ function sessionVerdict(pairs, random, bootstraps) {
     medianControlE2eMs: round6(medianControlE2eMs),
     medianSplitE2eMs: round6(medianSplitE2eMs),
     reductionPct: round6(reductionPct),
-    reductionCI95,
+    reductionCI95: reductionCI95.map(round6),
     pairedRatioReductionPct: round6(pairedRatioReductionPct),
-    pairedRatioCI95,
+    pairedRatioCI95: pairedRatioCI95.map(round6),
     p95RegressionPct: round6(p95RegressionPct),
-    p95CI95,
+    p95CI95: p95CI95.map(round6),
     verdict,
     reasons,
   };
