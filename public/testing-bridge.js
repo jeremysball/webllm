@@ -1,9 +1,13 @@
 import {gatherSignal, grantMs, invitationMs, pairIdentity, readSignal, signalCode,
   verifyPeer} from './testing-signal.js';
+import {inferenceInventory,isInferenceReceipt,parseInferencePlan} from './inference-contract.js';
 
 const label = 'tabrun-testing-v1';
 const failed = 'Pairing failed. Check the code and use a fresh invitation.';
 const limit = 64;
+const planLimit = 1024;
+const receiptLimit = 24576;
+const inferenceTimeout = 90_000;
 const pulseMs = 1_000;
 const quietMs = 4_000;
 const disconnected = 'Disconnected';
@@ -13,14 +17,73 @@ const operations = Object.freeze({
   chat:'Chat fixture',
   omp:'OMP provider fixture',
   ui:'UI fixture',
+  inference:'Cached Chat inference',
 });
 
-export function testingBridge(root) {
+export function testingBridge(root, infer) {
   if (!root) return;
   const get = name => root.querySelector('#testing-' + name);
   const incoming = get('incoming'), outgoing = get('outgoing'), qr = get('qr');
   const state = get('state'), result = get('result'), identity = get('identity'), fault = get('fault');
   const operation = get('operation'), fixtureScope = get('fixture-scope');
+  const inferenceScope = get('inference-scope');
+  const planField = document.querySelector('#testing-inference-plan');
+  const trace = document.querySelector('#testing-inference-receipt');
+  const localRun = document.querySelector('#inference-local-run');
+  const localCancel = document.querySelector('#inference-local-cancel');
+  const localStatus = document.querySelector('#inference-local-status');
+  const exportTrace = document.querySelector('#inference-export');
+  document.querySelector('#testing-inference-inventory').value = JSON.stringify(inferenceInventory,null,2);
+  const defaultPlan = JSON.stringify({version:1,fixture:'arithmetic',variants:[{}]},null,2);
+  planField.value = defaultPlan;
+  let local;
+
+  function inferenceStatus(report) {
+    if (report.error || report.runs.some(run => run.error)) return 'Inference failed';
+    return 'Inference finished';
+  }
+
+  function setTrace(report) {
+    trace.value = report ? JSON.stringify(report,null,2) : '';
+    exportTrace.disabled = !report;
+  }
+
+  function parsePlan(text) {
+    if (text.length <= planLimit) try {
+      const input = JSON.parse(text);
+      return {input, parsed:parseInferencePlan(input)};
+    } catch { /* Report a fixed schema error, never untrusted input. */ }
+  }
+
+  exportTrace.addEventListener('click',() => {
+    if (!trace.value) return;
+    const url = URL.createObjectURL(new Blob([trace.value],{type:'application/json'}));
+    const download = document.createElement('a');
+    download.download = 'tabrun-inference-v1.json';
+    download.href = url;
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+  });
+
+  localRun.addEventListener('click',async () => {
+    if (local || execution || session?.role === 'controller') return;
+    const plan = parsePlan(planField.value);
+    if (!plan) { localStatus.textContent = 'Invalid inference plan'; return; }
+    const controller = local = new AbortController();
+    const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(inferenceTimeout)]);
+    setTrace();
+    localStatus.textContent = 'Running cached Chat inference…';
+    render();
+    try {
+      const report = await infer(plan.parsed,signal);
+      signal.throwIfAborted();
+      setTrace(report);
+      localStatus.textContent = inferenceStatus(report);
+    } catch {
+      localStatus.textContent = signal.aborted ? 'Canceled' : 'Inference failed';
+    } finally { local = undefined; render(); }
+  });
+  localCancel.addEventListener('click',() => local?.abort());
   const banner = document.querySelector('#testing-banner'), end = get('disconnect');
   const camera = get('camera'), scanButton = get('scan');
   let session, execution, scan;
@@ -38,6 +101,9 @@ export function testingBridge(root) {
     get('output-row').hidden = !outgoing.value;
     for (const name of ['approve','reject']) get(name).hidden = !approval;
     get('fixture-row').hidden = !approval;
+    get('inference-row').hidden = !approval;
+    localRun.disabled = Boolean(local || execution || s?.role === 'controller');
+    localCancel.disabled = !local;
     get('operation-row').hidden = s?.role !== 'controller' || !s.grant;
     operation.disabled = Boolean(s?.active);
     get('pause').hidden = !(host && s.grant);
@@ -92,7 +158,11 @@ export function testingBridge(root) {
     s.channel?.close();
     s.peer?.close();
     result.textContent = fault.textContent = '';
+    result.dataset.runOutcome = 'interrupted';
     fixtureScope.checked = false;
+    inferenceScope.checked = false;
+    planField.value = defaultPlan;
+    setTrace();
     operation.length = 1;
     operation.selectedIndex = 0;
     clearCodes();
@@ -101,9 +171,11 @@ export function testingBridge(root) {
   }
 
   function send(s, type, detail) {
-    if (s.channel?.readyState !== 'open' || s.channel.bufferedAmount > 4096) return false;
+    if (s.channel?.readyState !== 'open' || s.channel.bufferedAmount > receiptLimit) return false;
     try {
-      s.channel.send(JSON.stringify({session:s.id, type, ...detail}));
+      const wire = JSON.stringify({session:s.id, type, ...detail});
+      if (wire.length > receiptLimit) return false;
+      s.channel.send(wire);
       return true;
     } catch { return false; }
   }
@@ -180,13 +252,16 @@ export function testingBridge(root) {
       clearTimeout(s.active.timer);
       s.active = undefined;
       result.textContent = 'Test interrupted';
+      result.dataset.runOutcome = 'interrupted';
     }
     setPhase(s,'interrupted','Connection interrupted');
   }
 
   function publishGrant(s) {
     if (expired(s) || s.peer.connectionState !== 'connected') return;
-    if (!send(s,'grant',{paused:s.paused, fixtures:s.fixtures, authority:s.authority,
+    if (s.active?.operation === 'inference' && performance.now() - s.lastPing >= quietMs)
+      s.active.controller.abort();
+    if (!send(s,'grant',{paused:s.paused, fixtures:s.fixtures, inference:s.inference, authority:s.authority,
       remaining:Math.min(s.wallDeadline - Date.now(),Math.ceil(s.deadline - performance.now()))})) {
       interrupt(s);
       return;
@@ -199,13 +274,15 @@ export function testingBridge(root) {
     s.grant = Date.now() + grantMs;
     s.paused = false;
     s.fixtures = fixtureScope.checked;
+    s.inference = inferenceScope.checked;
     setDeadline(s,grantMs,'Testing grant expired');
     publishGrant(s);
     s.pulse = setInterval(() => publishGrant(s),pulseMs);
   }
 
   function receive(s, raw) {
-    if (s !== session || expired(s) || typeof raw !== 'string' || raw.length > 512) return;
+    const cap = s.role === 'laptop' ? planLimit + 192 : receiptLimit;
+    if (s !== session || expired(s) || typeof raw !== 'string' || raw.length > cap) return;
     let packet;
     try { packet = JSON.parse(raw); } catch { return; }
     if (packet?.session !== s.id) return;
@@ -215,33 +292,48 @@ export function testingBridge(root) {
   }
 
   function receiveCommand(s, packet) {
-    if (!s.verified || !s.grant || s.peer.connectionState !== 'connected' || !Number.isSafeInteger(packet.run)) return;
+    if (!s.verified || !s.grant || s.peer.connectionState !== 'connected') return;
+    if (packet.type === 'alive' && s.inference && packet.authority === s.authority) {
+      s.lastPing = performance.now();
+      return;
+    }
+    if (!Number.isSafeInteger(packet.run)) return;
     if (packet.type === 'cancel' && s.active?.run === packet.run) s.active.controller.abort();
     if (packet.type !== 'run' || packet.run <= s.lastRun || packet.run > limit) return;
     s.lastRun = packet.run;
-    if (s.phase !== 'approved' || packet.authority !== s.authority || execution ||
-        typeof packet.operation !== 'string' || !Object.hasOwn(operations,packet.operation) ||
-        (packet.operation !== 'benchmark' && !s.fixtures)) {
+    const id = packet.operation;
+    if (s.phase !== 'approved' || packet.authority !== s.authority || execution || local ||
+        typeof id !== 'string' || !Object.hasOwn(operations,id) ||
+        (id === 'inference' ? !s.inference : id !== 'benchmark' && !s.fixtures)) {
       send(s,'receipt',{run:packet.run,outcome:'canceled'});
       return;
     }
-    void runTest(s,packet.run,packet.operation);
+    let plan;
+    if (id === 'inference') {
+      try {
+        if (JSON.stringify(packet.plan)?.length <= planLimit) plan = parseInferencePlan(packet.plan);
+      } catch { /* Untrusted plan. */ }
+      if (!plan) { send(s,'receipt',{run:packet.run,outcome:'failed'}); return; }
+    }
+    s.lastPing = performance.now();
+    void runTest(s,packet.run,id,plan);
   }
 
   function receiveReceipt(s, packet) {
     if (packet.type === 'grant' && ['waiting','approved','paused','interrupted'].includes(s.phase) &&
         s.peer.connectionState === 'connected' &&
         typeof packet.paused === 'boolean' && typeof packet.fixtures === 'boolean' &&
+        (packet.inference === undefined || typeof packet.inference === 'boolean') &&
         Number.isSafeInteger(packet.authority) && packet.authority >= s.authority &&
         Number.isSafeInteger(packet.remaining) &&
         packet.remaining > 0 && packet.remaining <= grantMs) {
       if (!s.grant) {
         s.grant = Date.now() + packet.remaining;
         s.fixtures = packet.fixtures;
-        if (s.fixtures) {
-          for (const [id,label] of Object.entries(operations)) {
-            if (id !== 'benchmark') operation.add(new Option(label,id));
-          }
+        s.inference = packet.inference === true;
+        for (const [id,label] of Object.entries(operations)) {
+          if (id === 'inference' ? s.inference : id !== 'benchmark' && s.fixtures)
+            operation.add(new Option(label,id));
         }
         setDeadline(s,packet.remaining,'Testing grant expired');
         s.pulse = setInterval(() => {
@@ -249,22 +341,28 @@ export function testingBridge(root) {
         },pulseMs);
         clearCodes();
       }
-      if (s.fixtures !== packet.fixtures) { stop('Testing scope changed'); return; }
+      if (s.fixtures !== packet.fixtures || s.inference !== (packet.inference === true)) {
+        stop('Testing scope changed'); return;
+      }
       if (packet.authority !== s.authority && s.active) {
         clearTimeout(s.active.timer);
         s.active = undefined;
         result.textContent = 'Canceled';
+        result.dataset.runOutcome = 'interrupted';
       }
       s.authority = packet.authority;
       s.lastPulse = performance.now();
+      if (s.inference) send(s,'alive',{authority:s.authority});
       setPhase(s,packet.paused ? 'paused' : 'approved',packet.paused ? 'Paused' : 'Approved for testing');
     } else if (packet.type === 'receipt' && s.active && packet.run === s.active.run &&
         ['done','canceled','failed'].includes(packet.outcome)) {
       const benchmark = s.active.operation === 'benchmark';
-      const value = benchmark ? packet.ms : packet.passed;
-      if (packet.outcome === 'done' && (!Number.isSafeInteger(value) ||
-          value < (benchmark ? 0 : 1) || value > (benchmark ? grantMs : 100))) return;
-      showResult(s.active.operation,packet.outcome,value);
+      const inference = s.active.operation === 'inference';
+      const value = inference ? packet.report : benchmark ? packet.ms : packet.passed;
+      const valid = packet.outcome !== 'done' || (inference ? isInferenceReceipt(value,s.active.plan) :
+        Number.isSafeInteger(value) && value >= (benchmark ? 0 : 1) && value <= (benchmark ? grantMs : 100));
+      result.dataset.runOutcome = valid ? packet.outcome : 'failed';
+      showResult(s.active.operation,result.dataset.runOutcome,value);
       clearTimeout(s.active.timer);
       s.active = undefined;
       render();
@@ -273,6 +371,7 @@ export function testingBridge(root) {
 
   function showResult(id,outcome,value) {
     if (outcome !== 'done') result.textContent = outcome === 'canceled' ? 'Canceled' : 'Test failed';
+    else if (id === 'inference') { setTrace(value); result.textContent = inferenceStatus(value); }
     else result.textContent = id === 'benchmark' ? `SHA-256 · 64 MiB · ${value} ms in Web Crypto` :
       `${operations[id]} passed (${value} checks)`;
   }
@@ -291,22 +390,25 @@ export function testingBridge(root) {
     return Math.round(ms);
   }
 
-  async function runTest(s,run,id) {
+  async function runTest(s,run,id,plan) {
     const controller = new AbortController();
-    const {signal} = controller;
+    const signal = id === 'inference' ?
+      AbortSignal.any([controller.signal,AbortSignal.timeout(inferenceTimeout)]) : controller.signal;
     execution = s.active = {run,controller,operation:id};
     result.textContent = '';
     render();
     let value, outcome = 'done';
     try {
       if (id === 'benchmark') value = await benchmark(s,signal);
+      else if (id === 'inference') value = await infer(plan,signal);
       else value = await (await import('./testing-operations.js')).runTestingSuite(id,signal);
       signal.throwIfAborted();
     } catch { outcome = signal.aborted ? 'canceled' : 'failed'; }
     execution = undefined;
-    if (expired(s)) return;
+    if (expired(s)) { render(); return; }
     s.active = undefined;
-    send(s,'receipt',{run,outcome,...(outcome === 'done' ? {[id === 'benchmark' ? 'ms' : 'passed']:value} : {})});
+    const key = id === 'inference' ? 'report' : id === 'benchmark' ? 'ms' : 'passed';
+    send(s,'receipt',{run,outcome,...(outcome === 'done' ? {[key]:value} : {})});
     showResult(id,outcome,value);
     render();
   }
@@ -451,14 +553,23 @@ export function testingBridge(root) {
     const s = session;
     if (s?.role !== 'controller' || s.phase !== 'approved' || s.active || expired(s)) return;
     if (s.lastRun >= limit) { stop('Testing run limit reached'); return; }
-    const run = ++s.lastRun, id = operation.value;
-    if (!send(s,'run',{run,operation:id,authority:s.authority})) { interrupt(s); return; }
+    const id = operation.value;
+    const plan = id === 'inference' ? parsePlan(planField.value) : undefined;
+    if (id === 'inference') {
+      setTrace();
+      if (!plan) { result.textContent = 'Invalid inference plan'; return; }
+    }
+    const run = ++s.lastRun;
+    if (!send(s,'run',{run,operation:id,authority:s.authority,...(plan && {plan:plan.input})})) {
+      interrupt(s); return;
+    }
     const timer = setTimeout(() => {
       if (s !== session || s.active?.run !== run) return;
       send(s,'cancel',{run});
       interrupt(s);
-    },30_000);
-    s.active = {run,operation:id,timer};
+    },id === 'inference' ? inferenceTimeout + 5_000 : 30_000);
+    s.active = {run,operation:id,timer,plan:plan?.parsed};
+    result.dataset.runOutcome = 'running';
     result.textContent = `Running ${operations[id]}`;
     render();
   });
@@ -468,6 +579,6 @@ export function testingBridge(root) {
   });
   end.addEventListener('click',() => stop());
   banner.querySelector('button').addEventListener('click',() => stop());
-  window.addEventListener('pagehide',() => stop());
+  window.addEventListener('pagehide',() => { local?.abort(); stop(); });
   render();
 }

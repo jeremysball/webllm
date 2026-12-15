@@ -1314,6 +1314,10 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
             <input id="testing-fixture-scope" type="checkbox" autocomplete="off">
             Also allow model setup, Chat, OMP provider, and UI tests on fixture data
           </label>
+          <label id="testing-inference-row" class="dev-toggle" hidden>
+            <input id="testing-inference-scope" type="checkbox" autocomplete="off">
+            Also allow cached K2 Chat and OMP provider tests on public fixtures
+          </label>
           <label id="testing-operation-row" hidden>Approved test
             <select id="testing-operation"><option value="benchmark">Fixed SHA-256 benchmark</option></select>
           </label>
@@ -1331,6 +1335,28 @@ label[for^="generation-"],label[for="thread-count"]{display:inline-block}
             <button id="testing-disconnect" type="button" hidden>Disconnect testing</button>
           </div>
           <p id="testing-result" role="status"></p>
+        </section>
+        <section id="inference-developer" class="dev-wide" aria-labelledby="inference-heading">
+          <h3 id="inference-heading">Inference developer</h3>
+          <p class="hint">Run public fixtures with the cached K2 Horizon 0.9B Q4 model. Tests use CPU, never download weights, and leave Chat settings unchanged. Reload Tabrun first if Chat already has a model loaded.</p>
+          <label>Run plan (JSON)
+            <textarea id="testing-inference-plan" rows="3" maxlength="1024" spellcheck="false" autocomplete="off"></textarea>
+          </label>
+          <div class="actions">
+            <button id="inference-local-run" type="button">Run on this device</button>
+            <button id="inference-local-cancel" type="button" disabled>Cancel local run</button>
+          </div>
+          <p id="inference-local-status" role="status"></p>
+          <details>
+            <summary>Capability inventory and last inference trace</summary>
+            <label>Capabilities (JSON)
+              <textarea id="testing-inference-inventory" rows="6" readonly spellcheck="false"></textarea>
+            </label>
+            <label>Last trace (JSON)
+              <textarea id="testing-inference-receipt" rows="6" readonly spellcheck="false"></textarea>
+            </label>
+            <button id="inference-export" type="button" disabled>Export trace</button>
+          </details>
         </section>
         <section aria-labelledby="benchmark-loop-heading" class="dev-link">
           <h3 id="benchmark-loop-heading">Debug receiver</h3>

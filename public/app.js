@@ -2,6 +2,7 @@ import {cpuOptions,showThreads,threadBusy,tuneCPU} from './thread-tuning.js';
 import {developerPanel} from './developer-panel.js';
 import {runtimeTrace} from './runtime-link.js';
 import {testingBridge} from './testing-bridge.js';
+import {createChatEngine} from './chat-engine.js';
 import './cold-press.mjs';
 import {attachActivity} from './activity.js';
 import { createWebNNReport } from './webnn-benchmark-report.js';
@@ -643,8 +644,10 @@ async function cacheGGUF(instance, entry, signal, reportTransfer, note) {
   }
 }
 
+const chatWasmURL = new URL('./runtime/wasm/wllama.wasm',document.baseURI).href;
+
 function ggufEngine() {
-  return engine ??= new Wllama({ default: new URL('./runtime/wasm/wllama.wasm', document.baseURI).href });
+  return engine ??= createChatEngine(chatWasmURL);
 }
 
 const preparation = bindModelPreparation(document, {
@@ -935,7 +938,19 @@ const loopStatus = document.querySelector('#loop-status');
 const loopStop = document.querySelector('#loop-stop');
 let loopRunner, debugLink, connecting = false;
 const panel = developerPanel(()=>debugLink);
-testingBridge(document.querySelector('#testing-bridge'));
+testingBridge(document.querySelector('#testing-bridge'), async (plan, signal) => {
+  if (request || openingFolder || modelController || ompModel || engine?.isModelLoaded() || onnx?.hasResidentONNX())
+    return {version:1, error:'busy-or-model-resident'};
+  if (navigator.deviceMemory > 0 && navigator.deviceMemory < 4)
+    return {version:1,error:'device-memory-floor'};
+  const owner = request = new AbortController();
+  try {
+    const {runInferenceInWorker} = await import('./testing-inference-client.js');
+    return await runInferenceInWorker(plan,AbortSignal.any([signal,owner.signal]),chatWasmURL);
+  } finally {
+    if (request === owner) request = undefined;
+  }
+});
 function stageLog(code, start) {
   if (debugLink) debugLink.log(code, start);
   else panel.record(code, start === undefined ? 0 :
@@ -1271,8 +1286,7 @@ terminalCancel.addEventListener('click', () => {
   modelStatus.textContent = 'Canceling model preparation…';
 });
 terminalPrepare.addEventListener('click', async () => {
-  if (modelController || ompModel || terminalInference.hidden ||
-      (terminalMode === 'omp' && request)) return;
+  if (modelController || ompModel || terminalInference.hidden || request) return;
   const entry = models.find(candidate => candidate.id === terminalModelId);
   const controller = modelController = new AbortController();
   const preferXet = ggufTransportMode.value === 'xet';

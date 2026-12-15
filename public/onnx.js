@@ -30,6 +30,10 @@ let context;
 let dispatches;
 let modelSource;
 
+export function hasResidentONNX() {
+  return Boolean(model || int4);
+}
+
 export async function releaseONNX() {
   const session = int4 ?? model;
   int4 = undefined;

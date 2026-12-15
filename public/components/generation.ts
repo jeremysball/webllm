@@ -24,6 +24,7 @@ type Run = LayerCost & {
 interface GenerationUpdate {
   prompt?: PromptProgress | undefined;
   tokens?: number | undefined;
+  timing?: NativeTiming | undefined;
   run?: Run | undefined;
   phase?: string | undefined;
   text?: string;
@@ -38,8 +39,18 @@ interface ChatOptions {
   max_tokens?: number;
   seed?: number;
   temp?: number;
+  temperature?: number;
   top_p?: number;
   chat_template_kwargs?: Record<string, string | boolean>;
+}
+
+interface NativeTiming {
+  predicted_n: number;
+  predicted_ms?: number;
+  predicted_per_second?: number;
+  prompt_n?: number;
+  prompt_ms?: number;
+  cache_n?: number;
 }
 
 interface Chunk {
@@ -48,7 +59,7 @@ interface Chunk {
     finish_reason?: string | null;
   }[];
   prompt_progress?: PromptProgress;
-  timings?: {predicted_n: number};
+  timings?: NativeTiming;
   usage?: {completion_tokens: number} | null;
   run?: Run;
   phase?: string;
@@ -89,6 +100,7 @@ export async function completeChat(
       report({
         prompt: chunk.prompt_progress,
         tokens: chunk.timings?.predicted_n ?? chunk.usage?.completion_tokens,
+        timing: chunk.timings,
         run: chunk.run, phase: chunk.phase ?? phase,
         text: answer, reasoningDelta,
       });

@@ -228,7 +228,7 @@ const optionalLayout = {
 };
 const workerBuild = await build({
   entryPoints: ['public/linux-worker.js', 'public/onnx-pack-worker.js',
-    'public/components/int4-verify-worker.ts'], outdir: fileURLToPath(assetsDirectory),
+    'public/components/int4-verify-worker.ts', 'public/testing-inference-worker.js'], outdir: fileURLToPath(assetsDirectory),
   entryNames: '[name]-[hash]', bundle: true, format: 'esm', minify: true, write: false,
   define: { __LINUX_FILES__: JSON.stringify(linuxFiles),
     __APP_BASE__: JSON.stringify(pagesBase) },
@@ -276,6 +276,7 @@ const { outputFiles, metafile } = await build({
     __LINUX_WORKER_URL__: JSON.stringify(workerURL('linux-worker')),
     __INT4_PACK_WORKER_URL__: JSON.stringify(workerURL('onnx-pack-worker')),
     __INT4_VERIFY_WORKER_URL__: JSON.stringify(workerURL('int4-verify-worker')),
+    __TEST_INFERENCE_WORKER_URL__: JSON.stringify(workerURL('testing-inference-worker')),
     __OMP_CAPABILITIES__: JSON.stringify(ompCapabilities),
     __BROWSER_OMP_WORKER_VERSION__: JSON.stringify(runBunVersion),
     __APP_BASE__: JSON.stringify(pagesBase),
