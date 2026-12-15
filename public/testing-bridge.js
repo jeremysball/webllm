@@ -247,6 +247,7 @@ export function testingBridge(root, infer) {
     }
     if (s.role === 'laptop') {
       if (s.phase !== 'interrupted') s.authority++;
+      s.lastPing = undefined;
       s.active?.controller.abort();
     } else if (s.active) {
       clearTimeout(s.active.timer);
@@ -257,16 +258,26 @@ export function testingBridge(root, infer) {
     setPhase(s,'interrupted','Connection interrupted');
   }
 
+  function expireHeartbeat(s) {
+    if (s.lastPing !== undefined && performance.now() - s.lastPing >= quietMs) interrupt(s);
+  }
+
+  function showGrant(s) {
+    if (s.paused) setPhase(s,'paused','Paused');
+    else if (s.inference && s.lastPing === undefined)
+      setPhase(s,'interrupted','Waiting for controller heartbeat');
+    else setPhase(s,'approved','Approved for testing');
+  }
+
   function publishGrant(s) {
     if (expired(s) || s.peer.connectionState !== 'connected') return;
-    if (s.active?.operation === 'inference' && performance.now() - s.lastPing >= quietMs)
-      s.active.controller.abort();
+    expireHeartbeat(s);
     if (!send(s,'grant',{paused:s.paused, fixtures:s.fixtures, inference:s.inference, authority:s.authority,
       remaining:Math.min(s.wallDeadline - Date.now(),Math.ceil(s.deadline - performance.now()))})) {
       interrupt(s);
       return;
     }
-    setPhase(s,s.paused ? 'paused' : 'approved',s.paused ? 'Paused' : 'Approved for testing');
+    showGrant(s);
   }
 
   function approve(s) {
@@ -293,8 +304,10 @@ export function testingBridge(root, infer) {
 
   function receiveCommand(s, packet) {
     if (!s.verified || !s.grant || s.peer.connectionState !== 'connected') return;
+    expireHeartbeat(s);
     if (packet.type === 'alive' && s.inference && packet.authority === s.authority) {
       s.lastPing = performance.now();
+      showGrant(s);
       return;
     }
     if (!Number.isSafeInteger(packet.run)) return;
@@ -315,7 +328,6 @@ export function testingBridge(root, infer) {
       } catch { /* Untrusted plan. */ }
       if (!plan) { send(s,'receipt',{run:packet.run,outcome:'failed'}); return; }
     }
-    s.lastPing = performance.now();
     void runTest(s,packet.run,id,plan);
   }
 
@@ -546,6 +558,7 @@ export function testingBridge(root, infer) {
     if (s?.role !== 'laptop' || !s.grant || expired(s)) return;
     s.paused = !s.paused;
     s.authority++;
+    s.lastPing = undefined;
     if (s.paused) s.active?.controller.abort();
     publishGrant(s);
   });

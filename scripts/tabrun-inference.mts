@@ -992,24 +992,28 @@ async function runSessionPage(page: Page, origin: string, deps: SessionDeps): Pr
     }, {timeoutMs: 10000, intervalMs: 200, cancelled, label: 'the Run button'});
 
     await page.locator('#testing-run').click();
-    let cancelClickedAt: number | null = null;
+    let cancelRequestedAt: number | null = null;
+    let cancelSent = false;
     const receiptText = await pollUntil(async () => {
-      if (deps.cancelState.requested) {
-        if (cancelClickedAt === null) {
-          cancelClickedAt = Date.now();
-          const cancel = page.locator('#testing-cancel');
-          if (await cancel.isEnabled().catch(() => false)) {
-            await cancel.click().catch(() => undefined);
-          }
-        } else if (Date.now() - cancelClickedAt > CANCEL_ACK_MS) {
-          throw new CliError('cancel requested but the page never acknowledged it within 15 s.');
-        }
-      }
       const state = await page.locator('#testing-result').getAttribute('data-run-outcome');
-      if (state === 'canceled') throw new CancelledError('run cancellation acknowledged by the laptop.');
+      if (state === 'canceled') {
+        if (cancelSent) throw new CancelledError('run cancellation acknowledged by the laptop.');
+        throw new CliError('the laptop canceled the run before the controller requested cancellation.');
+      }
       if (state === 'interrupted') throw new CliError('grant interrupted before the laptop confirmed a result.');
       if (state === 'failed') throw new CliError('the laptop rejected the run or returned an invalid receipt.');
       if (state === 'done') return await valueOf(page,'#testing-inference-receipt') || null;
+      if (deps.cancelState.requested) {
+        if (cancelRequestedAt === null) {
+          cancelRequestedAt = Date.now();
+          const cancel = page.locator('#testing-cancel');
+          if (await cancel.isEnabled().catch(() => false)) {
+            cancelSent = await cancel.click().then(() => true, () => false);
+          }
+        } else if (Date.now() - cancelRequestedAt > CANCEL_ACK_MS) {
+          throw new CliError('cancel requested but the page never acknowledged it within 15 s.');
+        }
+      }
       return null;
     }, {timeoutMs: deps.timeoutMs, intervalMs: 300, label: 'the inference receipt'});
     return receiptText;
@@ -1049,7 +1053,7 @@ async function withBrowserPage<T>(
   const executablePath = io.env.CHROMIUM_PATH || undefined;
   let browser: Awaited<ReturnType<typeof chromium.launch>>;
   try {
-    browser = await chromium.launch({executablePath, headless: !headed, args: ['--no-sandbox']});
+    browser = await chromium.launch({executablePath, headless: !headed, chromiumSandbox: true});
   } catch (error) {
     const reason = sanitizeReason(error).split(' Looks like Playwright')[0] ?? sanitizeReason(error);
     throw new CliError(

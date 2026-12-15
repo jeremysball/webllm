@@ -255,6 +255,28 @@ test('static PWA pairs by manual or QR handoff and runs only approved fixed test
     options => options.map(option => option.value)), ['benchmark','inference']);
   await field(sisyphus,'operation').selectOption('inference');
   const plan = {version:1,fixture:'arithmetic',variants:[{}]};
+  await status(laptop,'Approved');
+  await field(sisyphus,'inference-plan').fill(JSON.stringify(plan));
+  await sisyphus.evaluate(() => {
+    const proto = RTCDataChannel.prototype, send = proto.send;
+    proto.send = function (raw) {
+      const packet = JSON.parse(raw);
+      if (packet.type === 'alive') return;
+      if (packet.type !== 'run') return send.call(this,raw);
+      window.restoreTestingHeartbeat = () => {
+        proto.send = send;
+        send.call(this,raw);
+      };
+    };
+  });
+  await click(sisyphus,'run');
+  await laptop.clock.fastForward(5000);
+  await status(laptop,'Waiting for controller heartbeat');
+  await status(sisyphus,'Canceled','result');
+  await sisyphus.evaluate(() => window.restoreTestingHeartbeat());
+  await status(laptop,'Approved');
+  assert.equal(await field(laptop,'result').textContent(),'',
+    'the pre-interruption run cannot execute after heartbeat recovery');
   await field(sisyphus,'inference-plan').fill(JSON.stringify({...plan, fixture:'file:///private'}));
   await click(sisyphus,'run');
   await status(sisyphus,'Invalid inference plan','result');

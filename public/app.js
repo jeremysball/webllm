@@ -1286,7 +1286,8 @@ terminalCancel.addEventListener('click', () => {
   modelStatus.textContent = 'Canceling model preparation…';
 });
 terminalPrepare.addEventListener('click', async () => {
-  if (modelController || ompModel || terminalInference.hidden || request) return;
+  if (modelController || ompModel || terminalInference.hidden ||
+      (request && request !== terminalController)) return;
   const entry = models.find(candidate => candidate.id === terminalModelId);
   const controller = modelController = new AbortController();
   const preferXet = ggufTransportMode.value === 'xet';

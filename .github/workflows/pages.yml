@@ -19,6 +19,7 @@ jobs:
       - uses: jdx/mise-action@v2
       - run: mise exec -- npm ci
       - run: mise exec -- npm run test:unit
+      - run: mise exec -- npm run test:inference
       - run: mise exec -- npm run build
         env:
           WEBLLM_PAGES_BASE: /webllm/
