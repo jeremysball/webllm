@@ -173,3 +173,115 @@ test('a prepared WebNN model cannot gate or power the local shell',
     assert.equal(await page.locator('#prompt').inputValue(),'Keep the Chat draft.');
     assert.equal((await runtimeValues(page)).model,'k2-onnx');
   });
+
+test('optional model preparation and Linux boot have independent lifecycles',
+  {timeout:20000}, async t => {
+    const origin = await serveBrowserEntry(t, {
+      capabilities:{version:'omp-read-1',terminal:true},offline:false,
+      plugins:[{name:'terminal-prepare-independence',setup(b) {
+        b.onResolve({filter:/terminal-(boot-assets\.js|model-runtime\.ts)$/},
+          args=>({namespace:'isolated',path:args.path.includes('boot')
+            ? 'package' : 'runtime'}));
+        b.onResolve({filter:/guest-terminal-transport\.js$/},
+          ()=>({namespace:'isolated',path:'guest'}));
+        b.onResolve({filter:/^@wllama\/wllama$/},
+          ()=>({namespace:'isolated',path:'model'}));
+        b.onLoad({namespace:'isolated',filter:/.*/}, args=>({contents:{
+          package:`
+            export const terminalInstalled = async () => true;
+            export async function loadTerminalBootAssets() { return {}; }`,
+          runtime:`
+            export const prepareTerminalWasm = async () => new Blob(['fake']);`,
+          model:`
+            export class Wllama {
+              modelManager = {
+                getModels: async () => [],
+                getModelOrDownload: async ({url}, opts) => {
+                  window.modelFetches.push(url);
+                  window.modelSignal = opts.signal;
+                  opts.progressCallback({loaded:25, total:100});
+                  await new Promise(resolve=>window.finishTransfer=resolve);
+                  return {url,size:666184064,validate:()=>'valid'};
+                },
+              };
+              setCompat() {}
+              async loadModel() {
+                window.loads++;
+                await new Promise(resolve=>window.resolveModel=resolve);
+              }
+              getChatTemplate() { return 'fixture'; }
+              async exit() { window.modelExits++; }
+            }`,
+          guest:`
+            export async function openGuestTerminal({getModel}) {
+              window.boots++;
+              window.resolveCurrentModel = getModel;
+              return {
+                write() {},
+                resize() {},
+                async close() { window.shellCloses++; },
+              };
+            }`,
+        }[args.path]}));
+      }}],
+    });
+    const browser = await chromium.launch({
+      executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+      args:['--no-sandbox'],
+    });
+    t.after(()=>browser.close());
+    const page = await browser.newPage({serviceWorkers:'block'});
+    page.setDefaultTimeout(5500);
+    await page.addInitScript(()=>{
+      window.boots = window.loads = window.shellCloses = window.modelExits = 0;
+      window.modelFetches = [];
+      window.showDirectoryPicker = async () => undefined;
+      Object.defineProperty(navigator,'ml',
+        {value:{createContext:async()=>({})}});
+    });
+    await page.goto(origin);
+    await page.locator('#terminal-tab').click();
+    await page.locator('#terminal-mode-linux').click();
+    const start = page.locator('#terminal-start');
+    const stop = page.locator('#terminal-stop');
+    const prepare = page.locator('#terminal-prepare');
+    await start.waitFor();
+
+    // Linux starts first; preparation begins while Linux runs and survives Stop.
+    await start.click();
+    await page.waitForFunction(()=>window.boots===1);
+    await page.locator('#terminal-inference > summary').click();
+    await prepare.click();
+    await page.waitForFunction(()=>window.modelFetches.length===1 &&
+      window.finishTransfer);
+    await stop.click();
+    await page.waitForFunction(()=>window.shellCloses===1);
+    await page.locator('#terminal-stop').waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>window.modelSignal.aborted), false);
+
+    // With preparation still held, Linux starts and stops again independently.
+    await start.click();
+    await page.waitForFunction(()=>window.boots===2);
+    assert.equal(await page.evaluate(()=>{
+      const model = window.resolveCurrentModel();
+      return model === undefined || model === null;
+    }), true);
+    await stop.click();
+    await page.waitForFunction(()=>window.shellCloses===2);
+    assert.equal(await page.evaluate(()=>window.modelSignal.aborted), false);
+
+    // Completing preparation makes the model available to the next guest.
+    await page.evaluate(()=>window.finishTransfer());
+    await page.waitForFunction(()=>window.loads===1 && window.resolveModel);
+    await page.evaluate(()=>window.resolveModel());
+    await page.waitForFunction(()=>Boolean(window.resolveCurrentModel()));
+    await page.waitForFunction(()=>
+      document.querySelector('#terminal-prepare').disabled);
+    await prepare.waitFor({state:'visible'});
+    await start.click();
+    await page.waitForFunction(()=>window.boots===3);
+    assert.equal(await page.evaluate(()=>Boolean(window.resolveCurrentModel())),
+      true);
+    assert.equal(await page.evaluate(()=>window.modelSignal.aborted), false);
+    assert.equal(await page.evaluate(()=>window.shellCloses), 2);
+  });
