@@ -1138,7 +1138,6 @@ terminalStart.addEventListener('click', () => {
     mode: terminalMode, visible: terminalVisible,
     published: terminalPublished, packageState, openingFolder,
     hasRequest: Boolean(request),
-    hasModelController: Boolean(modelController),
   })) return;
   terminalBoot = startTerminal();
 });
