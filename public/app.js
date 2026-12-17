@@ -1,3 +1,5 @@
+import './cold-press.mjs';
+import {attachActivity} from './activity.js';
 import { createWebNNReport } from './webnn-benchmark-report.js';
 import { completeChat, trackGeneration } from './generation.js';
 import { Wllama } from '@wllama/wllama';
@@ -23,8 +25,10 @@ import {
   downloadProgressLabel,
 } from './components/app-download-progress.ts';
 import {
+  effectivePlacementIdentity, ggufBlockCount, halfGpuLayerCount,
   localModelDecision, localModelLoadOptions, missingChatTemplateError,
-  webgpuAdapterError,
+  probeGpuPlacement, rememberHalfGpuLayers, rememberedHalfGpuLayers,
+  runLocalModelLoad, webgpuAdapterError,
 } from './components/local-model-load.ts';
 import { isProjectEntry, projectExclusions } from './components/project-entry.ts';
 import { paintCheckpoint } from './ui-checkpoint.js';
@@ -60,17 +64,22 @@ bindWorkspace(document, navigator.platform);
 document.querySelector('#project-exclusions').textContent = projectExclusions;
 
 const form = document.querySelector('#chat-form');
+const press = form.querySelector('lw-press');
 const runtimePicker = document.querySelector('webllm-runtime-picker');
 const prompt = document.querySelector('#prompt');
 try {
   const draft = sessionStorage.getItem('webllm-update-draft');
   if (draft !== null) {
     if (!prompt.value) prompt.value = draft;
+    press.fit();
     sessionStorage.removeItem('webllm-update-draft');
   }
 } catch {}
 const status = document.querySelector('#status');
 const output = document.querySelector('#output');
+const lens = document.querySelector('#model-activity');
+const modelGlass = attachActivity(lens);
+const rateLabel = document.querySelector('#model-rate');
 const progress = document.querySelector('#download-progress');
 const button = form.querySelector('button[type="submit"]');
 const terminalTab = document.querySelector('#terminal-tab');
@@ -232,6 +241,8 @@ function stopModelWork() {
     return;
   }
   stop.disabled = true;
+  press.setAttribute('stopping', '');
+  press.reset();
   setStatus('Stopping…');
 }
 stop.addEventListener('click', stopModelWork);
@@ -245,7 +256,7 @@ newChat.addEventListener('click', () => {
   persistChat();
   placeFeedback(chatFeedback);
   setStatus('');
-  metrics.textContent = '';
+  metrics.textContent = rateLabel.textContent = '';
   activity.hidden = true;
 });
 
@@ -306,6 +317,7 @@ function renderDownload(label, bar, action, { loaded = 0, total = 0 }) {
 }
 function showDownload(event, action) {
   if (request?.signal.aborted) return;
+  modelGlass.transfer(event);
   const rail = progress.parentElement;
   const previous = !progress.hidden && progress.hasAttribute('value') ? progress.value : null;
   delete status.dataset.receipt;
@@ -335,6 +347,7 @@ function showGuestProgress(detail) {
 }
 function generationProgress(data) {
   if (request?.signal.aborted) return;
+  modelGlass.update(data);
   tracking?.update(data);
   if (data.phase && status.textContent !== data.phase) status.textContent = data.phase;
   if (typeof data.text !== 'string' || data.text === output.textContent) return;
@@ -492,7 +505,10 @@ function updateBackend(selection, changed) {
   runtimePicker.preference = selection;
   onnxSourcePanel.hidden = update.onnxPanelHidden;
   updateInt4SourcePanel();
-  document.querySelector('#runtime-summary').textContent = update.summary;
+  document.querySelector('#model-name').textContent = update.entry.name;
+  document.querySelector('#model-runtime').textContent =
+    runtimeBackendName(selection.backend);
+  prompt.placeholder = 'Message ' + update.entry.name.split(' ')[0] + '…';
   updateReceipt();
   updateTerminalEligibility();
   if (update.preference !== undefined) {
@@ -511,11 +527,26 @@ updateBackend(restored.selection);
 runtimeFallback.textContent = restored.notice;
 runtimeFallback.hidden = restored.notice === null;
 
+function draftText() {
+  return prompt.value.trim();
+}
+
+function syncFacet() {
+  const ready = !button.disabled && !terminalVisible && draftText();
+  press.dataset.facet = ready ? 'ember' : 'silver';
+}
+prompt.addEventListener('input', syncFacet);
+window.addEventListener('pageshow', syncFacet);
+syncFacet();
+
 function setModelBusy(busy) {
   runtimePicker.disabled = button.disabled = newChat.disabled = busy;
   terminalTab.disabled = busy;
   updateTerminalEligibility();
   onnxSourcePanel.inert = busy;
+  press.toggleAttribute('busy', busy);
+  press.removeAttribute('stopping');
+  syncFacet();
   stop.disabled = !busy;
   preparation.setBusy(busy);
 }
@@ -550,7 +581,19 @@ const preparation = bindModelPreparation(document, {
   release(owner) {
     if (request === owner) request = undefined;
   },
-  setBusy: setModelBusy,
+  setBusy(busy) {
+    if (busy) {
+      document.querySelector('#prepare-feedback .prepare-heading').prepend(lens);
+      modelGlass.begin();
+    } else {
+      document.querySelector('#runtime-summary').before(lens);
+      modelGlass.reset();
+    }
+    setModelBusy(busy);
+  },
+  transfer(progress) {
+    modelGlass.transfer(progress ?? {});
+  },
   select() {
     const { model: entry, backend: device } = runtime;
     const useONNX = isONNX(device);
@@ -884,36 +927,74 @@ document.querySelector('#loop-connect')?.addEventListener('click', async () => {
 });
 
 async function loadLocalModel(entry, device, signal) {
-  const decision = localModelDecision(loadedModel, device, entry.id);
-  setStatus(decision.statusText);
+  // Guided placement probe (no picker control): ?gpu_layers=half|max|N.
+  // Legacy loading stays the default when the parameter is absent or max.
+  const probe = probeGpuPlacement(location.search);
+  if (probe.kind !== 'legacy' && device !== 'gpu') {
+    throw new Error('Explicit GPU layer probe requires the WebGPU ' +
+      'backend. No fallback ran.');
+  }
+  let gpuLayers = probe.kind === 'layers' ? probe.count : undefined;
   await onnx?.releaseONNX();
   const adapterError = webgpuAdapterError(device,
     device !== 'gpu' || Boolean(await navigator.gpu?.requestAdapter()));
   if (adapterError !== null) throw new Error(adapterError);
 
-  if (decision.needsLoad) {
-    if (decision.needsEviction) {
+  let precached;
+  if (probe.kind === 'half') {
+    // A derived count validated earlier this page for this entry
+    // is reused as a scalar, so an unchanged loaded instance skips
+    // OPFS/cache/open/scan entirely. Only a miss validates the cache
+    // before load, then remembers the derived count per entry id.
+    const remembered = rememberedHalfGpuLayers(entry.id);
+    if (remembered !== undefined) {
+      gpuLayers = remembered;
+    } else {
+      precached = await cacheGGUF(ggufEngine(), entry, signal);
+      signal.throwIfAborted();
+      try {
+        const shards = await precached.open();
+        const first = shards[0];
+        if (!first) {
+          throw new Error('the cached model has no readable first shard');
+        }
+        gpuLayers = halfGpuLayerCount(await ggufBlockCount(first));
+      } catch (error) {
+        throw new Error(`Half offload unsupported for ${entry.name}: ` +
+          `${error.message} No fallback ran.`, { cause: error });
+      }
+      rememberHalfGpuLayers(entry.id, gpuLayers);
+    }
+  }
+  const identity = effectivePlacementIdentity(entry, device, gpuLayers);
+  const decision = localModelDecision(loadedModel, device, entry.id, identity);
+  setStatus(decision.statusText);
+
+  loadedModel = await runLocalModelLoad(loadedModel, decision, {
+    evictLoaded: async () => {
       await engine.exit();
       engine = undefined;
       loadedModel = undefined;
-    }
-    const instance = ggufEngine();
-    const cached = await cacheGGUF(instance, entry, signal);
-    signal.throwIfAborted();
-    await showModelPhase('Initializing local model…', signal);
-    try {
-      await instance.loadModel(cached, localModelLoadOptions(entry, device));
-      const templateError = missingChatTemplateError(
-        entry.name, instance.getChatTemplate());
-      if (templateError !== null) throw new Error(templateError);
-    } catch (error) {
-      engine = undefined;
-      await instance.exit();
-      throw error;
-    }
-    loadedModel = decision.modelKey;
-    signal.throwIfAborted();
-  }
+    },
+    loadModel: async () => {
+      const instance = ggufEngine();
+      const cached = precached ?? await cacheGGUF(instance, entry, signal);
+      signal.throwIfAborted();
+      await showModelPhase('Initializing local model…', signal);
+      try {
+        await instance.loadModel(cached,
+          localModelLoadOptions(entry, device, gpuLayers));
+        const templateError = missingChatTemplateError(
+          entry.name, instance.getChatTemplate());
+        if (templateError !== null) throw new Error(templateError);
+      } catch (error) {
+        engine = undefined;
+        await instance.exit();
+        throw error;
+      }
+    },
+  });
+  if (decision.needsLoad) signal.throwIfAborted();
 
   return engine;
 }
@@ -1001,6 +1082,7 @@ async function startBrowserOmp() {
 
 function selectTerminal(show) {
   terminalVisible = show;
+  syncFacet();
   terminalTab.setAttribute('aria-expanded', String(show));
   terminalTab.textContent = show ? 'Back to chat' : 'Terminal';
   terminalPanel.hidden = !show;
@@ -1194,7 +1276,7 @@ async function startTerminal() {
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (request || terminalVisible) return;
-  const text = prompt.value.trim();
+  const text = draftText();
   if (!text) return;
   placeFeedback(chatFeedback);
 
@@ -1204,12 +1286,17 @@ form.addEventListener('submit', async (event) => {
   let reply;
   let failed = false;
   tracking = trackGeneration(entry.name + ' · ' + runtimeBackendName(device),
-    metrics, activity, { showThinking: thinking.update });
+    metrics, activity, {
+      showThinking: thinking.update,
+      showRate(value) { rateLabel.textContent = value; },
+    });
   setModelBusy(true);
+  modelGlass.begin();
   request = new AbortController();
   messages.push({ role: 'user', content: text });
   appendMessage({ role: 'user', content: text });
   prompt.value = '';
+  press.begin();
   output.textContent = '';
   // Old agent history stays on disk and visible, but only chat text goes to the model.
   const context = [];
@@ -1231,7 +1318,8 @@ form.addEventListener('submit', async (event) => {
     }
     await loadLocalModel(entry, device, request.signal);
 
-    setStatus('Generating…');
+    modelGlass.process();
+    setStatus('Processing prompt…');
     const result = await completeChat(engine, {
       messages: context, abortSignal: request.signal, seed: 42,
       ...generationOptions(),
@@ -1247,12 +1335,22 @@ form.addEventListener('submit', async (event) => {
       setStatus('ONNX CPU ran out of runtime memory. No fallback ran.', true);
     } else modelFailure(error, request.signal);
   } finally {
+    modelGlass.end(!failed && !request.signal.aborted);
     tracking.finish(status.textContent);
     tracking = undefined;
     const follow = followingTranscript();
     if (output.textContent) {
       messages.push({ role: 'assistant', content: output.textContent });
       reply = appendMessage({ role: 'assistant', author: entry.name, content: output.textContent });
+      const trace = document.querySelector("#arrival-trace");
+      if (reply && trace && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const print = trace.cloneNode(false);
+        print.removeAttribute("id");
+        print.setAttribute("aria-hidden","true");
+        if (modelGlass.printTrace?.(print)) {
+          reply.querySelector(".message-label")?.prepend(print);
+        }
+      }
     }
     output.textContent = '';
     thinking.finish(reply, request.signal.aborted ? 'Stopped' : failed ? 'Interrupted' : '');

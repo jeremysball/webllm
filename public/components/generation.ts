@@ -174,13 +174,14 @@ function runDetail(run: Run): string {
 
 interface TrackingOptions {
   phaseInMetrics?: boolean;
+  showRate?: (value: string) => void;
   showThinking?: (text: string) => void;
 }
 
 // Keep elapsed time moving during initialization, prefill and generation.
 export function trackGeneration(
   label: string, metrics: HTMLElement, activity: Activity,
-  {phaseInMetrics = true, showThinking}: TrackingOptions = {},
+  {phaseInMetrics = true, showThinking, showRate}: TrackingOptions = {},
 ): Tracker {
   activeTracking.get(activity)?.();
   const started = performance.now();
@@ -307,8 +308,10 @@ export function trackGeneration(
     }
     if (tokens !== undefined) fields.push(String(tokens) + ' tokens generated');
     if (rate !== undefined && Number.isFinite(rate) && rate > 0) {
-      fields.push(rate.toFixed(1) + ' tok/s');
-    }
+      const speed = rate.toFixed(1) + ' tok/s';
+      fields.push(speed);
+      showRate?.(speed);
+    } else showRate?.('');
     if (firstToken !== undefined) {
       fields.push('First token ' + seconds(firstToken));
     }

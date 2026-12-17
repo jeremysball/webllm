@@ -172,7 +172,6 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
   signal.throwIfAborted();
 
   const promptLength = tokens.length;
-  onToken({ prompt: { total: promptLength, processed: 0 }, tokens: 0 });
   const initStart = performance.now();
   const turn = preparedTurn ?? await int4?.begin(promptLength + limit, signal, onStatus);
   const cpu = backend === 'onnx-cpu';
@@ -185,6 +184,7 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
     requestedSlots: preparedTurn ? int4Slots : promptLength + limit, capacity: turn?.capacity ?? null };
   if (turn && !preparedTurn) onToken({run:{...contextInfo,stage:turn.rebuilt?'INT4 compiling and preparing KV':'INT4 preparing KV',ms:performance.now()-initStart,setup:true}});
   const timing = createDecodeTimings();
+  onToken({ prompt: { total: promptLength, processed: 0 }, tokens: 0 });
   onStatus(cpu ? 'Processing prompt on ONNX CPU…' :
     'Processing prompt on WebNN…');
   dispatches?.watchKV(turn?.capacity ?? 0);
@@ -202,15 +202,15 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
       let logits;
       try {
         if (turn) {
-          for (let j = 0; j < tokens.length; j++) {
-            logits = (await counters.timed(stage === 'Prefill' ? 'prefill' : 'decode',
-              () => turn.step(tokens[j], j === tokens.length - 1, signal))).value;
-            if (stage === 'Prefill' && j < tokens.length - 1) {
-              onToken({ prompt: { total: promptLength, processed: j + 1 }, tokens: 0 });
-            }
-          }
+          logits = (await counters.timed(
+            stage === 'Prefill' ? 'prefill' : 'decode',
+            () => stage === 'Prefill'
+              ? turn.prefill(tokens, signal, processed => onToken({
+                  prompt: { total: promptLength, processed }, tokens: 0,
+                }))
+              : turn.step(tokens[0], true, signal))).value;
           run.deviceCacheBytes = turn.deviceCacheBytes;
-          if(stage==='Decode') Object.assign(run, turn.cost());
+          Object.assign(run, turn.cost());
         } else {
           const feeds = makeInputs(tokens, pastLength, cache);
           let next;

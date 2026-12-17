@@ -1,7 +1,7 @@
 import layout from '../onnx-export/k2-horizon-0.9b-int4/layout.json' with { type: 'json' };
 import { createPackJob } from './onnx-pack-kernel.js';
 import { downloadFiles } from './downloads.js';
-import { publicPackedSource } from './onnx-packed-source.js';
+import { packedManifest, publicPackedSource } from './onnx-packed-source.js';
 import { createInt4Verifier } from './components/int4-verification.ts';
 import {
   int4PackNamespace, int4ProjectionNamespace, onnxCache,
@@ -80,7 +80,16 @@ export function createQ4Packer() {
   };
 }
 
-const commonFilesForInt4 = fp16Files => fp16Files.filter(f => f.path !== 'model.onnx' && !Object.hasOwn(layout.weights, f.path));
+export function commonFilesForInt4(fp16Files) {
+  // Pages builds omit the local FP16 export. Its shared weights and
+  // tokenizers are already described by the pinned INT4 manifest.
+  if (!fp16Files.length) {
+    return packedManifest.files.filter(file => file.kind === 'common');
+  }
+  return fp16Files.filter(file =>
+    file.path !== 'model.onnx' && !Object.hasOwn(layout.weights, file.path));
+}
+
 const projectionKey = (id, file) =>
   onnxCacheKey(int4ProjectionNamespace(id, file.hash), file);
 

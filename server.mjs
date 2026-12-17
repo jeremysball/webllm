@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { lstat, readFile, readdir, stat } from 'node:fs/promises';
 import { searchWeb } from './search.mjs';
-import { optionalFontFiles, readingFontFiles } from './shell-files.mjs';
+import { optionalFontFiles, readingFontFiles, offhandFontFiles } from './shell-files.mjs';
 
 const files = new Map([
   ['', ['public/index.bundled.html', 'text/html; charset=utf-8']],
@@ -10,7 +10,7 @@ const files = new Map([
   ['sw.js', ['public/sw.bundled.js', 'text/javascript; charset=utf-8']],
   ['icon-192.png', ['public/icon-192.png', 'image/png']],
   ['icon-512.png', ['public/icon-512.png', 'image/png']],
-  ...readingFontFiles,
+  ...readingFontFiles, ...offhandFontFiles,
   ...optionalFontFiles,
   ['runtime/wasm/wllama.wasm', ['node_modules/@wllama/wllama/esm/wasm/wllama.wasm', 'application/wasm']],
   ['runtime/ort-wasm-simd-threaded.jsep.wasm', ['node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm', 'application/wasm']],

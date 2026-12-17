@@ -2,7 +2,9 @@ import { readInt4PackSource } from './components/int4-pack-preference.ts';
 import {
   selectedONNXSource, stageONNXFiles, usesPackedInt4,
 } from './onnx-source.js';
-import { layout, stageInt4 } from './onnx-int4-source.js';
+import {
+  commonFilesForInt4, layout, stageInt4,
+} from './onnx-int4-source.js';
 
 const modelFiles = __ONNX_FILES__;
 
@@ -50,10 +52,8 @@ export async function prepareONNX(run, signal, id) {
       run.phase('Staging shared INT4 model files');
     }
   }, signal);
-  let files = Object.keys(layout.weights).length;
-  for (const { path } of modelFiles) {
-    if (path !== 'model.onnx' && !Object.hasOwn(layout.weights, path)) files++;
-  }
+  const files = Object.keys(layout.weights).length +
+    commonFilesForInt4(modelFiles).length;
   run.measure(cacheOnly ? 'Files found in model cache' : 'Model files staged',
     files, 'files');
   run.measure('Model output size', outputBytes, 'bytes');

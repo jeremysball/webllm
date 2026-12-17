@@ -1,4 +1,5 @@
 export const readingFonts = {
+  lexica: 'Lexica Ultralegible',
   system: 'System',
   'ibm-plex-sans': 'IBM Plex Sans',
   'source-sans-3': 'Source Sans 3',
@@ -23,7 +24,7 @@ export function readReadingFont(): ReadingFont {
   } catch {
     // Storage may be blocked in this browser context.
   }
-  return 'system';
+  return 'lexica';
 }
 
 export function saveReadingFont(choice: ReadingFont): void {

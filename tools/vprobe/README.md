@@ -101,6 +101,15 @@ node tools/vprobe/ort-ab-summarize.mjs --evidence $EVIDENCE \
   --out summary.json
 ```
 
+Save one Windows log per browser launch. Timing requires two distinct
+WASM repeat numbers, each with a complete passing matrix in its own log,
+plus both corrupt controls. The summarizer does not combine partial logs
+or accept conflicting duplicate correctness records. For each shape,
+it publishes statistics only from a WASM timing record with four threads,
+two warmups per arm, and at least five finite, nonnegative samples per arm
+paired in the recorded alternating order. Older logs without pair-order
+metadata remain raw evidence; they do not produce timing statistics.
+
 Findings (Dec 13, branch `perf/v-projection-probe`): see the dispatch
 workspace STATUS.md for this probe — Windows WebNN diverges first at
 `v_pre` (MatMul) in both shapes for
