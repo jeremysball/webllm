@@ -153,6 +153,30 @@ test('summarizer reports corruptControlOk=false on empty/BLOCKED evidence', asyn
   assert.equal(incomplete.corruptControlOk, false);
 });
 
+test('Linux fresh-process evidence rejects internal repeats and conflicting taps', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ort-ab-linux-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const out = join(dir, 'summary.json');
+  const run = async summaries => {
+    await writeFile(join(dir, 'linux-stable-r1.json'), JSON.stringify({env: {ort: '1.31.1'}, summaries}));
+    await execFileAsync(process.execPath,
+      ['tools/vprobe/ort-ab-summarize.mjs', '--evidence', dir, '--out', out]);
+    return JSON.parse(await readFile(out, 'utf8')).cases.map(c => c.verdict);
+  };
+  const taps = ['normed', 'v_pre', 'v_new', 'present_value'].map(tap => ({
+    tap, serialVsRefPass: true, batchVsRefPass: true, serialVsBatchPass: true,
+  }));
+  const pass = {kind: 'int4', variant: 'norm', repeat: 1, taps};
+  const fail = {...taps[0], serialVsRefPass: false};
+  const second = {...pass, repeat: 2};
+  assert.deepEqual(await run([pass, pass]), ['PASS']);
+  assert.deepEqual(await run([{...pass, taps: [fail, ...taps.slice(1)]}, second]), ['BLOCKED']);
+  assert.deepEqual(await run([second]), ['BLOCKED']);
+  for (const duplicates of [[fail, ...taps], [...taps, fail]]) {
+    assert.deepEqual(await run([{...pass, taps: duplicates}]), ['BLOCKED']);
+  }
+});
+
 test('timing pairs alternate fp16deq/int4 order', () => {
   assert.deepEqual(ab.timingOrderForPair(0), ['fp16deq', 'int4']);
   assert.deepEqual(ab.timingOrderForPair(1), ['int4', 'fp16deq']);
@@ -298,6 +322,18 @@ test('summarizer does not stitch Windows launches or accept conflicting duplicat
   await put('timing', [start, host, timing]);
 
   const r1 = log(1, kinds);
+  const r2 = log(2, kinds);
+  await put('r1', [start, ...r1]);
+  const start2 = start.replace('repeat 1', 'repeat 2');
+  for (const header of [start, start2.replace('wasm', 'webnn'), 'START malformed']) {
+    await put('r2', [header, ...r2]);
+    const result = await run();
+    assert.deepEqual(result.cases.filter(c => c.repeat === 2).map(c => c.verdict),
+      Array(6).fill('BLOCKED'), header);
+    assert.deepEqual(result.timing, [], header);
+  }
+  await put('r2', [start2, ...r2]);
+  assert.equal((await run()).timing.length, 1);
   for (const metadata of [
     'ARTIFACTS {"ortLabel":"dev"}',
     'ARTIFACTS {"wasmMatch":false}',
