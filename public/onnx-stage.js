@@ -8,6 +8,7 @@ export async function prepareONNX(run, signal, id, source) {
   run.phase(int4 ? 'Checking saved INT4 files and selected source'
     : 'Checking saved ONNX files and selected source');
   if (!int4) {
+    if (!modelFiles.length) throw new Error('FP16 is unavailable in this build. Choose another model.');
     await stageONNXFiles(source, modelFiles, undefined, signal, run);
     return;
   }

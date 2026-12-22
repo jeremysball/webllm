@@ -1246,6 +1246,7 @@ terminalPrepare.addEventListener('click', () => {
         return {
           install() {
             ompModel = instance;
+            terminalDevice.value = device;
             omp.loaded(entry.name);
             omp.backend({ loaded: device });
           },

@@ -199,7 +199,7 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
   return {
     start, cancel,
     clear(surface): void {
-      if (active || retryIntent) return;
+      if (active || (retryIntent && surface !== 'terminal')) return;
       if ((last?.surface === 'terminal') !== (surface === 'terminal')) return;
       receipt = last = retryIntent = undefined;
       feedback.hidden = retry.hidden = true;

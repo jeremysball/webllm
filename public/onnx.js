@@ -170,7 +170,9 @@ export function classifyONNXFailure(error) {
 }
 
 
-async function generate(tokens, limit, onStatus, onToken, signal, preset, synthetic = false, preparedTurn, backend = 'webnn', counters = DISABLED_COUNTERS) {
+async function generate(tokens, limit, onStatus, onToken, signal, preset, {
+  synthetic = false, preparedTurn, backend = 'webnn', counters = DISABLED_COUNTERS, onLoaded,
+}) {
   signal.throwIfAborted();
 
   const promptLength = tokens.length;
@@ -186,15 +188,17 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
     requestedSlots: preparedTurn ? int4Slots : promptLength + limit, capacity: turn?.capacity ?? null };
   if (turn && !preparedTurn) onToken({run:{...contextInfo,stage:turn.rebuilt?'INT4 compiling and preparing KV':'INT4 preparing KV',ms:performance.now()-initStart,setup:true}});
   const timing = createDecodeTimings();
-  onToken({ prompt: { total: promptLength, processed: 0 }, tokens: 0 });
-  onStatus(cpu ? 'Processing prompt on ONNX CPU…' :
-    'Processing prompt on WebNN…');
-  dispatches?.watchKV(turn?.capacity ?? 0);
   let pastLength = 0;
   let cache, failed = false;
   const generated = [];
   let finishReason = 'length';
   try {
+    signal.throwIfAborted();
+    onLoaded?.();
+    onToken({ prompt: { total: promptLength, processed: 0 }, tokens: 0 });
+    onStatus(cpu ? 'Processing prompt on ONNX CPU…' :
+      'Processing prompt on WebNN…');
+    dispatches?.watchKV(turn?.capacity ?? 0);
     for (let i = 0; i < limit; i++) {
       signal.throwIfAborted();
       dispatches?.reset();
@@ -319,14 +323,13 @@ export async function generateONNX(messages, onStatus, onToken, signal,
   await loadONNX(onStatus, signal, id, run => onToken({run}),
     undefined, backend);
   signal.throwIfAborted();
-  onLoaded?.();
   const chat = '<|begin_of_text|>' + messages.map(({ role, content }) =>
     '<|ifm|im_start|>' + role + '\n' + content + '<|ifm|im_end|>'
   ).join('') + '<|ifm|im_start|>assistant\n<ifm|think_faster>\n';
   const tokens = encode(chat);
   const limit = 512;
   if (tokens.length > contextLimit - limit) throw new Error('Shorten the prompt to fit the 4,096-token demo limit.');
-  const { generated, finishReason } = await generate(tokens, limit, onStatus, onToken, signal, id, false, undefined, backend);
+  const { generated, finishReason } = await generate(tokens, limit, onStatus, onToken, signal, id, {backend, onLoaded});
   const text = decode(generated);
   const boundary = '</ifm|think_faster>';
   if (!text.includes(boundary)) throw new Error('The model ended before producing an answer.');
@@ -341,6 +344,7 @@ const fixedOutput = 9; // prefill emits first logits; then eight measured steps
 const int4Slots = 544; // short Chat uses 32 prompt tokens + 512 output slots, rounded to 1,024
 
 async function cachedFP16(source, signal) {
+  if (!modelFiles.length) return;
   const cache = await globalThis.caches.open('k2-onnx-export-v1');
   const saved = new Map();
   for (const file of modelFiles) {
@@ -429,8 +433,9 @@ export async function runWebNNBenchmark(prepared, signal, onStatus, event) {
   const counters = prepared.setup.instrumentation ??
     createBenchmarkCounters({enabled:true});
   counters.setRequestedDevice(prepared.setup.backend === 'onnx-cpu' ? 'cpu' : 'npu');
-  await generate(fixedPrompt, fixedOutput, onStatus, event, signal, preset, true, turn,
-    prepared.setup.backend, counters);
+  await generate(fixedPrompt, fixedOutput, onStatus, event, signal, preset, {
+    synthetic: true, preparedTurn: turn, backend: prepared.setup.backend, counters,
+  });
   prepared.setup.instrumentationSnapshot = counters.snapshot();
   return prepared.setup;
 }

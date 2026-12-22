@@ -20,7 +20,8 @@ const stubs = {
     export class InferenceSession {
       static async create() { fixture.calls.push('ONNX session created'); return {}; }
     }`,
-  '@huggingface/tokenizers': 'export class Tokenizer {}',
+  '@huggingface/tokenizers': 'export class Tokenizer { encode() { return {ids:[1]}; } }',
+  './onnx-int4.js': 'export const createInt4Model = () => ({begin: fixture.begin});',
   '../onnx-export/k2-horizon-0.9b-int4/layout.json':
     'export default {weights: {}};',
   './components/workspace.ts': 'export function bindWorkspace() {}',
@@ -30,7 +31,7 @@ const stubs = {
     export const renderMessage = () => ({});
     export const renderThinking = () => ({update(){}, finish(){}});`,
   './generation.js': `
-    export const trackGeneration = () => ({phase(){}, record(){}, finish(){}});
+    export const trackGeneration = () => ({phase(){}, record(){}, update(){}, finish(){}});
     export const completeChat = (engine, {messages}) => {
       fixture.messages = messages;
       fixture.calls.push('Chat generation');
@@ -544,6 +545,17 @@ test('Retry labels the original selection and fresh Prepare uses the new one',
     assert.equal(a.downloads[2].name, q4);
   });
 
+test('Back to chat removes the failed Terminal retry', async t => {
+  const a = await app(t);
+  await a.showTerminal();
+  a.fixture.onDownload = () => { throw Error('Transfer failed'); };
+  a.node('terminal-prepare').click();
+  await until(() => !a.node('retry-preparation').hidden, 'Terminal retry visible');
+  a.node('terminal-tab').click();
+  assert.equal(a.node('retry-preparation').hidden, true);
+  assert.equal(a.node('prepare-feedback').hidden, true);
+});
+
 test('Terminal Retry replays Q4 and captured GPU, with a fresh reservation',
   async t => {
     const a = await app(t);
@@ -568,6 +580,8 @@ test('Terminal Retry replays Q4 and captured GPU, with a fresh reservation',
     a.node('retry-preparation').click();
     await until(() => a.node('prepare-status').dataset.receipt === 'done',
       'Terminal Retry succeeded');
+    assert.equal(a.node('terminal-device').value, 'gpu');
+    assert.equal(a.node('terminal-device').disabled, true);
     const [failed, retried] = a.downloads;
     assert.deepEqual(a.downloads.map(({name}) => name), [q4, q4]);
     assert.notEqual(retried.signal, failed.signal);
@@ -689,6 +703,44 @@ test('Chat restores controls and displays a fallback for empty rejections', asyn
     assert.equal(send.disabled, false);
   }
   assert.equal(a.loads.length, 2);
+});
+
+test('INT4 Chat accepts the draft only after turn setup succeeds', async t => {
+  const a = await app(t);
+  a.fixture.allowONNX = true;
+  const root = 'https://app.example.test/webllm/.onnx-cache/public/2/';
+  for (const path of ['tokenizer.json', 'tokenizer_config.json']) {
+    a.fixture.cache.set(root + path, new Response('{}'));
+  }
+  const chat = () => a.node('webllm-runtime-diagnostics').diagnostics.snapshot().owners.chat;
+  const compile = deferred();
+  let attempts = 0, disposed = 0;
+  a.fixture.begin = async () => {
+    if (++attempts === 1) throw Error('Cannot bind FP16 cache tensors');
+    await compile.promise;
+    return {
+      capacity: 1024, rebuilt: true,
+      async run() { throw Error('Prefill failed'); },
+      dispose() { disposed++; },
+    };
+  };
+  a.select('k2-onnx-int4', 'webnn');
+  a.node('prompt').value = draft;
+  a.send();
+  await until(() => chat().phase === 'failed', 'setup failed');
+  assert.equal(chat().failedDuring, 'loading');
+  assert.equal(chat().timingsMs?.inference, undefined);
+  assert.equal(a.node('prompt').value, draft);
+  a.send();
+  await until(() => attempts === 2, 'compiling');
+  assert.equal(chat().phase, 'loading');
+  assert.equal(a.node('prompt').value, draft);
+  compile.resolve();
+  await until(() => chat().phase === 'failed', 'prefill failed');
+  assert.equal(chat().failedDuring, 'inference');
+  assert.equal(a.node('prompt').value, '');
+  assert.equal(attempts, 2);
+  assert.equal(disposed, 1);
 });
 
 test('FP16 WebNN Chat misses without staging model files', async t => {

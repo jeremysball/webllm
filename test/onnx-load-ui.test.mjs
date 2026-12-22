@@ -7,6 +7,24 @@ import { openSettings, selectRuntime } from './helpers/settings.mjs';
 import { packedGitHubRef } from '../public/onnx-source.js';
 import { serveBrowserEntry } from './helpers/browser-entry.mjs';
 
+test('without an FP16 export neither Send nor Prepare finds a saved model', async t => {
+  const url = await serveBrowserEntry(t, {offline:false});
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium', args:['--no-sandbox']});
+  t.after(() => browser.close());
+  const page = await browser.newPage({serviceWorkers:'block'});
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'ml', {value:{createContext:async()=>({})}}));
+  await page.goto(url);
+  await page.locator('#prompt').fill('Keep this draft');
+  await page.locator('#chat-form button[type=submit]').click();
+  await page.locator('#chat-prepare-model').waitFor();
+  assert.match(await page.locator('#status').textContent(), /FP16 is not saved/);
+  await page.locator('#chat-prepare-model').click();
+  await page.locator('#retry-preparation').waitFor();
+  assert.match(await page.locator('#prepare-status').textContent(), /FP16.*unavailable/);
+  assert.equal(await page.locator('#prompt').inputValue(), 'Keep this draft');
+});
+
 test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle', {timeout:20000}, async t=>{
   const url=await serveBrowserEntry(t,{offline:false});
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
