@@ -10,7 +10,7 @@ const catalogSizes = Object.fromEntries(
   models.map(entry => [entry.url, entry.bytes]));
 
 const javascript = 'text/javascript; charset=utf-8';
-const inputs = ['app.js', 'pwa.ts', 'photo.js', 'npu.js', 'components/ui.ts']
+const inputs = ['app.js', 'pwa.ts', 'photo.js', 'npu.js']
   .map(input => 'public/' + input);
 const release = 'f'.repeat(64);
 const digest = body => createHash('sha256').update(body).digest('hex');
@@ -42,7 +42,7 @@ export const streamingModel = {
 export async function serveBrowserEntry(t, {
   capabilities = null, offline = true, plugins = [streamingModel],
 } = {}) {
-  const [bundle, template, foundations, terminalCSS, worker, offhand, press] =
+  const [bundle, ui, template, foundations, terminalCSS, worker, offhand, press] =
     await Promise.all([
       build({
         entryPoints: inputs, metafile: true,
@@ -53,6 +53,14 @@ export async function serveBrowserEntry(t, {
           __OMP_CAPABILITIES__: JSON.stringify(capabilities),
         },
         plugins,
+      }),
+      // Production bundles ui.ts separately. A shared test bundle can
+      // mask duplicate custom element registrations.
+      build({
+        entryPoints: ['public/components/ui.ts'],
+        outdir: 'browser-entry', entryNames: '[name]-[hash]', bundle: true,
+        format: 'esm', write: false, logLevel: 'silent',
+        define: { __APP_BASE__: '"/wllama/"' },
       }),
       read('public/index.html', 'utf8'),
       read('vendor/lustreware/foundations.css', 'utf8'),
@@ -69,8 +77,10 @@ export async function serveBrowserEntry(t, {
   const files = new Map();
   const scripts = Object.entries(bundle.metafile.outputs)
     .filter(([, output]) => inputs.includes(output.entryPoint))
-    .map(([path]) => `<script type="module" src="./assets/${basename(path)}"></script>`);
-  for (const { path, contents } of bundle.outputFiles) {
+    .map(([path]) => path)
+    .concat(ui.outputFiles.map(({path}) => path))
+    .map(path => `<script type="module" src="./assets/${basename(path)}"></script>`);
+  for (const { path, contents } of [...bundle.outputFiles, ...ui.outputFiles]) {
     const name = basename(path);
     files.set('assets/' + name, [contents, javascript]);
   }

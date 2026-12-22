@@ -1,5 +1,5 @@
 const stages = new Set(['Saved files ready','FP16 session initialization','WebNN context and tokenizer','INT4 compiling and preparing KV','INT4 preparing KV','Prefill','Decode','Prefill failed','Decode failed']);
-const numeric = ['ms','sessionMs','submitMs','waitMs','capacity','promptTokens','requestedSlots','pastTokens','calls','callsWithDevices','cacheReads','hostCacheBytes','deviceCacheBytes','wasmConfiguredThreads','layerRuns','layersMs','headMs','ortErrorCode'];
+const numeric = ['ms','sessionMs','submitMs','waitMs','capacity','promptTokens','requestedSlots','pastTokens','calls','callsWithDevices','cacheReads','hostCacheBytes','deviceCacheBytes','wasmConfiguredThreads','layerRuns','headRuns','sessionRuns','promptBatchSize','layersMs','headMs','ortErrorCode'];
 function finiteOrNull(value) {
   return Number.isFinite(value) && value >= 0 ? value : null;
 }

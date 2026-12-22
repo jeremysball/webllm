@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 
 // Exercise the app and its adapters; replace only browser/package boundaries.
 const stubs = {
+  './cold-press.mjs': '',
   '@wllama/wllama': `export const Wllama = globalThis.fixture.Wllama;
     export function ModelManager() {
       return new Wllama({default: ''}).modelManager;
@@ -30,7 +31,8 @@ const stubs = {
     export const renderThinking = () => ({update(){}, finish(){}});`,
   './generation.js': `
     export const trackGeneration = () => ({phase(){}, record(){}, finish(){}});
-    export const completeChat = () => {
+    export const completeChat = (engine, {messages}) => {
+      fixture.messages = messages;
       fixture.calls.push('Chat generation');
       return {choices:[{message:{content:'Answer'}}]};
     };`,
@@ -88,7 +90,16 @@ class Element extends EventTarget {
     }
     return null;
   }
-  reset() {}
+  getContext() { return null; }
+  begin() { this.dataset.state = 'pressure'; }
+  fit() { this.height = this.value.length; }
+  reset() { this.dataset.state = 'rest'; }
+  before(element) { this.parentElement.append(element); }
+  prepend(element) {
+    this.children.unshift(element);
+    element.parentElement = this;
+  }
+  removeAttribute(name) { this.attributes.delete(name); }
   toggleAttribute(name, on) {
     if (on) this.attributes.add(name);
     else this.attributes.delete(name);
@@ -208,6 +219,8 @@ async function app(t) {
   };
   const storage = {getItem() { return null; }, setItem() {}};
   const globals = {
+    location: new URL(doc.baseURI),
+    matchMedia: () => ({matches: true}),
     document: doc, fixture, localStorage: storage, sessionStorage: storage,
     window: Object.assign(new EventTarget(), {
       isSecureContext: true, showDirectoryPicker() {},
@@ -391,6 +404,8 @@ test('Chat miss preserves its draft and offers explicit Prepare', async t => {
   await until(() => a.node('status').textContent === 'Generation complete.',
     'prepared model used');
   assert.equal(a.loads[0].name, q8);
+  assert.deepEqual(a.fixture.messages, [{role: 'user', content: draft.trim()}]);
+  assert.equal(a.node('prompt').value, '');
 });
 
 test('Terminal rejects missing WASM or WebGPU before fetching Q4', async t => {

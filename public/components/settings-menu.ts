@@ -169,6 +169,11 @@ class SettingsMenu extends LitElement {
         openSettings('packages');
       });
     }
+    const modelSwitch = document.getElementById('model-switch');
+    modelSwitch?.addEventListener('click', (): void => {
+      openSettings();
+      returnFocus = modelSwitch;
+    });
     const revealByHash = (): void => {
       if (location.hash === '#model-settings') openSettings();
     };

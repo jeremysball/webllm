@@ -28,6 +28,7 @@ interface Dependencies {
   before(signal: AbortSignal): Promise<void>;
   setBusy(busy: boolean): void;
   after(intent: PreparationIntent, ready: boolean): void;
+  transfer?(progress: PreparationSnapshot['transfer']): void;
 }
 
 interface Timer {
@@ -104,6 +105,7 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
       }
     }
     progress.hidden = !transfer;
+    deps.transfer?.(transfer || undefined);
     if (details.open) body.show(view);
   }
 

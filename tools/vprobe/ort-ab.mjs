@@ -102,6 +102,8 @@ export function corruptControlOk(verdicts) {
     corrupt.every(c => c.verdict === 'EXPECTED-FAIL (corrupt control)');
 }
 
+export const TIMING_PROTOCOL = Object.freeze({threads: 4, warmups: 2, minPairs: 5});
+
 // Timing pairs alternate which arm runs first so paired deltas are not
 // confounded by a systematic second-mover (cache/thermal) advantage.
 export function timingOrderForPair(pairIndex) {
@@ -131,9 +133,26 @@ export function webnnFallbackBlock(
 
 export function canTime(version, cases) {
   const rows = cases.filter(c => c.version === version && c.backend === 'wasm');
-  return corruptControlOk(rows) && ['int4','fp16deq'].every(kind =>
-    ['raw','norm'].every(variant => {
-      const matching = rows.filter(c => c.kind === kind && c.variant === variant);
-      return matching.length > 0 && matching.every(c => c.verdict === 'PASS');
-    }));
+  const variants = ['raw', 'norm'];
+  if (!corruptControlOk(rows) ||
+      !variants.every(variant =>
+        rows.some(c => c.kind === 'int4corrupt' && c.variant === variant))) {
+    return false;
+  }
+  const kinds = ['seeded', 'int4', 'fp16deq'];
+  const launches = new Map();
+  for (const c of rows) {
+    if (!kinds.includes(c.kind) || !variants.includes(c.variant)) continue;
+    if (c.verdict !== 'PASS') return false;
+    if (!c.source || !Number.isInteger(c.repeat) || c.repeat <= 0) continue;
+    if (!launches.has(c.source)) launches.set(c.source, {repeat: c.repeat, matrix: new Set()});
+    const launch = launches.get(c.source);
+    if (launch.repeat !== c.repeat) return false;
+    launch.matrix.add(`${c.kind}:${c.variant}`);
+  }
+  const complete = new Set();
+  for (const {repeat, matrix} of launches.values()) {
+    if (matrix.size === kinds.length * variants.length) complete.add(repeat);
+  }
+  return complete.size >= 2;
 }

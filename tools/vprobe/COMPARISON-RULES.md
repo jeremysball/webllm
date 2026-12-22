@@ -60,8 +60,9 @@ results:
 The `int4corrupt` arm flips both nibbles (`^= 0x88`) of the first 64 code
 bytes of V-projection row 0 (128 codes). Frozen expectation: it **fails**
 numerical acceptance against the clean float64 reference with
-maxAbs > 0.05. If it passes, the probe is invalid and no arm result is
-trusted. The same control exists at unit level in
+maxAbs > 0.05 on that same serial or batched reference comparison. A
+smaller mismatch, equality at 0.05, or missing error magnitude cannot
+certify the control or unlock timing results. The same control exists at unit level in
 `test/vprobe-reference.test.mjs`.
 
 ## Baseline symptom criterion (Windows WebNN, real INT4, norm variant)

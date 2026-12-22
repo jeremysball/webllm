@@ -13,6 +13,7 @@ export function bindWorkspace(doc: Document, platform: string): void {
     const draft = button.dataset.draft;
     if (draft === undefined) return;
     prompt.value += (prompt.value.trim() ? '\n\n' : '') + draft;
+    prompt.dispatchEvent(new Event('input', { bubbles:true }));
     prompt.focus();
     prompt.setSelectionRange(prompt.value.length, prompt.value.length);
   });

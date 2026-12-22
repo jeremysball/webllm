@@ -176,8 +176,10 @@ Keep these separate in every report:
   inside timed runs.
 - `submitMs` for `session.run` is the synchronous call span; ORT-internal
   dispatch is not separately observable from JavaScript.
-- INT4 timing is per `turn.step` (layer batch plus optional head), with
-  the model's own layer/head costs still reported via `cost()`.
+- INT4 phase timing records one sample per input row. Each row runs the
+  layer stack, and the final row can also run the output head. The costs
+  returned by `turn.run()` cover the full span, including layer and head
+  execution counts and elapsed times.
 - Performance marks (`webnn-bench:*`) exist for separate diagnostic trace
   runs only and are not taken during timed runs.
 - The queue is in-memory; durability is export/import only. Sleep,

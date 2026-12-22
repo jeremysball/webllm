@@ -7,6 +7,8 @@ const oflFonts = (directory, faces) => fontFiles(`fonts/${directory}/`, [
 ]);
 
 export const readingFontFiles = [
+  ...oflFonts('lexica-1.0', ['Regular', 'Bold', 'Italic', 'BoldItalic']
+    .map(face => 'LexicaUltralegible-' + face)),
   // Unmodified assets from the USWDS public-sans-v2.001.zip release.
   ...fontFiles('fonts/public-sans-2.001/', [
     ...['Regular', 'Bold', 'Italic', 'BoldItalic'].map(face =>

@@ -32,13 +32,21 @@ test('Chat keeps streamed thinking with the answer and retains partial text on S
       send({ content: 'Fixture done.' }, 'stop');
     };
   });
-  await page.goto(url);
+  await page.goto(url+'#glass=echo');
+  await page.getByRole('button',{name:'Tune glass'}).click();
+  await page.getByText('Preview reply').click();
   const prompt = page.locator('#prompt');
   const activity = page.locator('#generation-activity');
   async function submit(text) { await prompt.fill(text); await prompt.press('Control+Enter'); }
   await submit('start fixture');
   const thinking = page.locator('#chat-form .turn-thinking');
   await thinking.waitFor({state:'visible'});
+  const glass = page.locator('#model-activity');
+  assert.equal(await glass.getAttribute('data-phase'), 'generating');
+  assert.equal(await page.getByText('Stop preview').count(),0);
+  assert.ok((await glass.boundingBox()).width <= 60);
+  assert.ok(await page.locator('#chat-form #status').isVisible());
+  assert.ok(await page.locator('#generation-metrics').isHidden());
   const thinkingSummary = thinking.locator('summary');
   await prompt.focus();
   assert.ok(await prompt.evaluate(node => getComputedStyle(node.form).borderColor === getComputedStyle(node).caretColor));
@@ -72,6 +80,7 @@ test('Chat keeps streamed thinking with the answer and retains partial text on S
   await mainSummary.focus();
   await mainSummary.press('Enter');
   assert.equal(await activity.evaluate(node => node.open), true);
+  assert.ok(await page.locator('#generation-metrics').isVisible());
   const rows = activity.locator('details.generation-detail');
   for (const row of await rows.all()) await row.locator('summary').click();
   const logs = await activity.innerText();
@@ -108,7 +117,9 @@ test('Chat keeps streamed thinking with the answer and retains partial text on S
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await page.getByText('Stopped.', { exact: true }).waitFor();
   assert.ok(await page.locator('#conversation').getByText('Partial answer.', { exact: true }).isVisible());
+  assert.equal(await glass.getAttribute('data-phase'), 'idle');
   await page.locator('#new-chat').click();
+  assert.ok((await glass.boundingBox()).width > 260);
   assert.equal(await activity.isHidden(), true);
   await submit('fail fixture');
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'Synthetic model error');

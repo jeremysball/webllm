@@ -28,6 +28,7 @@ test('model actions give visible feedback before work and Stop responds during i
         export class Wllama {
           modelManager = new ModelManager();
           async loadModel(){window.sample('load'); await new Promise(resolve=>window.finishFixtureLoad=resolve);}
+          async exit(){window.exited=true;}
           getChatTemplate(){return 'fixture';}
           async createChatCompletion(){window.sample('generation'); throw new Error('unexpected generation');}
         }
@@ -71,5 +72,7 @@ test('model actions give visible feedback before work and Stop responds during i
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Stopping'));
   await page.evaluate(()=>window.finishFixtureLoad());
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Stopped.');
+  assert.equal(await page.evaluate(()=>window.exited),true);
+  assert.equal(await page.locator('#prompt').inputValue(),'Fixture question');
   assert.equal(await page.evaluate(()=>window.samples.some(x=>x.phase==='generation')),false);
 });
