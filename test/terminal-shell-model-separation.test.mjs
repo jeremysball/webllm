@@ -170,8 +170,11 @@ test('a prepared WebNN model cannot gate or power the local shell',
     await page.waitForFunction(()=>window.loads===2);
     await page.evaluate(()=>window.rejectModel(Error('fixture failure')));
     await page.waitForFunction(()=>window.modelExits===2);
-    await page.getByText(/Could not finish:.*fixture failure/).waitFor();
+    await page.locator('#prepare-status[data-error]')
+      .filter({hasText: /Could not finish:.*fixture failure/}).waitFor();
     await openSettings(page);
+    assert.ok(await page.locator('#prepare-model').isDisabled());
+    assert.ok(await page.locator('#retry-preparation').isEnabled());
     await page.locator('#retry-preparation').click();
     await page.waitForFunction(()=>window.loads===3);
     await page.locator('#settings-dialog #stop-preparing').click();

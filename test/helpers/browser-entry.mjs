@@ -10,7 +10,8 @@ const catalogSizes = Object.fromEntries(
   models.map(entry => [entry.url, entry.bytes]));
 
 const javascript = 'text/javascript; charset=utf-8';
-const inputs = ['app.js', 'pwa.ts', 'photo.js', 'npu.js', 'components/ui.ts'];
+const inputs = ['app.js', 'pwa.ts', 'photo.js', 'npu.js', 'components/ui.ts']
+  .map(input => 'public/' + input);
 const release = 'f'.repeat(64);
 const digest = body => createHash('sha256').update(body).digest('hex');
 const read = (path, encoding) => readFile(new URL('../../' + path, import.meta.url), encoding);
@@ -44,8 +45,8 @@ export async function serveBrowserEntry(t, {
   const [bundle, template, foundations, terminalCSS, worker, offhand, press] =
     await Promise.all([
       build({
-        entryPoints: inputs.map(input => 'public/' + input),
-        outdir: 'browser-entry', entryNames: '[name]-[hash]', bundle: true,
+        entryPoints: inputs, metafile: true,
+        outdir: 'browser-entry', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', bundle: true,
         splitting: true, format: 'esm', write: false, logLevel: 'silent',
         define: {
           __ONNX_FILES__: '[]', __INT4_PACK_WORKER_URL__: '"fixture-worker"',
@@ -66,13 +67,12 @@ export async function serveBrowserEntry(t, {
     .replace('../specimens/register-press/RegisterPress-Regular.woff2',
       'data:font/woff2;base64,' + press.toString('base64'));
   const files = new Map();
-  const scripts = [];
+  const scripts = Object.entries(bundle.metafile.outputs)
+    .filter(([, output]) => inputs.includes(output.entryPoint))
+    .map(([path]) => `<script type="module" src="./assets/${basename(path)}"></script>`);
   for (const { path, contents } of bundle.outputFiles) {
     const name = basename(path);
     files.set('assets/' + name, [contents, javascript]);
-    if (!name.startsWith('chunk-')) {
-      scripts.push(`<script type="module" src="./assets/${name}"></script>`);
-    }
   }
   for (const [path, type] of [
     ['manifest.webmanifest', 'application/manifest+json'],

@@ -349,12 +349,13 @@ try {
   const {quota} = await page.evaluate(() => navigator.storage.estimate());
   console.error(`Browser OMP probe: OPFS quota reports ${quota} bytes`);
   await page.locator('#terminal-prepare').click();
+  const prepareStatus = page.locator('#prepare-status');
   await page.waitForFunction(() => {
-    const text = document.querySelector('#terminal-model-status')?.textContent;
-    return text && /ready for OMP|unavailable/i.test(text) && text;
+    const status = document.querySelector('#prepare-status');
+    return status?.dataset.receipt === 'done' || status?.hasAttribute('data-error') ||
+      status?.textContent === 'Stopped.';
   }, undefined, {timeout});
-  assert.equal((await page.locator('#terminal-model-status').textContent()).trim(),
-    'K2 Q4 is ready for OMP.');
+  assert.equal((await prepareStatus.textContent()).trim(), 'K2 Q4 is ready for OMP.');
   const reachOrigin = async () => {
     const target = new URL(`browser-omp-probe-uncached-${randomUUID()}`, appURL);
     try {
@@ -508,11 +509,14 @@ try {
 } catch (error) {
   if (page && !page.isClosed()) {
     const details = await page.evaluate(() => [
-      '#offline-status', '#offline-detail', '#terminal-model-status', '#status',
+      '#offline-status', '#offline-detail', '#prepare-status', '#status',
     ].map(id => `${id}: ${document.querySelector(id)?.textContent.trim()}`).join('\n'))
       .catch(() => 'Terminal panel not available');
-    const progress = await page.locator('#terminal-model-transfer').evaluate(
-      element => `${element.value} / ${element.max}`)
+    const progress = await page.evaluate(() => {
+      const meter = document.querySelector('#prepare-progress');
+      return !meter || meter.hidden ? 'No active model transfer' :
+        `${meter.value} / ${meter.max}`;
+    })
       .catch(() => 'Model transfer unavailable');
     const rows = await page.locator('#terminal-omp-screen .xterm-rows > div')
       .allTextContents().catch(() => []);

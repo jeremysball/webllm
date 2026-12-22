@@ -28,9 +28,8 @@ import {
 } from './components/local-model-load.ts';
 import { isProjectEntry, projectExclusions } from './components/project-entry.ts';
 import { paintCheckpoint } from './ui-checkpoint.js';
-import {
-  bindONNXSourceControls, captureONNXPreparationSource, onnxCacheKey,
-} from './onnx-source.js';
+import { bindONNXSourceControls, onnxCacheKey } from './onnx-source.js';
+import { captureONNXPreparationSource } from './onnx-prepare-source.js';
 import { hasSavedInt4Pack } from './components/int4-pack-cache.ts';
 import { preparationSource } from './components/model-receipt.ts';
 import {formatFP16KVProgress} from './components/webnn-pair-progress.ts';
@@ -554,12 +553,12 @@ function setModelBusy(busy) {
   terminalTab.disabled = busy || terminalOpen;
   onnxSourcePanel.inert = int4SourcePanel.inert = busy;
   stop.disabled = !request;
-  preparation.setBusy(busy);
+  preparation.setBusy(busy, terminalOpen);
   updateTerminalEligibility();
 }
 
 function modelFailure(error, signal) {
-  setStatus(signal.aborted ? 'Stopped.' : error.message || String(error), !signal.aborted);
+  setStatus(signal.aborted ? 'Stopped.' : readableFailure(error), !signal.aborted);
 }
 
 /** @returns {Extract<PreparationIntent, {surface: 'settings' | 'chat'}>['prepare']} */
@@ -598,10 +597,22 @@ function selectedPreparation(surface) {
     ...selection,
     initial: 'Opening ONNX model preparation',
     async prepare(run, signal) {
-      if (!source) throw sourceError;
-      const { prepareONNX } = await import('./onnx-stage.js');
-      signal.throwIfAborted();
-      await prepareONNX(run, signal, id, source);
+      const chat = runtimeDiagnostics.chat;
+      chat.backend({ selected: device });
+      chat.startPreparation({ engineLoaded: Boolean(loadedModel) });
+      try {
+        if (!source) throw sourceError;
+        const { prepareONNX } = await import('./onnx-stage.js');
+        signal.throwIfAborted();
+        await prepareONNX(run, signal, id, source);
+        signal.throwIfAborted();
+        chat.cached(entry.name);
+      } catch (error) {
+        chat.fail(error);
+        throw error;
+      } finally {
+        chat.finishPreparation();
+      }
     },
   };
 }
@@ -1062,6 +1073,7 @@ async function startBrowserOmp() {
     const {openBrowserOmpCli} = await import('./components/omp-session/index.ts');
     session = await openBrowserOmpCli({
       model: ompModel, directory: projectDirectory, screen: ompScreen, signal,
+      diagnostics: runtimeDiagnostics.omp,
       onPhase: label => { if (!signal.aborted) setStatus(label); },
     });
     const code = await session.done;

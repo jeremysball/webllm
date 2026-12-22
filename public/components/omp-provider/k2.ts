@@ -1,4 +1,6 @@
 import type {ChatCompletionParams, Wllama} from '@wllama/wllama';
+import {readableFailure} from '../runtime-diagnostics.js';
+import type {OwnerRecorder} from '../runtime-diagnostics.js';
 
 export const ompModelOrigin = 'https://webllm-model.invalid';
 export const ompModelBaseURL = `${ompModelOrigin}/v1`;
@@ -161,14 +163,16 @@ function streamCompletion(
   parameters: ChatOptions,
   capacity: number,
   requestSignal: AbortSignal,
+  recorder: OwnerRecorder,
 ): Promise<Response> {
   const canceled = new AbortController();
   const signal = AbortSignal.any([requestSignal, canceled.signal]);
   return new Promise<Response>((resolve, reject) => {
     let opened = false;
+    let sawToken = false;
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        void model.createChatCompletion({
+        void Promise.resolve().then(() => model.createChatCompletion({
           ...parameters,
           stream: true,
           return_progress: true,
@@ -179,6 +183,7 @@ function streamCompletion(
               // llama.cpp counts the native rendered prompt, including the
               // full stock OMP tool schemas. No estimate, trimming or retry.
               if (!opened) {
+                recorder.observeGeneration({prompt: true});
                 checkContext(
                   chunk.prompt_progress.total, parameters.max_tokens, capacity,
                 );
@@ -193,18 +198,30 @@ function streamCompletion(
             if (!opened) {
               throw new Error('K2 did not report the rendered prompt size.');
             }
+            if (!sawToken && chunk.choices.some(({delta}) => delta.content)) {
+              sawToken = true;
+              recorder.observeGeneration({tokens: 1});
+            }
             const frame = `data: ${JSON.stringify(chunk)}\n\n`;
             controller.enqueue(encoder.encode(frame));
           },
-        }).then(() => {
+        })).then(() => {
           if (!opened) throw new Error('K2 returned no completion.');
           signal.throwIfAborted();
           controller.enqueue(encoder.encode('data: [DONE]\n\n'));
           controller.close();
+          recorder.inferenceFinished();
+          recorder.delivered();
         }).catch((error: unknown) => {
           if (!opened) {
-            reject(error instanceof Error ? error : new Error(String(error)));
-          } else if (!canceled.signal.aborted) controller.error(error);
+            reject(error instanceof Error ? error :
+              new Error(readableFailure(error)));
+          } else {
+            recorder.inferenceFinished();
+            if (signal.aborted) recorder.failWith('AbortError');
+            else recorder.fail(error);
+            if (!canceled.signal.aborted) controller.error(error);
+          }
         });
       },
       cancel() { canceled.abort(); },
@@ -220,7 +237,9 @@ function errorResponse(
 }
 
 /** Local OpenAI-compatible provider; runtime owns the fetch interception. */
-export function createOmpK2Provider(model: Engine): FetchModel {
+export function createOmpK2Provider(
+  model: Engine, recorder: OwnerRecorder,
+): FetchModel {
   return async request => {
     const {origin, pathname} = new URL(request.url);
     if (origin !== ompModelOrigin ||
@@ -235,14 +254,17 @@ export function createOmpK2Provider(model: Engine): FetchModel {
     if (pathname !== '/v1/chat/completions' || request.method !== 'POST') {
       return errorResponse('Unsupported method.', 405, 'method_not_allowed');
     }
-    request.signal.throwIfAborted();
+    recorder.beginRequest();
+    let inferring = false;
     try {
+      request.signal.throwIfAborted();
       const payload: {json(): Promise<unknown>} = request;
       const body = await payload.json();
       if (!isChatBody(body)) {
         throw new InvalidRequest('K2 requires a nonempty text messages array.');
       }
       if (body.model !== modelId) {
+        recorder.failWith('RequestFailed');
         return errorResponse('Only the local k2 model exists.', 404,
           'model_not_found');
       }
@@ -256,15 +278,25 @@ export function createOmpK2Provider(model: Engine): FetchModel {
       }
       const options = chatOptions(body, capacity);
       request.signal.throwIfAborted();
+      recorder.inferenceStarted();
+      inferring = true;
       if (body.stream === true) {
-        return await streamCompletion(model, options, capacity, request.signal);
+        return await streamCompletion(model, options, capacity, request.signal,
+          recorder);
       }
       const result = await model.createChatCompletion({
         ...options, stream: false, abortSignal: request.signal,
       });
+      request.signal.throwIfAborted();
       checkContext(result.usage.prompt_tokens, options.max_tokens, capacity);
-      return Response.json(result);
+      const response = Response.json(result);
+      recorder.inferenceFinished();
+      recorder.delivered();
+      return response;
     } catch (error) {
+      if (inferring) recorder.inferenceFinished();
+      if (request.signal.aborted) recorder.failWith('AbortError');
+      else recorder.fail(error);
       request.signal.throwIfAborted();
       if (error instanceof InvalidRequest) {
         return errorResponse(error.message, 400, error.code);
@@ -272,7 +304,7 @@ export function createOmpK2Provider(model: Engine): FetchModel {
       if (error instanceof SyntaxError) {
         return errorResponse('Malformed request JSON.', 400, 'invalid_request');
       }
-      const message = error instanceof Error ? error.message : String(error);
+      const message = readableFailure(error);
       if (message.includes('exceeds the available context size')) {
         return errorResponse(message, 400, 'context_length_exceeded');
       }

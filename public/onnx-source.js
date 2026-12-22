@@ -1,5 +1,4 @@
 import { downloadFiles, fetchAsset } from './downloads.js';
-import { readInt4PackSource } from './components/int4-pack-preference.ts';
 
 const preferencesKey = 'k2-onnx-source-v1';
 export const packedGitHubRef = '5be7df04c9fcadd130881f67889710cf7627ba09';
@@ -77,15 +76,6 @@ export const usesPackedInt4 = source =>
 
 export const onnxCacheKey = (id, { path, bytes }) =>
   new URL(`./.onnx-cache/${encodeURIComponent(id)}/${bytes}/${path}`, document.baseURI);
-
-export function captureONNXPreparationSource(id) {
-  const source = selectedONNXSource();
-  if (id !== 'k2-onnx-int4' || !usesPackedInt4(source)) return source;
-  const { preference, message } = readInt4PackSource();
-  if (!preference) throw new Error(message);
-  return preference.kind === 'https'
-    ? { ...source, packedMirror: preference.prefix } : source;
-}
 
 export async function openONNXAsset(source, path, signal, onVerified) {
   if (source.open) return source.open(path, signal, onVerified);

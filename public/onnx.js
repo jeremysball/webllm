@@ -53,6 +53,9 @@ async function loadONNX(onStatus, signal, id, onRun, prepared,
   const cpu = backend === 'onnx-cpu';
   if (cpu && id !== 'k2-onnx') throw new Error('ONNX CPU supports FP16 only.');
   const key = JSON.stringify([source.id, id, backend]);
+  // FP16 has already loaded all its weights; INT4 still reads its saved
+  // tensors when it opens a new turn.
+  if (model && modelSource === key) return true;
   const prepareStart = performance.now();
   let read = prepared?.read;
   if (!read) {
@@ -64,7 +67,7 @@ async function loadONNX(onStatus, signal, id, onRun, prepared,
     signal.throwIfAborted();
     if (!read) throw new ModelNotPreparedError(label);
   }
-  if ((int4 || model) && modelSource === key) return true;
+  if (int4 && modelSource === key) return true;
   await releaseONNX();
   if (typeof Float16Array === 'undefined') throw new Error('FP16 tensors require a newer browser.');
   if (!cpu && !navigator.ml) throw new Error(
