@@ -2,6 +2,48 @@ import type { Model, ModelManager } from '@wllama/wllama';
 import type { PreparationRun } from './model-preparation.js';
 import type { OwnerRecorder } from './runtime-diagnostics.js';
 
+// Cross-tab guard for the cache lookup plus download sequence in this
+// module. Two tabs preparing the same GGUF could otherwise both miss the
+// cache and download into the same entries at once. The lock name is
+// scoped by the model URL, which is also the key wllama matches saved
+// models on, so different models still prepare in parallel across tabs
+// while the same model is serialized. Entry ids are not available on
+// these paths (prepareGGUF receives only the URL and cacheGGUF only url
+// and bytes), and for cache purposes the URL identifies the model.
+//
+// Environments without navigator.locks (older browsers, insecure
+// contexts, some test runners) run unlocked, exactly as before. The
+// caller's signal goes to locks.request, so aborting while queued
+// rejects promptly and the callback never runs. Browsers that ignore
+// that option still stop at the throwIfAborted check in
+// findPreparedGGUF before any download starts.
+function ggufLockName(url: string): string {
+  return `gguf-download:${url}`;
+}
+
+// The lock host is described structurally so a runtime navigator whose
+// locks is absent, null or undefined (whatever the lib types promise)
+// is handled typed, without a cast.
+interface LockHost {
+  readonly locks?: LockManager | null | undefined;
+}
+
+function requestableLocks(host: LockHost): LockManager | undefined {
+  const locks = host.locks;
+  if (!locks || typeof locks.request !== 'function') return undefined;
+  return locks;
+}
+
+function withGGUFLock<T>(
+  url: string, signal: AbortSignal, work: () => Promise<T>,
+): Promise<T> {
+  const locks = requestableLocks(navigator);
+  if (!locks) return work();
+  // A locks.request that rejects (for example an abort while queued)
+  // propagates: falling back to unlocked work would race the holder.
+  return locks.request(ggufLockName(url), { signal }, () => work());
+}
+
 export class GGUFCatalogSizeMismatch extends Error {
   constructor(expected: number, actual: number, files: readonly string[]) {
     const entries = files.flatMap(name => [name, `__metadata__${name}`]);
@@ -32,7 +74,8 @@ export async function prepareGGUF(
 ): Promise<void> {
   recorder?.startPreparation({ engineLoaded });
   try {
-    await acquire(manager, url, signal, run, recorder, expectedBytes);
+    await withGGUFLock(url, signal, () =>
+      acquire(manager, url, signal, run, recorder, expectedBytes));
   } catch (error) {
     recorder?.fail(error);
     throw error;
@@ -110,26 +153,88 @@ export interface GGUFSource {
 }
 
 // Chat's cache-or-download step. A saved model records a cache hit and never
-// reaches the download phases; the caller marks it cached.
+// reaches the download phases; the caller marks it cached. A saved entry
+// whose size misses the catalog is removed (only that model's files)
+// before downloading, because wllama returns valid same-URL entries
+// unfetched and loadModel would otherwise fail on every retry.
 export async function cacheGGUF(
   manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
-  source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder,
+  source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder | undefined,
+  onProgress: (update: { loaded: number; total: number }) => void,
+): Promise<Model> {
+  return withGGUFLock(source.url, signal, () =>
+    cacheDownload(manager, source, signal, recorder, onProgress));
+}
+
+async function cacheDownload(
+  manager: Pick<ModelManager, 'getModels' | 'downloadModel'>,
+  source: GGUFSource, signal: AbortSignal, recorder: OwnerRecorder | undefined,
   onProgress: (update: { loaded: number; total: number }) => void,
 ): Promise<Model> {
   const saved = await findPreparedGGUF(manager, source.url, signal);
   if (saved) {
-    recorder.event('cache-hit');
-    return saved;
+    const validity: string = saved.validate();
+    if (saved.size === source.bytes && validity === 'valid') {
+      recorder?.event('cache-hit');
+      return saved;
+    }
+    await saved.remove();
+    signal.throwIfAborted();
+  } else {
+    recorder?.event('cache-miss');
   }
-  recorder.event('cache-miss');
-  recorder.enter('downloading');
-  return manager.downloadModel({ url: source.url }, {
+  recorder?.enter('downloading');
+  const fresh = await manager.downloadModel({ url: source.url }, {
     signal, retries: 2,
     progressCallback: ({ loaded }) => {
-      recorder.progress(loaded, source.bytes);
+      recorder?.progress(loaded, source.bytes);
       onProgress({ loaded, total: source.bytes });
     },
   });
+  if (fresh.size !== source.bytes) {
+    throw new GGUFCatalogSizeMismatch(source.bytes, fresh.size,
+      fresh.files.map(file => file.name));
+  }
+  const freshValidity: string = fresh.validate();
+  if (freshValidity !== 'valid') {
+    throw new Error('GGUF files are incomplete after download. ' +
+      'Retry preparation.');
+  }
+  return fresh;
+}
+
+export interface GGUFNamedSource extends GGUFSource {
+  readonly name: string;
+}
+
+// App-facing wrapper with the loaded-bytes progress shape app.js usage
+// already has; recording is optional for callers without diagnostics.
+export async function acquireGGUF(
+  manager: Pick<ModelManager,
+    'getModels' | 'downloadModel' | 'getModelOrDownload'>,
+  source: GGUFNamedSource, signal: AbortSignal,
+  onProgress: (loaded: number) => void,
+): Promise<Model> {
+  return cacheGGUF(manager, source, signal, undefined, ({ loaded }) => {
+    onProgress(loaded);
+  });
+}
+
+// The terminal Prepare path in app.js keeps its own compatible-cache
+// check (url, catalog size and validity) and progress wiring, but its
+// cache lookup plus download (getModelOrDownload) goes through this
+// wrapper so it serializes on the same per-URL lock as acquireGGUF
+// and prepareGGUF. Without it, a terminal prepare in one tab could
+// download into the same cache entries while a chat prepare in
+// another tab holds a lock this path never requests.
+export async function getModelOrDownloadLocked(
+  manager: Pick<ModelManager, 'getModelOrDownload'>,
+  source: { readonly url: string }, signal: AbortSignal,
+  onProgress: (update: { loaded: number; total: number }) => void,
+): Promise<Model> {
+  return withGGUFLock(source.url, signal, () =>
+    manager.getModelOrDownload({ url: source.url },
+      { signal, progressCallback: onProgress }));
 }
 
 // A read-only look at what browser storage already holds, so diagnostics can

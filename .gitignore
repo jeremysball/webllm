@@ -1,11 +1,14 @@
-node_modules/
+node_modules
 public/assets/
-public/linux/
+public/runbun/
+public/linux
 public/*.bundled.*
 vendor/omp-runtime/
 onnx-export/*
 !onnx-export/*.py
 !onnx-export/*.mjs
 !onnx-export/*source.json
+!onnx-export/k2-horizon-0.9b-int4/
+!onnx-export/k2-horizon-0.9b-int4/layout.json
 .env*
 *.log

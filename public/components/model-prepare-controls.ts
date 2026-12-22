@@ -3,16 +3,16 @@ import type { PreparationSnapshot } from './model-preparation.js';
 import { readableFailure } from './runtime-diagnostics.js';
 import { GGUFCatalogSizeMismatch } from './prepare-gguf.js';
 
-type Action = PreparationSnapshot['selection'] & {
+export type PreparationIntent = PreparationSnapshot['selection'] & {
   readonly initial: string;
-  prepare(run: PreparationRun, signal: AbortSignal): Promise<void>;
-};
-
-export type PreparationIntent = Action & (
-  { readonly surface: 'settings' | 'chat' } |
+} & (
+  {
+    readonly surface: 'settings' | 'chat';
+    prepare(run: PreparationRun, signal: AbortSignal): Promise<void>;
+  } |
   {
     readonly surface: 'terminal';
-    attach(run: PreparationRun, signal: AbortSignal): Promise<Attachment>;
+    prepare(run: PreparationRun, signal: AbortSignal): Promise<Attachment>;
   }
 );
 
@@ -133,7 +133,7 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
     const home = surface === 'settings' ? 'prepare-feedback-home'
       : `${surface}-prepare-feedback`;
     feedback.dataset.preparationHome = home;
-    if (surface !== 'settings' || !feedback.closest('dialog[open]')) {
+    if (!feedback.closest('dialog[open]')) {
       required(doc.getElementById(home)).append(feedback);
     }
     feedback.hidden = false;
@@ -147,16 +147,16 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
     try {
       await deps.before(signal);
       signal.throwIfAborted();
-      await intent.prepare(run, signal);
-      signal.throwIfAborted();
       if (intent.surface === 'terminal') {
-        run.progress(0);
-        const attachment = await intent.attach(run, signal);
+        const attachment = await intent.prepare(run, signal);
         if (signal.aborted) {
           await attachment.discard();
           signal.throwIfAborted();
         }
         attachment.install();
+      } else {
+        await intent.prepare(run, signal);
+        signal.throwIfAborted();
       }
       run.finish('done');
       ready = true;
@@ -181,8 +181,10 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
       if (restoreFocus) {
         const trigger = surface === 'settings' ? settingsStart
           : surface === 'terminal' ? terminalStart : chatStart;
+        const inSettings = Boolean(feedback.closest('dialog[open]'));
         const target = !retry.hidden ? retry
-          : trigger.checkVisibility() && !trigger.disabled ? trigger : summary;
+          : (!inSettings || surface === 'settings') &&
+            trigger.checkVisibility() && !trigger.disabled ? trigger : summary;
         target.focus({ preventScroll: true });
       }
     }

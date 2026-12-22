@@ -4,8 +4,10 @@ import {
 import type {
   PackagePin, TerminalAsset,
 } from './terminal-package-archive.js';
-import {inStage} from './terminal-install-failure.js';
 
+import {inStage} from './terminal-install-failure.js';
+import {isTerminalImage, prepareTerminalRuntime} from './terminal-runtime.js';
+import type {TerminalImage} from './terminal-runtime.js';
 export interface InstalledTerminalPackage {
   readonly version: string;
   readonly active: boolean;
@@ -17,11 +19,13 @@ export interface TerminalPackages {
   status(): Promise<InstalledTerminalPackage | undefined>;
   remove(version: string): Promise<boolean>;
   read(version: string, name: TerminalAsset): Promise<Blob | undefined>;
+  image(version: string): Promise<TerminalImage>;
   close(): void;
 }
 
 const storeName = 'packages';
 const installedKey = 'installed';
+const imageKey = 'split-image-v1';
 
 // IndexedDB's reads are untyped; narrow the result at the storage boundary.
 interface PackageData {
@@ -90,18 +94,28 @@ function connect(name: string): Promise<IDBDatabase> {
 // Internal entry point. Only application-owned pins may reach this function.
 export async function openPackageStore(
   name: string, pins: readonly PackagePin[],
+  splitVersion?: string,
 ): Promise<TerminalPackages> {
   const db = await inStage('open', () => connect(name));
-  return {
+  const packages: TerminalPackages = {
     async install(archive) {
       const {pin, files} = await verifyPackage(archive, pins);
       const {version} = pin;
+      let image: TerminalImage | undefined;
+      if (version === splitVersion) {
+        const base = files.get('omp-private.initrd.gz');
+        const wasm = files.get('v86.wasm');
+        if (!base || !wasm) throw new Error('Missing Terminal runtime.');
+        const {baseInitrd, omp} = await prepareTerminalRuntime(base, wasm);
+        image = {baseInitrd, omp};
+      }
       // One transaction: the marker and every asset commit together or not
       // at all, so a failure at any put leaves the prior state untouched.
       return inStage('commit', () => access(
         db, 'readwrite', installedKey, (store, value) => {
           const prior = installed(value).filter(entry => entry !== version);
           for (const [asset, file] of files) store.put(file, [version, asset]);
+          if (image) store.put(image, [version, imageKey]);
           store.put([version, ...prior], installedKey);
           return {version, active: true};
         }));
@@ -124,6 +138,7 @@ export async function openPackageStore(
         const versions = installed(value);
         if (!versions.includes(version)) return false;
         for (const asset of assetNames) store.delete([version, asset]);
+        store.delete([version, imageKey]);
         store.put(versions.filter(entry => entry !== version), installedKey);
         return true;
       });
@@ -139,8 +154,29 @@ export async function openPackageStore(
         throw new Error(`Invalid stored Terminal asset: ${name}.`);
       });
     },
+    async image(version) {
+      if (version !== splitVersion) throw new Error('Unknown Terminal image.');
+      const key = [version, imageKey];
+      const prior = await access(db, 'readonly', key, (_, value) => value);
+      if (isTerminalImage(prior)) return prior;
+      // Upgrade existing installations locally without fetching a new ZIP.
+      const [base, wasm] = await Promise.all([
+        packages.read(version, 'omp-private.initrd.gz'),
+        packages.read(version, 'v86.wasm'),
+      ]);
+      if (!base || !wasm) throw new Error('Missing installed runtime.');
+      const {baseInitrd, omp} = await prepareTerminalRuntime(base, wasm);
+      return access(db, 'readwrite', installedKey, (store, value) => {
+        if (installed(value)[0] !== version) {
+          throw new Error('Terminal package changed during preparation.');
+        }
+        store.put({baseInitrd, omp}, key);
+        return {baseInitrd, omp};
+      });
+    },
     close() {
       db.close();
     },
   };
+  return packages;
 }

@@ -157,12 +157,6 @@ function zipMembers(buffer: ArrayBuffer): Map<Member['name'], Member> {
   return members;
 }
 
-function bytesOf(
-  buffer: ArrayBuffer, member: Member,
-): Uint8Array<ArrayBuffer> {
-  return new Uint8Array(buffer, member.start, member.bytes);
-}
-
 function memberNamed(
   members: ReadonlyMap<Member['name'], Member>, name: Member['name'],
 ): Member {
@@ -228,7 +222,8 @@ export async function verifyPackage(
     const members = zipMembers(buffer);
     const descriptor = memberNamed(members, descriptorName);
     requireArchive(descriptor.bytes <= descriptorLimit, 'oversized descriptor');
-    const descriptorData = bytesOf(buffer, descriptor);
+    const descriptorData = new Uint8Array(
+      buffer, descriptor.start, descriptor.bytes);
     requireArchive(crc32(descriptorData) === descriptor.crc, 'descriptor CRC');
     const pin = descriptorPin(parseJson(decoder.decode(descriptorData)), pins);
     return {buffer, members, pin};
@@ -239,7 +234,7 @@ export async function verifyPackage(
     const readme = members.get(readmeName);
     if (readme) {
       requireArchive(readme.bytes === readmeBytes, 'incorrect README size');
-      const contents = bytesOf(buffer, readme);
+      const contents = new Uint8Array(buffer, readme.start, readme.bytes);
       requireArchive(crc32(contents) === readme.crc &&
         await sha256(contents) === readmeSha256, 'incorrect README bytes');
     }
@@ -255,7 +250,7 @@ export async function verifyPackage(
       return found;
     });
     await inStage('hash', async () => {
-      const contents = bytesOf(buffer, member);
+      const contents = new Uint8Array(buffer, member.start, member.bytes);
       requireArchive(crc32(contents) === member.crc &&
         await sha256(contents) === pin.files[name].sha256,
       `incorrect bytes of ${name}`);

@@ -33,8 +33,11 @@ const allowedFont = new RegExp('^fonts/(?:' +
   ')[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+(?:\\.woff2|\\.txt)$');
 const allowedOffhand = new Set([
   'fonts/offhand/Offhand-Regular.woff2',
-  'fonts/offhand-small-hint/OffhandSmallHint-Regular.woff2',
   'fonts/offhand/GUST-FONT-LICENSE.txt',
+  'fonts/offhand-small-hint/OffhandSmallHint-Regular.woff2',
+  'fonts/offhand-small-hint/Latin-Modern-license.txt',
+  'fonts/offhand-small-hint/Offhand-notice.txt',
+  'fonts/offhand-small-hint/PROVENANCE.txt',
 ]);
 for (const [target,[source]] of [
   ...readingFontFiles, ...offhandFontFiles, ...optionalFontFiles,
@@ -55,6 +58,10 @@ for (const path of array('shellAssets')) {
   }
 }
 for (const path of array('runtimeAssets')) {
+  // Bundled Linux files and ONNX model files are prepared on the
+  // device or from a mirror; the Pages artifact carries only the
+  // allowlisted runtime above.
+  if (path.startsWith('linux/') || path.startsWith('onnx/')) continue;
   if (!path.startsWith('runtime/') || !copies.has(path))
     throw Error('Non-public runtime requested: ' + path);
 }

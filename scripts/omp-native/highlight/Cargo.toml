@@ -1,0 +1,22 @@
+[package]
+name = "omp-browser-highlight"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "1"
+syntect = { version = "=5.3.0", default-features = false, features = ["default-syntaxes", "default-themes", "regex-onig", "yaml-load"] }
+
+[build-dependencies]
+syntect = { version = "=5.3.0", default-features = false, features = ["default-syntaxes", "default-themes", "regex-onig", "yaml-load"] }
+two-face = { version = "=0.5.3", default-features = false, features = ["syntect-onig"] }
+
+[profile.release]
+lto = true
+panic = "abort"
+strip = true

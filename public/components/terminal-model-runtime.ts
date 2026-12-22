@@ -11,16 +11,26 @@ type GPUNavigator = {
   readonly gpu?: { requestAdapter(): Promise<unknown> };
 };
 
-export async function loadTerminalModel(
-  entry: TerminalModel, device: 'cpu' | 'gpu', signal: AbortSignal,
-): Promise<Wllama> {
-  const wasm = await prepareTerminalWasm(signal);
-  signal.throwIfAborted();
+export async function preflightTerminalRuntime(
+  device: 'cpu' | 'gpu', signal: AbortSignal,
+): Promise<Blob> {
   const { gpu } = navigator as GPUNavigator;
   if (device === 'gpu' && !await gpu?.requestAdapter()) {
     throw new Error('No WebGPU adapter available.');
   }
   signal.throwIfAborted();
+  const wasm = await prepareTerminalWasm(signal);
+  signal.throwIfAborted();
+  return wasm;
+}
+
+export async function loadTerminalModel(
+  entry: TerminalModel, device: 'cpu' | 'gpu', wasm: Blob, signal: AbortSignal,
+  options = {
+    n_ctx: entry.contextTokens, jinja: true,
+    default_template_kwargs: { reasoning_effort: 'low' },
+  },
+): Promise<Wllama> {
   const url = URL.createObjectURL(wasm);
   let instance: Wllama | undefined;
   try {
@@ -32,8 +42,7 @@ export async function loadTerminalModel(
       throw new Error('Invalid local K2 Q4 package.');
     }
     await instance.loadModel(saved, {
-      n_ctx: entry.contextTokens, jinja: true,
-      default_template_kwargs: { reasoning_effort: 'low' },
+      ...options,
       ...(device === 'cpu' ? { n_gpu_layers: 0 } : {}),
     });
     signal.throwIfAborted();

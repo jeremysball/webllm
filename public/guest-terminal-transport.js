@@ -1,32 +1,27 @@
 import {captureOMPProject, cpio} from './omp-snapshot.js';
-import {packTerminalCoreApplets} from
-  './components/terminal-core-applets.ts';
 import {createOMPReadBridge} from './terminal-model-bridge.js';
 
 const encoder=new TextEncoder();
 const stageBytes=65536;
 const bootMarker='TERMINAL_GUEST_READY';
-function serialLine(vm, port, handler, fail) {
- const buffer=new Uint8Array(stageBytes); let used=0; const decoder=new TextDecoder('utf-8',{fatal:true});
- vm.add_listener('serial'+port+'-output-byte',b=>{
-   try{
-     if(b!==10){if(used===buffer.length)throw new Error('Guest model request too large.');buffer[used++]=b;return;}
-     const result=decoder.decode(buffer.subarray(0,used));used=0;handler(result);
-   }catch(e){fail(e);}
- });
-}
-// A failed browser startup may never emit emulator-loaded. Don't keep the
-// app locked; if it does initialize late, destroy it without starting it.
-export async function settleTerminalVM(initialized, destroy, limit = 2000) {
- let timeout;
- const cleanup = Promise.resolve(initialized)
-   .then(ready => ready ? destroy() : undefined)
-   .catch(() => {});
- try {
-  await Promise.race([cleanup, new Promise(resolve => {
-   timeout = setTimeout(resolve, limit);
-  })]);
- } finally { clearTimeout(timeout); }
+
+async function terminalLayer(layer) {
+ const raw = new Uint8Array(await new Response(
+   layer.stream().pipeThrough(new DecompressionStream('gzip')),
+ ).arrayBuffer());
+ // Preserve the pinned init script, including its read-only bind mount.
+ // Change only its last exec, retaining the exact newc member length.
+ const script = raw.subarray(120, 120 + 1519);
+ const original = 'exec /staging/terminal\n';
+ if (!new TextDecoder().decode(script).endsWith(original)) {
+   throw new Error('Incompatible Terminal launcher.');
+ }
+ script.set(encoder.encode('exec /staging/launch  \n'), script.length - original.length);
+ const helper = Uint8Array.from(atob(__TERMINAL_LOADER__), c => c.charCodeAt(0));
+ return new Blob([raw, cpio([
+   {name:'staging/launch', mode:0o100755, data:helper},
+   {name:'staging/omp', mode:0o120777, data:encoder.encode('/opt/omp')},
+ ])]);
 }
 
 // One fixed sentence per failure. Never pass through exception text, prompts
@@ -106,15 +101,32 @@ export function terminalResponder(getModel, paths, options, send) {
 }
 
 export async function openGuestTerminal({
- directory, getModel, assets, signal, onData, onState=()=>{}, progress=()=>{},
- diagnostics: runtime,
+ directory, getModel, assets, signal, onData, onState=()=>{},
+ onBoot=()=>{}, progress=()=>{}, diagnostics,
 }) {
  if (typeof onData !== 'function') throw new Error('Missing output handler.');
  const local=new AbortController();
  const binding=AbortSignal.any([local.signal,signal]);
  const abort=()=>{void close();}; binding.addEventListener('abort',abort,{once:true});
  const urls=[];
- let vm, initialized, active, pendingClose, bootTimer, rejectBoot, ready=false, closed=false;
+ let worker, active, pendingClose, bootTimer, rejectBoot, ready=false, closed=false;
+ function output(text) {
+   if (closed) return;
+   if (ready) return onData(text);
+   prelude += text;
+   const match = /TERMINAL_GUEST_READY\r?\n/.exec(prelude);
+   if (!match) {
+     prelude = prelude.slice(-bootMarker.length - 1);
+     return;
+   }
+   ready = true;
+   clearTimeout(bootTimer);
+   const rest = prelude.slice(match.index + match[0].length);
+   prelude = '';
+   if (rest) onData(rest);
+   resolveBoot();
+ }
+ let resolveBoot, prelude = '', bootBytes = 0;
  function url(blob) {
   const href=URL.createObjectURL(blob);
   urls.push(href);
@@ -123,19 +135,16 @@ export async function openGuestTerminal({
  function close(reason) {
   if(pendingClose) return pendingClose;
   closed=true;
+  worker?.terminate();
   binding.removeEventListener('abort',abort);
   local.abort(reason??new DOMException('Guest stopped','AbortError'));
   clearTimeout(bootTimer);
   rejectBoot?.(binding.reason);
   pendingClose=(async()=>{
-   try {
-    await settleTerminalVM(initialized, () => vm.destroy());
-   } finally {
     for(const href of urls) URL.revokeObjectURL(href);
     urls.length=0;
     await Promise.resolve(active).catch(()=>{});
     onState({phase:reason?'error':'closed',message:reason?.message});
-   }
   })();
   return pendingClose;
  }
@@ -146,62 +155,52 @@ export async function openGuestTerminal({
     directory, 'Guest terminal snapshot', binding, { allowUnselected: true },
   );
   progress({kind:'phase',label:'Read-only project staged',value:{files:snapshot.allowedPaths.size,bytes:snapshot.copied,skipped:snapshot.skipped}});
-  const [applets, packed] = await Promise.all([
-    packTerminalCoreApplets(cpio),
-    new Response(snapshot.archive.stream()
-      .pipeThrough(new CompressionStream('gzip'))).blob(),
-  ]);
+  const packed=await new Response(snapshot.archive.stream().pipeThrough(new CompressionStream('gzip'))).blob();
   binding.throwIfAborted();
   const moduleUrl=url(new Blob([assets.libv86],{type:'text/javascript'}));
-  const {V86}=await import(moduleUrl);
+  const layer = await terminalLayer(assets.terminalInitrd);
   binding.throwIfAborted();
-  const wasmUrl=url(assets.wasm.slice(0,assets.wasm.size,'application/wasm'));
-  const initrd=url(new Blob([
-    assets.baseInitrd, assets.terminalInitrd, applets, packed,
-  ]));
+  const initrd=url(new Blob([assets.baseInitrd,layer,packed]));
   onState({phase:'booting',message:'Starting Linux…'});
+  const send = (port, bytes) => worker.postMessage({port, bytes}, [bytes.buffer]);
   const respond = terminalResponder(getModel, snapshot.allowedPaths,
-   {signal: binding, progress, diagnostics: runtime},
-   bytes => vm.serial_send_bytes(1, bytes));
-  const decoder=new TextDecoder(); let prelude='', diagnostics='';
+   {signal: binding, progress, diagnostics}, bytes => send(1, bytes));
+  const source = new Blob([
+    `import {V86} from ${JSON.stringify(moduleUrl)};\n`, __TERMINAL_WORKER__,
+  ], {type:'text/javascript'});
+  worker = new Worker(url(source), {type:'module'});
   await new Promise((resolve,reject)=>{
+    resolveBoot = resolve;
     rejectBoot=reject;
     bootTimer=setTimeout(()=>reject(new Error('Linux did not start after 2½ minutes. Start the terminal again.')),150000);
-    const bios=url(assets.bios), vgaBios=url(assets.vgaBios), kernel=url(assets.kernel);
-    vm=new V86({wasm_path:wasmUrl,bios:{url:bios},vga_bios:{url:vgaBios},bzimage:{url:kernel},initrd:{url:initrd},memory_size:1536*1024**2,
-      cmdline:'console=ttyS0,115200 rdinit=/omp-init rootfstype=ramfs nokaslr random.trust_cpu=on tsc=reliable noapic',disable_network:true,disable_keyboard:true,disable_mouse:true,disable_speaker:true,uart1:true,uart2:true});
-    // v86 cannot destroy its core until initialization has created it.
-    initialized=new Promise(settle=>{
-      vm.add_listener('emulator-loaded',()=>{
-        settle(true);
-        if(!closed) void vm.run().catch(reject);
-      });
-      vm.add_listener('download-error',()=>{
-        settle(false);
-        reject(new Error('Could not read the installed Linux files.'));
-      });
-    });
-    vm.add_listener('serial0-output-byte',b=>{
-      diagnostics=(diagnostics+String.fromCharCode(b)).slice(-128);
-      if(!ready&&/Kernel panic|OMP_FAIL/.test(diagnostics))reject(new Error('The isolated 64-bit guest could not start.'));
-    });
-    vm.add_listener('serial2-output-byte',b=>{
-      const decoded=decoder.decode(Uint8Array.of(b),{stream:true});
-      if(!decoded)return;
-      if(!ready){
-        prelude=(prelude+decoded).slice(-128);
-        if(prelude.endsWith(bootMarker+'\r\n')||prelude.endsWith(bootMarker+'\n')){
-          ready=true;clearTimeout(bootTimer);rejectBoot=undefined;resolve();
+    const fail = () => {
+      if (!closed) void close(new Error('Linux terminal runtime failed.'));
+    };
+    worker.onerror = worker.onmessageerror = fail;
+    worker.onmessage = ({data}) => {
+      if (closed) return;
+      if (data.type === 'boot') {
+        if (typeof data.text === 'string' && bootBytes < 262144) {
+          bootBytes += data.text.length;
+          onBoot(data.text);
         }
-      }else onData(decoded);
+        return;
+      }
+      if (data.type === 'output') return output(data.text);
+      if (data.type !== 'model' || active ||
+          !data.wire.startsWith('OMP_REQUEST ')) return fail();
+      let req;
+      try { req = JSON.parse(data.wire.slice(12)); }
+      catch { return fail(); }
+      if (req?.model !== 'k2') return fail();
+      active = respond(req);
+      void active.then(() => { active = undefined; }, fail);
+    };
+    worker.postMessage({
+      wasmModule: assets.wasmModule, omp: assets.omp, initrd,
+      bios: url(assets.bios), vgaBios: url(assets.vgaBios),
+      kernel: url(assets.kernel),
     });
-    serialLine(vm,1,wire=>{
-      if(active||!wire.startsWith('OMP_REQUEST '))throw new Error('Unexpected guest model request.');
-      const req=JSON.parse(wire.slice(12));
-      if(req.model!=='k2')throw new Error('Only this browser’s K2 model is available.');
-      active=respond(req);
-      void active.then(()=>{active=undefined;},e=>{active=undefined;if(!closed)void close(e);});
-    },e=>{if(!closed)void close(e);});
   });
   onState({phase:'ready',message:'Linux is ready.'});
   return {
@@ -209,7 +208,7 @@ export async function openGuestTerminal({
     if(closed||typeof input!=='string')return;
     const bytes=encoder.encode(input);
     if(bytes.length>stageBytes)throw new Error('Terminal paste too large.');
-    vm.serial_send_bytes(2,bytes);
+    send(2, bytes);
    },
    resize(){},
    close,

@@ -37,6 +37,8 @@ interface ChatOptions {
   abortSignal?: AbortSignal;
   max_tokens?: number;
   seed?: number;
+  temp?: number;
+  top_p?: number;
 }
 
 interface Chunk {
@@ -135,29 +137,6 @@ function excerpt(value: unknown): string {
   catch { return '[details unavailable]'; }
 }
 function seconds(ms: number): string { return (ms / 1000).toFixed(1) + ' s'; }
-// Event stamps count whole seconds from the run's monotonic origin.
-function elapsedSeconds(ms: number): number {
-  return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 1000)) : 0;
-}
-function compactElapsed(total: number): string {
-  const rest = String(total % 60).padStart(2, '0');
-  if (total < 60) return ':' + rest;
-  return String(Math.floor(total / 60)) + ':' + rest;
-}
-function isoElapsed(total: number): string {
-  const minutes = Math.floor(total / 60);
-  return 'PT' + (minutes ? String(minutes) + 'M' : '') +
-    String(total % 60) + 'S';
-}
-function countOf(n: number, unit: string): string {
-  return String(n) + ' ' + unit + (n === 1 ? '' : 's');
-}
-function spokenElapsed(total: number): string {
-  const minutes = Math.floor(total / 60);
-  const parts = minutes ? [countOf(minutes, 'minute')] : [];
-  if (total % 60 > 0 || !minutes) parts.push(countOf(total % 60, 'second'));
-  return parts.join(' ') + ' into this run';
-}
 function runDetail(run: Run): string {
   const fields = [run.stage + ' ' + String(Math.round(run.ms)) + ' ms'];
   if (run.capacity) fields.push(String(run.capacity) + ' KV slots');
@@ -220,24 +199,38 @@ export function trackGeneration(
   list.replaceChildren();
   activity.hidden = false;
   activity.open = false;
-  // Stamps read only the run origin, so wall-clock changes cannot move them.
-  function stamp(element: HTMLElement, text: string, limit: number) {
+  function stamp(
+    element: HTMLElement, text: unknown, limit: number, observed: number,
+  ) {
     const time = document.createElement('time');
-    const total = elapsedSeconds(performance.now() - started);
-    time.dateTime = isoElapsed(total);
-    time.title = spokenElapsed(total);
-    time.textContent = compactElapsed(total);
-    element.append(time, ' · ' + clip(text, limit));
+    const raw = Math.floor((observed - started) / 1000);
+    const total = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    time.textContent = mins > 0
+      ? `${String(mins)}:${String(secs).padStart(2, '0')}`
+      : `:${String(secs).padStart(2, '0')}`;
+    time.dateTime = mins > 0
+      ? `PT${String(mins)}M${String(secs)}S` : `PT${String(secs)}S`;
+    const spoken = mins > 0
+      ? `${String(mins)} minute${mins === 1 ? '' : 's'}` +
+        (secs > 0 ? ` ${String(secs)} second${secs === 1 ? '' : 's'}` : '')
+      : `${String(secs)} second${secs === 1 ? '' : 's'}`;
+    time.title = spoken + ' into this run';
+    element.append(time, ' · ' + clip(String(text), limit));
   }
-  function makeRow(text?: string) {
+  function makeRow(text: string, observed?: number) {
     const row = document.createElement('li');
-    if (text) stamp(row, text, 200);
+    if (text && observed !== undefined) stamp(row, text, 200, observed);
     list.append(row);
     if (list.childElementCount > maxRows) list.firstElementChild?.remove();
     return row;
   }
+  function log(text: string, observed = performance.now()) {
+    makeRow(text, observed);
+  }
   function interval(text: string, observed: number) {
-    const row = makeRow(text);
+    const row = makeRow(text, observed);
     const duration = document.createElement('span');
     duration.title = 'Elapsed time observed in this browser.';
     row.append(duration);
@@ -262,11 +255,11 @@ export function trackGeneration(
     phaseInterval = interval(value, observed);
   }
   function bodyFor(label: string) {
-    const row = makeRow();
+    const row = makeRow('');
     const details = document.createElement('details');
     details.className = 'generation-detail';
     const summary = document.createElement('summary');
-    stamp(summary, label, 160);
+    stamp(summary, label, 160, performance.now());
     const body = document.createElement('pre');
     details.append(summary, body);
     row.append(details);
@@ -281,7 +274,7 @@ export function trackGeneration(
     if (!Object.hasOwn(eventKinds, kind)) return;
     const title = eventKinds[kind] +
       (typeof label === 'string' && label ? ' · ' + label : '');
-    if (value === undefined) makeRow(title);
+    if (value === undefined) log(title);
     else bodyFor(title).textContent = excerpt(value);
   }
   function showReasoning(text: string, delta: boolean) {
@@ -371,7 +364,7 @@ export function trackGeneration(
       )) {
         const observed = performance.now();
         firstToken = observed - started;
-        makeRow('First token observed');
+        log('First token observed', observed);
       }
       if (typeof data.reasoning === 'string') {
         showReasoning(data.reasoning, false);
@@ -381,10 +374,10 @@ export function trackGeneration(
       if (typeof data.stopReason === 'string') record('stop', data.stopReason);
       if (data.prompt) prompt = data.prompt;
       if (data.run) {
-        if (data.run.stage !== run?.stage) makeRow(runDetail(data.run));
+        if (data.run.stage !== run?.stage) log(runDetail(data.run));
         run = data.run;
       }
-      // Measure delivered tokens using the same monotonic clock.
+      // Measure delivered tokens using the same wall clock for every backend.
       // Exclude loading, prompt processing and repeated final counts.
       if (count !== undefined && Number.isFinite(count) && count !== tokens) {
         tokens = count;
@@ -411,11 +404,10 @@ export function trackGeneration(
       } else paintDuration(phaseInterval, observed, false);
       clearReasoning();
       if (run?.steady) {
-        makeRow('WebNN decode median ' +
-          String(Math.round(run.steady.medianMs)) + ' ms across ' +
-          String(run.steady.samples) + ' tokens');
+        log('WebNN decode median ' + String(Math.round(run.steady.medianMs)) +
+          ' ms across ' + String(run.steady.samples) + ' tokens', observed);
       }
-      if (phase !== value) makeRow(value);
+      if (phase !== value) log(value, observed);
       phase = value;
       render();
     },

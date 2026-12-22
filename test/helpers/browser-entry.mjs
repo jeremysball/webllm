@@ -4,9 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { basename } from 'node:path';
 import { build } from 'esbuild';
+import { models } from '../../public/model-catalog.js';
+
+const catalogSizes = Object.fromEntries(
+  models.map(entry => [entry.url, entry.bytes]));
 
 const javascript = 'text/javascript; charset=utf-8';
-const inputs = ['app.js', 'pwa.js', 'photo.js', 'npu.js', 'components/ui.ts'];
+const inputs = ['app.js', 'pwa.ts', 'photo.js', 'npu.js', 'components/ui.ts'];
 const release = 'f'.repeat(64);
 const digest = body => createHash('sha256').update(body).digest('hex');
 const read = (path, encoding) => readFile(new URL('../../' + path, import.meta.url), encoding);
@@ -18,8 +22,13 @@ export const streamingModel = {
       path: 'wllama', namespace: 'streaming-model',
     }));
     builder.onLoad({ filter: /.*/, namespace: 'streaming-model' }, () => ({
-      contents: `export class Wllama {
-        modelManager = { getModelOrDownload: async () => ({}) };
+      contents: `const saved = Object.entries(${JSON.stringify(catalogSizes)})
+        .map(([url, size]) => ({url, size, validate: () => 'valid', files: [], loraUrls: []}));
+      export class ModelManager {
+        async getModels() { return saved; }
+      }
+      export class Wllama {
+        modelManager = new ModelManager();
         async loadModel() {}
         async exit() {}
         getChatTemplate() { return 'fixture'; }

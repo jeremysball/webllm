@@ -1,0 +1,14 @@
+#!/bin/sh
+# Staged-file checks only: parse staged JS, and run the UI gate when
+# component TypeScript changed. The full test suite is CI's job.
+set -eu
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$staged" ] && exit 0
+if printf '%s\n' "$staged" | grep -q '^public/components/.*\.ts$'; then
+  npm run check:ui
+fi
+printf '%s\n' "$staged" | grep -E '\.(js|mjs)$' | while read -r file; do
+  if [ -f "$file" ]; then
+    node --check "$file"
+  fi
+done

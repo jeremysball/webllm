@@ -1,0 +1,16 @@
+Offhand Small Hint Regular v0.1
+
+Source: Offhand Regular v0.4 (expanded Cut 03), vendored alongside this
+variant in ../offhand/. The hinted variant preserves the exact outlines
+and metrics of all 867 glyphs and adds native CFF stem/mask hints to 844 glyphs.
+
+A Chromium study at a 390 px viewport found zero raster differences
+across 2,640 samples. Other platforms were not tested.
+
+This font is distributed under the GUST Font License. The accompanying
+Latin-Modern-license.txt and Offhand-notice.txt reproduce the original
+license and attribution, including credit to Bogusław Jackowski and
+Janusz M. Nowacki for Latin Modern Mono Prop 10 Regular.
+
+Unmodified supplied file: OffhandSmallHint-Regular.woff2
+SHA-256: a752c5146087bfad7a9d73dee3e0248b362b788dc26bd8b8267b982e8766a32b

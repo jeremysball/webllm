@@ -1,9 +1,11 @@
 import {openTerminalPackages, terminalRelease} from './terminal-packages.js';
 import type {TerminalAsset} from './terminal-packages.js';
+import {terminalModule} from './terminal-runtime.js';
 
 export interface TerminalBootAssets {
   readonly libv86: Blob;
-  readonly wasm: Blob;
+  readonly wasmModule: WebAssembly.Module;
+  readonly omp: Blob;
   readonly bios: Blob;
   readonly vgaBios: Blob;
   readonly kernel: Blob;
@@ -42,14 +44,16 @@ export async function loadTerminalBootAssets(
       }
       return blob;
     }
-    const [libv86, wasm, bios, vgaBios, kernel, baseInitrd, terminalInitrd] =
+    const [libv86, wasmModule, bios, vgaBios, kernel, image, terminalInitrd] =
       await Promise.all([
-        read('libv86.mjs'), read('v86.wasm'), read('seabios.bin'),
-        read('vgabios.bin'), read('linux'), read('omp-private.initrd.gz'),
-        read('terminal-layer.gz'),
+        read('libv86.mjs'), read('v86.wasm').then(terminalModule),
+        read('seabios.bin'), read('vgabios.bin'), read('linux'),
+        store.image(version), read('terminal-layer.gz'),
       ]);
     signal.throwIfAborted();
-    return {libv86, wasm, bios, vgaBios, kernel, baseInitrd, terminalInitrd};
+    return {
+      libv86, wasmModule, bios, vgaBios, kernel, ...image, terminalInitrd,
+    };
   } finally {
     store.close();
   }

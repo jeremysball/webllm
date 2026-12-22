@@ -1,3 +1,4 @@
+import '@awesome.me/webawesome/dist/components/button/button.js';
 import './build-stamp';
 import './reading-font-settings';
 import './settings-menu';
@@ -5,6 +6,7 @@ import './terminal-package-settings';
 import './int4-source-settings';
 import './runtime-picker';
 import './theme-toggle';
+import './web-search';
 
 const root = document.documentElement;
 

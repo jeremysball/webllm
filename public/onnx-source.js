@@ -1,8 +1,4 @@
 import { downloadFiles, fetchAsset } from './downloads.js';
-import {
-  matchPagesInt4, pagesInt4, pagesInt4Headers, pagesInt4SourceId,
-} from './components/pages-int4-profile.ts';
-import packedPins from './k2-packed-manifest.json' with { type: 'json' };
 import { readInt4PackSource } from './components/int4-pack-preference.ts';
 
 const preferencesKey = 'k2-onnx-source-v1';
@@ -10,20 +6,6 @@ export const packedGitHubRef = '5be7df04c9fcadd130881f67889710cf7627ba09';
 const packedDirectory = 'https://raw.githubusercontent.com/jeremysball/' +
   'webllm-int4-assets/' + packedGitHubRef + '/k2-horizon-09b-int4-v1/';
 let controls;
-const pagesSource = pagesInt4 ? Object.freeze({
-  id: pagesInt4SourceId,
-  allowConversion: true,
-  async open(path, signal, onVerified) {
-    if (path === 'tokenizer.json' || path === 'tokenizer_config.json') {
-      const { openPagesTokenizer } = await import('./components/pages-int4-tokenizer.ts');
-      const pin = packedPins.files.find(file => file.path === path);
-      return openPagesTokenizer(pin, signal);
-    }
-    if (!path.endsWith('.weight')) throw new Error('Unapproved Pages INT4 model file.');
-    const { openCheckpointAsset } = await import('./k2-checkpoint.js');
-    return openCheckpointAsset(path, signal, undefined, onVerified);
-  },
-}) : undefined;
 
 export function mirrorDirectory(value) {
   let url;
@@ -36,7 +18,6 @@ export function mirrorDirectory(value) {
 }
 
 export function bindONNXSourceControls() {
-  if (pagesInt4) return;
   const mode = document.querySelector('#onnx-source');
   const mirror = document.querySelector('#onnx-mirror');
   const folder = document.querySelector('#onnx-folder');
@@ -66,7 +47,6 @@ export function bindONNXSourceControls() {
 }
 
 export function selectedONNXSource() {
-  if (pagesSource) return pagesSource;
   bindONNXSourceControls();
   const mode = controls?.mode.value ?? 'public';
   if (mode === 'public' || mode === 'convert') {
@@ -95,11 +75,8 @@ export function selectedONNXSource() {
 export const usesPackedInt4 = source =>
   source.id === 'public' && !source.allowConversion;
 
-export const onnxCacheKey = (id, { path, bytes, sha256 }) => {
-  const namespace = pagesInt4 && id === pagesInt4SourceId ?
-    id + '/' + sha256 : id;
-  return new URL(`./.onnx-cache/${encodeURIComponent(namespace)}/${bytes}/${path}`, document.baseURI);
-};
+export const onnxCacheKey = (id, { path, bytes }) =>
+  new URL(`./.onnx-cache/${encodeURIComponent(id)}/${bytes}/${path}`, document.baseURI);
 
 export function captureONNXPreparationSource(id) {
   const source = selectedONNXSource();
@@ -131,9 +108,6 @@ export async function stageONNXFiles(source, files, onProgress, signal, preparat
   const cache = await caches.open('k2-onnx-export-v1');
   // Cache keys belong to the app origin, not to a mirror or the service worker shell.
   const key = file => onnxCacheKey(source.id, file);
-  const read = file => source === pagesSource
-    ? matchPagesInt4(cache, key(file), file.sha256, file.bytes)
-    : cache.match(key(file));
   const missing = [];
   let loaded = 0;
   const manifest = new Map();
@@ -142,7 +116,7 @@ export async function stageONNXFiles(source, files, onProgress, signal, preparat
     manifest.set(file.path, file);
     total += file.bytes;
     signal.throwIfAborted();
-    if (await read(file)) loaded += file.bytes;
+    if (await cache.match(key(file))) loaded += file.bytes;
     else missing.push(file);
   }
   onProgress?.({ loaded, total });
@@ -192,12 +166,11 @@ export async function stageONNXFiles(source, files, onProgress, signal, preparat
       }),
       store: async (file, body) => {
         // Chromium can reject file-backed responses in Cache.put when offline.
-        const response = new Response(body, source === pagesSource ?
-          { headers: pagesInt4Headers(file.sha256, file.bytes) } : undefined);
+        const response = new Response(body);
         await cache.put(key(file), source.local ? new Response(await response.arrayBuffer()) : response);
       },
       idleTimeout: source.local ? undefined : (source.idleTimeout ?? 20_000),
     });
   }
-  return path => read(manifest.get(path));
+  return (path) => cache.match(key(manifest.get(path)));
 }

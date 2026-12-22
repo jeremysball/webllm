@@ -2,6 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { completeChat, trackGeneration } from '../public/generation.js';
 
+test('sampling options are forwarded to the engine', async () => {
+  let seen;
+  const engine = { createChatCompletion(options) {
+    seen = options;
+    options.onData({choices: [{delta: {content: 'Hi'},
+      finish_reason: 'stop'}]});
+  } };
+  await completeChat(engine, {messages: [], temp: 0.3, top_p: 0.8,
+    max_tokens: 99});
+  assert.equal(seen.temp, 0.3);
+  assert.equal(seen.top_p, 0.8);
+  assert.equal(seen.max_tokens, 99);
+});
+
 test('streams chat text and reasoning without exposing model tool requests', async () => {
   const chunks = [
     { prompt_progress: { total: 30, processed: 12, cache: 4 }, choices: [] },
@@ -62,3 +76,65 @@ test('displays wall-clock decode rate without inflating it on repeated counts', 
   assert.match(metrics.textContent, /4\.0 tok\/s/);
   assert.match(metrics.textContent, /Decode 200 ms · 0 WebNN dispatches/);
 });
+
+for (const evidence of [
+  { tokens: 1 }, { text: 'Answer' }, { reasoningDelta: 'Thought' },
+]) {
+  const source = Object.keys(evidence)[0];
+  test(`timestamps activity from request start: ${source}`, t => {
+    let now = 250;
+    t.mock.method(performance, 'now', () => now);
+    const createElement = tag => ({
+      tag, children: [],
+      append(...children) { this.children.push(...children); },
+      replaceChildren() { this.children.length = 0; },
+    });
+    const list = createElement('ol');
+    globalThis.document = { createElement };
+    const metrics = {};
+    const activity = { querySelector: () => list };
+    const tracker = trackGeneration('Local model', metrics, activity);
+    t.after(() => {
+      tracker.finish('Done');
+      delete globalThis.document;
+    });
+    now = 350;
+    tracker.update({
+      phase: 'Thinking', tokens: 0, text: '', reasoningDelta: '',
+    });
+    now = 550;
+    tracker.update({
+      phase: 'Generating', run: { stage: 'Prefill', ms: 75, calls: 0 },
+    });
+    now = 800;
+    tracker.update(evidence);
+    now = 950;
+    tracker.update({ tokens: 2, text: 'More', stopReason: 'stop' });
+    now = 1050;
+    tracker.record('error', 'Example', 'Expandable text');
+    now = 1250;
+    tracker.finish('Done');
+
+    const rows = list.children.map(({ children: [first, suffix] }) => {
+      const [time, label] = first.tag === 'details'
+        ? first.children[0].children : [first, suffix];
+      assert.equal(time.tag, 'time');
+      return [time.dateTime, time.textContent, label];
+    });
+    const points = rows.filter(([, , label]) =>
+      label !== ' · Thinking · local model');
+    assert.deepEqual(points, [
+      ['PT0S', ':00', ' · Local model'],
+      ['PT0S', ':00', ' · Thinking'],
+      ['PT0S', ':00', ' · Prefill 75 ms · 0 WebNN dispatches'],
+      ['PT0S', ':00', ' · Generating'],
+      ['PT0S', ':00', ' · First token observed'],
+      ['PT0S', ':00', ' · Model stop · stop'],
+      ['PT0S', ':00', ' · Error · Example'],
+      ['PT1S', ':01', ' · Done'],
+    ]);
+    const errorBody = list.children.at(-2).children[0].children[1];
+    assert.equal(errorBody.textContent, 'Expandable text');
+    assert.match(metrics.textContent, /First token 0\.6 s/);
+  });
+}

@@ -3,9 +3,13 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig([
   {
-    files: ['public/components/**/*.ts'],
+    files: [
+      'public/components/**/*.ts',
+      'public/pwa.ts',
+      'worker/tabrun-search/**/*.ts',
+    ],
     extends: [tseslint.configs.strictTypeChecked],
-    languageOptions: { parserOptions: { project: './tsconfig.json' } },
+    languageOptions: { parserOptions: { project: ['./tsconfig.json', './public/components/omp-native/tsconfig.json'] } },
     rules: {
       '@typescript-eslint/explicit-module-boundary-types': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',

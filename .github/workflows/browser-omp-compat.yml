@@ -1,0 +1,95 @@
+name: Browser OMP independent verification
+
+# Bind this workflow by source repository/ref in an organization ruleset.
+# A required status check matched only by the job's name is not equivalent.
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+jobs:
+  browser-omp-gates:
+    name: Browser OMP independent A/B/C and real-model smoke
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    steps:
+      - name: Require the protected workflow identity before checkout
+        id: policy
+        env:
+          # The runner has these fields even if the static linter's job schema is older.
+          JOB_CONTEXT: ${{ toJSON(job) }}
+        run: |
+          set -euo pipefail
+          repository=$(jq -r '.workflow_repository | strings' <<<"$JOB_CONTEXT")
+          ref=$(jq -r '.workflow_ref | strings' <<<"$JOB_CONTEXT")
+          sha=$(jq -r '.workflow_sha | strings' <<<"$JOB_CONTEXT")
+          if [[ "$repository" != "$GITHUB_REPOSITORY" ||
+                "$ref" != "$repository/.github/workflows/browser-omp-compat.yml@refs/heads/omp-compat-policy" ||
+                ! "$sha" =~ ^[0-9a-f]{40}$ || "$sha" == "$GITHUB_SHA" ]]; then
+            echo 'Refusing to check out an unavailable or unprotected policy identity' >&2
+            exit 1
+          fi
+          printf 'repository=%s\nsha=%s\n' "$repository" "$sha" >>"$GITHUB_OUTPUT"
+      - name: Check out the policy that defines this job
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: ${{ steps.policy.outputs.repository }}
+          ref: ${{ steps.policy.outputs.sha }}
+          path: trusted-policy
+          persist-credentials: false
+      - name: Check out proposed merge tree
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          persist-credentials: false
+      - name: Confirm both checked out commits before executing repository code
+        env:
+          POLICY_SHA: ${{ steps.policy.outputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C trusted-policy rev-parse HEAD)" = "$POLICY_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - name: Require the human-approved release baseline
+        working-directory: trusted-policy
+        run: |
+          node --input-type=module -e '
+            import {readApprovedBaseline} from "./scripts/omp-compat/policy/baseline.mjs";
+            await readApprovedBaseline("scripts/omp-compat/policy");
+          '
+      - name: Install trusted observer dependencies
+        working-directory: trusted-policy
+        run: |
+          npm ci --ignore-scripts
+          node --test scripts/omp-compat/policy/*.test.mjs
+          rustup toolchain install 1.92.0 --profile minimal
+          node node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Run the protected verifier and fixtures against the proposal
+        working-directory: trusted-policy
+        env:
+          OMP_CI_CHROMIUM_SANDBOX: '1'
+          RUSTUP_TOOLCHAIN: '1.92.0'
+          WEBLLM_BROWSER_OMP_TIMEOUT_MS: '600000'
+        run: |
+          set -euo pipefail
+          CHROMIUM=$(node --input-type=module -e \
+            'import {chromium} from "playwright-core"; console.log(chromium.executablePath())')
+          export CHROMIUM CHROMIUM_PATH="$CHROMIUM"
+          export OMP_CI_MODEL_REPORT="$RUNNER_TEMP/omp-model-smoke.json"
+          marker=$(cat /proc/sys/kernel/random/uuid)
+          printf '::stop-commands::%s\n' "$marker"
+          node scripts/omp-compat/policy/verify-pr.mjs ../candidate
+          printf '::%s::\n' "$marker"
+      - name: Retain the required real-model smoke receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: browser-omp-model-smoke-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/omp-model-smoke.json
+          if-no-files-found: error

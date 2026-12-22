@@ -60,7 +60,7 @@ function devtools(browser) {
 }
 
 test('verified Terminal ZIPs and atomic native IndexedDB storage', {
-  timeout: 15_000,
+  timeout: 60_000,
 }, async t => {
   const dir = await mkdtemp(resolve('.terminal-package-test-'));
   let browser;

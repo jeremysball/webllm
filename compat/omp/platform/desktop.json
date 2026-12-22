@@ -1,0 +1,302 @@
+[
+  {
+    "id": "bun:ffi#CString",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Run Bun has no bun:ffi module."
+    ],
+    "rationale": "A browser worker cannot expose desktop FFI.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real browser guest rejects bun:ffi with MODULE_NOT_FOUND.",
+        "kind": "degradation",
+        "case": "platform:ffi-unavailable"
+      }
+    ],
+    "unavailableBehavior": "MODULE_NOT_FOUND: Cannot find module 'bun:ffi'"
+  },
+  {
+    "id": "bun:ffi#dlopen",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Run Bun has no bun:ffi module."
+    ],
+    "rationale": "Native shared libraries cannot be loaded by browser OMP.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real browser guest rejects bun:ffi with MODULE_NOT_FOUND.",
+        "kind": "degradation",
+        "case": "platform:ffi-unavailable"
+      }
+    ],
+    "unavailableBehavior": "MODULE_NOT_FOUND: Cannot find module 'bun:ffi'"
+  },
+  {
+    "id": "bun:ffi#FFIType",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Run Bun has no bun:ffi module."
+    ],
+    "rationale": "FFI type declarations are unavailable with desktop FFI.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real browser guest rejects bun:ffi with MODULE_NOT_FOUND.",
+        "kind": "degradation",
+        "case": "platform:ffi-unavailable"
+      }
+    ],
+    "unavailableBehavior": "MODULE_NOT_FOUND: Cannot find module 'bun:ffi'"
+  },
+  {
+    "id": "bun:ffi#ptr",
+    "status": "unsupported",
+    "implementation": null,
+    "limits": [
+      "Run Bun has no bun:ffi module."
+    ],
+    "rationale": "Native pointer access is unavailable in the browser.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real browser guest rejects bun:ffi with MODULE_NOT_FOUND.",
+        "kind": "degradation",
+        "case": "platform:ffi-unavailable"
+      }
+    ],
+    "unavailableBehavior": "MODULE_NOT_FOUND: Cannot find module 'bun:ffi'"
+  },
+  {
+    "id": "bun:jsc#deserialize",
+    "status": "partial",
+    "implementation": "scripts/omp-cli/platform.mjs",
+    "limits": [
+      "Pinned clone imports are redirected to node:v8; bun:jsc itself is unavailable.",
+      "The probe verifies one structured-clone round trip, not every value type."
+    ],
+    "rationale": "The production adapter uses the Run Bun node:v8 clone implementation.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Round-trip object with node:v8 in real browser worker.",
+        "case": "platform:jsc-clone"
+      },
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "bun:jsc cannot be loaded in the same worker.",
+        "kind": "degradation",
+        "case": "platform:jsc-unavailable"
+      }
+    ],
+    "unavailableBehavior": "Direct bun:jsc import fails with MODULE_NOT_FOUND."
+  },
+  {
+    "id": "bun:jsc#serialize",
+    "status": "partial",
+    "implementation": "scripts/omp-cli/platform.mjs",
+    "limits": [
+      "Pinned clone imports are redirected to node:v8; bun:jsc itself is unavailable.",
+      "The probe verifies one structured-clone round trip, not every value type."
+    ],
+    "rationale": "The production adapter uses the Run Bun node:v8 clone implementation.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Round-trip object with node:v8 in real browser worker.",
+        "case": "platform:jsc-clone"
+      },
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "bun:jsc cannot be loaded in the same worker.",
+        "kind": "degradation",
+        "case": "platform:jsc-unavailable"
+      }
+    ],
+    "unavailableBehavior": "Direct bun:jsc import fails with MODULE_NOT_FOUND."
+  },
+  {
+    "id": "bun:jsc#heapStats",
+    "status": "unsupported",
+    "implementation": "scripts/omp-cli/platform.mjs",
+    "limits": [
+      "No browser JSC heap profiler."
+    ],
+    "rationale": "JSC heap statistics require an unavailable runtime module.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real browser guest rejects bun:jsc with MODULE_NOT_FOUND.",
+        "kind": "degradation",
+        "case": "platform:jsc-unavailable"
+      }
+    ],
+    "unavailableBehavior": "Loading bun:jsc fails with MODULE_NOT_FOUND; no approved user-facing profiler message is asserted."
+  },
+  {
+    "id": "bun:jsc#profile",
+    "status": "unsupported",
+    "implementation": "scripts/omp-cli/platform.mjs",
+    "limits": [
+      "No browser JSC sampling profiler."
+    ],
+    "rationale": "The event-loop sampler degrades when bun:jsc is unavailable.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real browser guest rejects bun:jsc with MODULE_NOT_FOUND.",
+        "kind": "degradation",
+        "case": "platform:jsc-unavailable"
+      }
+    ],
+    "unavailableBehavior": "Loading bun:jsc fails with MODULE_NOT_FOUND; sampler behavior is not separately verified."
+  },
+  {
+    "id": "bun:jsc#samplingProfilerStackTraces",
+    "status": "unsupported",
+    "implementation": "scripts/omp-cli/platform.mjs",
+    "limits": [
+      "No browser JSC sampling profiler."
+    ],
+    "rationale": "Sampling traces require bun:jsc.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real browser guest rejects bun:jsc with MODULE_NOT_FOUND.",
+        "kind": "degradation",
+        "case": "platform:jsc-unavailable"
+      }
+    ],
+    "unavailableBehavior": "Loading bun:jsc fails with MODULE_NOT_FOUND; sampler behavior is not separately verified."
+  },
+  {
+    "id": "bun:jsc#startSamplingProfiler",
+    "status": "unsupported",
+    "implementation": "scripts/omp-cli/platform.mjs",
+    "limits": [
+      "No browser JSC sampling profiler."
+    ],
+    "rationale": "Sampling requires bun:jsc.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real browser guest rejects bun:jsc with MODULE_NOT_FOUND.",
+        "kind": "degradation",
+        "case": "platform:jsc-unavailable"
+      }
+    ],
+    "unavailableBehavior": "Loading bun:jsc fails with MODULE_NOT_FOUND; sampler behavior is not separately verified."
+  },
+  {
+    "id": "bun:jsc#startRemoteDebugger",
+    "status": "unsupported",
+    "implementation": "scripts/omp-cli/platform.mjs",
+    "limits": [
+      "No browser JSC remote debugger."
+    ],
+    "rationale": "The remote debugger requires bun:jsc.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real browser guest rejects bun:jsc with MODULE_NOT_FOUND.",
+        "kind": "degradation",
+        "case": "platform:jsc-unavailable"
+      }
+    ],
+    "unavailableBehavior": "Loading bun:jsc fails with MODULE_NOT_FOUND; no approved user-facing debugger message is asserted."
+  },
+  {
+    "id": "global:Bun#spawn",
+    "status": "partial",
+    "implementation": "Run Bun browser VFS virtual process support",
+    "limits": [
+      "Browser-supported commands can run; host native executables cannot."
+    ],
+    "rationale": "The browser process adapter has no native executable host.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real async Bun.spawn runs echo and rejects an existing executable.",
+        "kind": "degradation",
+        "case": "platform:native-exec-unavailable"
+      }
+    ],
+    "unavailableBehavior": "ENOTSUP: only JavaScript and TypeScript files can be executed here."
+  },
+  {
+    "id": "global:Bun#spawnSync",
+    "status": "partial",
+    "implementation": "Run Bun browser VFS virtual process support",
+    "limits": [
+      "Browser-supported commands can run; host native executables cannot."
+    ],
+    "rationale": "The browser process adapter has no native executable host.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real Bun.spawnSync runs echo and rejects an existing executable.",
+        "kind": "degradation",
+        "case": "platform:native-exec-unavailable"
+      }
+    ],
+    "unavailableBehavior": "ENOTSUP: only JavaScript and TypeScript files can be executed here."
+  },
+  {
+    "id": "node:child_process#*",
+    "status": "partial",
+    "implementation": "Run Bun browser VFS virtual process support",
+    "limits": [
+      "Only spawn was probed; other child_process operations are not covered.",
+      "Host native executables cannot run."
+    ],
+    "rationale": "Browser child process support does not provide an operating-system process host.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real node:child_process spawn runs echo and rejects an existing executable.",
+        "kind": "degradation",
+        "case": "platform:native-exec-unavailable"
+      }
+    ],
+    "unavailableBehavior": "Native execution fails with ENOTSUP."
+  },
+  {
+    "id": "node:child_process#spawnSync",
+    "status": "partial",
+    "implementation": "Run Bun browser VFS virtual process support",
+    "limits": [
+      "Browser-supported commands can run; host native executables cannot."
+    ],
+    "rationale": "The browser child process adapter has no native executable host.",
+    "verification": [
+      {
+        "id": "gate-b:platform-host",
+        "path": "scripts/omp-compat/parity.mjs",
+        "scope": "Real node:child_process spawnSync runs echo and rejects an existing executable.",
+        "kind": "degradation",
+        "case": "platform:native-exec-unavailable"
+      }
+    ],
+    "unavailableBehavior": "Result error has code ENOTSUP for a native executable."
+  }
+]

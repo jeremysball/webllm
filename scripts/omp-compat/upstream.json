@@ -1,0 +1,9 @@
+{
+  "version": "19.4.11",
+  "commit": "466650e50829dfbc461ec28540dc2394d9cabe0f",
+  "sha256": "d0841cb554dc64330b754c70528c48ea629a5d3bf884ecf599a31398bd12c546",
+  "native": {
+    "wrapper": "sha512-STEU6jvNlLo18neFRUiRTFotZomeN1VpC9z9wYBpL6x3smPioDBmIhkRwMH0iJ/zE0jA+VYUiBYkFIJ6Jnk3XA==",
+    "linuxX64": "sha512-Yz//kJBJKP0q8VIlpOEw6QRVkGJvDMk6iVZMJ+BebiZkN1jbUVjQTF7Sy7M3bizB6RaA95iT0w78l6C6l80kBw=="
+  }
+}

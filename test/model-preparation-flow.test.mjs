@@ -22,6 +22,7 @@ const stubs = {
     'export default {weights: {}};',
   './components/workspace.ts': 'export function bindWorkspace() {}',
   './components/model-prepare-details.ts': '',
+  './components/omp-session/trust-notice.ts': '',
   './transcript.js': `
     export const renderMessage = () => ({});
     export const renderThinking = () => ({update(){}, finish(){}});`,
@@ -76,7 +77,15 @@ class Element extends EventTarget {
   options = [{}];
   show() {}
   checkVisibility() { return !this.hidden; }
-  closest() { return null; }
+  closest(selector) {
+    const dialog = this.doc.getElementById('settings-dialog');
+    if (selector !== 'dialog[open]' || !dialog.open) return null;
+    for (let node = this; node; node = node.parentElement) {
+      if (node === dialog) return dialog;
+    }
+    return null;
+  }
+  reset() {}
   toggleAttribute(name, on) {
     if (on) this.attributes.add(name);
     else this.attributes.delete(name);
@@ -203,10 +212,13 @@ async function app(t) {
     caches: {open: async () => ({match: async key => {
       if (String(key).includes('wllama.wasm')) {
         calls.push('Terminal Wasm cache');
-        return new Response(new Uint8Array([0]));
+        if (!fixture.noWasm) return new Response(new Uint8Array([0]));
       }
     }})},
-    navigator: {gpu: {requestAdapter: async () => ({})}, ml: {
+    navigator: {gpu: {requestAdapter: async () => {
+      calls.push('WebGPU adapter');
+      return fixture.noAdapter ? null : {};
+    }}, ml: {
       createContext() { throw Error('Unprepared models must not initialize'); },
     }, storage: {
       persist: async () => { calls.push('persist model'); },
@@ -229,11 +241,15 @@ async function app(t) {
   const adapters = await import(`${moduleURL.href}?${++instance}`);
   function select(model, backend) {
     const event = new Event('runtime-picker-change');
-    event.detail = {model: '0.9B/1B-' + model, backend};
+    event.detail = {model: model.startsWith('k2-') || model.includes('/')
+      ? model : '0.9B/1B-' + model, backend};
     node('webllm-runtime-picker').dispatchEvent(event);
   }
   async function showTerminal() {
     node('terminal-tab').click();
+    const mode = new Event('change');
+    Object.defineProperty(mode, 'target', {value: {value: 'linux'}});
+    node('terminal-mode').dispatchEvent(mode);
     await until(() => !node('terminal-start').hidden, 'Linux start available');
     node('terminal-inference').open = true;
   }
@@ -367,6 +383,105 @@ test('Chat miss preserves its draft and offers explicit Prepare', async t => {
   await until(() => a.node('status').textContent === 'Generation complete.',
     'prepared model used');
   assert.equal(a.loads[0].name, q8);
+});
+
+test('Terminal rejects missing WASM or WebGPU before fetching Q4', async t => {
+  for (const [flag, message] of [
+    ['noWasm', /Synthetic offline/], ['noAdapter', /No WebGPU adapter/],
+  ]) {
+    await t.test(flag, async t => {
+      const a = await app(t);
+      await a.showTerminal();
+      a.node('terminal-device').value = 'gpu';
+      a.fixture[flag] = true;
+      a.node('terminal-prepare').click();
+      await until(() => !a.node('retry-preparation').hidden, 'preflight failed');
+      assert.match(a.node('prepare-status').textContent, message);
+      assert.deepEqual(a.downloads, []);
+      a.fixture[flag] = false;
+      a.calls.length = 0;
+      a.fixture.onDownload = () => a.calls.push('Q4 transfer');
+      a.node('retry-preparation').click();
+      await until(() => a.node('prepare-status').dataset.receipt === 'done',
+        'preflight retry attached');
+      assert.equal(a.calls.filter(call => call === 'Terminal Wasm cache').length, 1);
+      assert.ok(a.calls.indexOf('WebGPU adapter') < a.calls.indexOf('Q4 transfer'));
+    });
+  }
+});
+
+test('Chat or Terminal Retry keeps Stop and progress in open Settings', async t => {
+  for (const surface of ['chat', 'terminal']) {
+    await t.test(surface, async t => {
+      const a = await app(t);
+      if (surface === 'terminal') await a.showTerminal();
+      else {
+        a.select('Q4_K_M', 'cpu');
+        a.node('prompt').value = draft;
+        a.send();
+        await until(() => !a.node('chat-prepare-model').hidden, 'Chat cache miss');
+      }
+      a.fixture.onDownload = () => { throw Error('Transfer failed'); };
+      a.node(surface === 'chat' ? 'chat-prepare-model' : 'terminal-prepare').click();
+      const retry = a.node('retry-preparation');
+      await until(() => !retry.hidden, 'retry available');
+      const dialog = a.node('settings-dialog');
+      const slot = a.node('settings-prepare-feedback');
+      const feedback = a.node('prepare-feedback');
+      dialog.open = true;
+      dialog.append(slot);
+      slot.append(feedback);
+      const transfer = deferred();
+      a.fixture.onDownload = () => transfer.promise;
+      try {
+        retry.click();
+        await until(() => a.downloads.length === 2, 'retry transferring');
+        assert.ok(feedback.parentElement === slot, 'feedback stays in Settings');
+        assert.equal(a.node('stop-preparing').hidden, false);
+      } finally {
+        a.node('stop-preparing').click();
+        transfer.resolve();
+        await until(() => a.node('prepare-status').textContent === 'Stopped.',
+          'retry stopped');
+      }
+    });
+  }
+});
+
+test('Chat cache misses are not inference failures', async t => {
+  for (const [model, backend] of [['0.9B/1B-Q4_K_M', 'cpu'], ['k2-onnx', 'webnn']]) {
+    await t.test(backend, async t => {
+      const a = await app(t);
+      a.select(model, backend);
+      a.node('prompt').value = draft;
+      a.send();
+      await until(() => !a.node('chat-prepare-model').hidden, 'cache miss shown');
+      const chat = a.node('webllm-runtime-diagnostics').diagnostics.snapshot().owners.chat;
+      assert.equal(chat.phase, 'not-prepared');
+      assert.equal(chat.errorClass, undefined);
+      assert.equal(chat.timingsMs?.inference, undefined);
+    });
+  }
+});
+
+test('Terminal preparation reconciles Chat by its GGUF cache identity', async t => {
+  for (const [model, matched] of [['Q4_K_M', true], ['Q8_0', false]]) {
+    await t.test(model, async t => {
+      const a = await app(t);
+      a.select(model, 'cpu');
+      a.node('prompt').value = draft;
+      a.send();
+      await until(() => !a.node('chat-prepare-model').hidden, 'Chat cache miss');
+      await a.showTerminal();
+      a.node('terminal-device').value = 'gpu'; // Same file even on another backend.
+      a.node('terminal-prepare').click();
+      await until(() => a.node('prepare-status').dataset.receipt === 'done',
+        'Terminal cached Q4');
+      a.node('terminal-tab').click();
+      assert.equal(a.node('chat-prepare-model').hidden, matched);
+      assert.equal(a.node('prompt').value, draft);
+    });
+  }
 });
 
 test('Matching Settings Prepare clears the stale Chat cache miss', async t => {
@@ -644,6 +759,7 @@ test('stopping while guest transport starts waits for its late session',
 test('guest teardown prevents Chat generation until the guest has closed',
   async t => {
     const a = await app(t);
+    a.select('Q4_K_M', 'cpu');
     await a.showTerminal();
     a.node('terminal-prepare').click();
     await until(() => a.node('prepare-status').dataset.receipt === 'done',

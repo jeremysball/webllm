@@ -3,32 +3,40 @@ import type {TemplateResult} from 'lit';
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import {
   downloadTerminalArchive, openTerminalPackages, terminalArchiveUrl,
-  terminalRelease,
+  terminalRelease, terminalReleases,
 } from './terminal-packages.js';
-import type {TerminalPackages} from './terminal-packages.js';
-import {describeFailure} from './terminal-install-failure.js';
-import type {RuntimeDiagnostics} from './runtime-diagnostics.js';
-
-// The released Drive copies use distinct sizes, independent of file names.
-const partOneBytes = 96_000_000;
+import type {
+  InstalledTerminalPackage, TerminalPackages, TerminalReleaseInfo,
+} from './terminal-packages.js';
 
 function selectedArchive(files: File[]): File {
   if (files.length === 1 && files[0]?.size === terminalRelease.archiveBytes) {
     return files[0];
   }
-  const first = files.find(file => file.size === partOneBytes);
-  const secondBytes = terminalRelease.archiveBytes - partOneBytes;
-  const second = files.find(file => file.size === secondBytes);
-  if (files.length !== 2 || !first || !second) {
-    throw new Error('Select the complete ZIP or both matching package parts.');
+  throw new Error('Select the complete Terminal ZIP file.');
+}
+
+// The download button id and the id restored to focus after a download
+// attempt must agree, so both come from here. The pinned release keeps
+// the short id. A plain version keeps its characters; any other
+// character is hex-escaped between underscores, so distinct versions
+// (a dotted one and its hyphen twin, say) never share an id and the
+// result is always a valid fragment for the `#${id}` focus selector.
+export function downloadButtonId(version: string): string {
+  if (version === terminalRelease.version) return 'download';
+  if (/^[A-Za-z0-9-]+$/.test(version)) return `download-${version}`;
+  let encoded = '';
+  for (const char of version) {
+    encoded += /[A-Za-z0-9-]/.test(char) ? char
+      : `_${(char.codePointAt(0) ?? 0).toString(16)}_`;
   }
-  // File composes Blob chunks; the installer still verifies the full ZIP hash.
-  return new File([first, second], 'webllm-terminal.zip');
+  return `download-${encoded}`;
 }
 
 export class WebllmTerminalPackages extends LitElement {
   static override properties = {
     version: {state: true},
+    installed: {state: true},
     pending: {state: true},
     message: {state: true},
     downloadController: {state: true},
@@ -42,6 +50,14 @@ export class WebllmTerminalPackages extends LitElement {
     }
     :host([hidden]) { display: none; }
     .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .releases {
+      list-style: none; margin: .5rem 0; padding: 0;
+      display: grid; gap: .5rem;
+    }
+    .releases li {
+      border: 1px solid var(--line); padding: .5rem .75rem;
+    }
+    .releases p, .releases ul { margin: .25rem 0; }
     p { margin: .5rem 0; overflow-wrap: anywhere }
     p[role=status]:empty { display: none }
     progress { accent-color: var(--accent); vertical-align: middle; }
@@ -67,31 +83,22 @@ export class WebllmTerminalPackages extends LitElement {
   `;
 
   private declare version: string | null | undefined;
+  private declare installed:
+    readonly InstalledTerminalPackage[] | undefined;
   private declare pending: boolean;
   private declare message: string;
   private declare downloadController: AbortController | undefined;
   private declare downloadPercent: number;
 
-  // Set by the page so a failed install can be copied with the diagnostics.
-  // It receives only a stage name and an error class, never a message.
-  // Declared without an initializer so a value set before this element is
-  // upgraded survives the upgrade.
-  declare diagnostics: RuntimeDiagnostics | undefined;
-
   constructor() {
     super();
     this.version = undefined;
+    this.installed = undefined;
     this.pending = false;
     this.message = '';
     this.downloadPercent = 0;
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    void this.refresh();
-  }
-
-  // Call when reopening settings without reconnecting this element.
   refresh(): Promise<void> {
     return this.run('Checking for an installed runtime', 'Check failed',
       () => this.withPackages());
@@ -103,6 +110,7 @@ export class WebllmTerminalPackages extends LitElement {
     const packages = await openTerminalPackages();
     try {
       const result = action ? await action(packages) : '';
+      this.installed = await packages.list();
       this.version = (await packages.status())?.version ?? null;
       if (action) this.dispatchEvent(new Event('terminal-package-change', {
         bubbles: true, composed: true,
@@ -124,13 +132,8 @@ export class WebllmTerminalPackages extends LitElement {
     try {
       this.message = await action();
     } catch (error: unknown) {
-      // Never blank: an Error can have an empty message, and a throw need
-      // not be an Error at all.
-      const report = describeFailure(failure, error);
-      this.message = report.text;
-      if (report.stage) {
-        this.diagnostics?.installer.fail(report.stage, report.errorClass);
-      }
+      const detail = error instanceof Error ? error.message : 'Try again.';
+      this.message = `${failure}: ${detail}`;
     } finally {
       this.pending = false;
     }
@@ -170,22 +173,33 @@ export class WebllmTerminalPackages extends LitElement {
   private install(archive: Blob): Promise<string> {
     return this.withPackages(async packages => {
       const installed = await packages.install(archive);
-      this.diagnostics?.installer.clear();
       return `Installed runtime ${installed.version}.`;
     });
   }
 
-  private downloadPackage(): void {
+  private downloadPackage(release?: TerminalReleaseInfo): void {
     const url = terminalArchiveUrl;
     if (!url) return;
+    const selected = release ?? terminalReleases.find(
+      entry => entry.version === terminalRelease.version);
+    // Only the pinned release has a PackagePin, part hashes and an
+    // approved distribution directory, so only it may download. A
+    // future release needs its own pin before it can be downloadable.
+    const selectedVersion = selected?.version ?? '';
+    const focusId = downloadButtonId(selectedVersion);
     void this.run('Downloading Terminal ZIP', 'Download or install failed',
       async () => {
+        if (!selected || selected.version !== terminalRelease.version ||
+            selected.archiveBytes !== terminalRelease.archiveBytes ||
+            !selected.downloadable) {
+          throw new Error('Terminal release is not an approved download.');
+        }
         const controller = new AbortController();
         this.downloadPercent = 0;
         this.downloadController = controller;
         let archive: Blob;
         try {
-          const total = terminalRelease.archiveBytes;
+          const total = selected.archiveBytes;
           archive = await downloadTerminalArchive(url, total, controller.signal,
             received => { this.downloadPercent = Math.floor(
               received / total * 100,
@@ -198,7 +212,7 @@ export class WebllmTerminalPackages extends LitElement {
         }
         this.message = 'Verifying and installing Terminal ZIP…';
         return this.install(archive);
-      }, 'download');
+      }, focusId);
   }
 
   private removePackage(): void {
@@ -212,19 +226,39 @@ export class WebllmTerminalPackages extends LitElement {
       }), 'remove');
   }
 
+  private renderRelease(release: TerminalReleaseInfo): TemplateResult {
+    const entry = this.installed?.find(
+      pkg => pkg.version === release.version);
+    const state = this.installed === undefined ? nothing
+      : entry?.active ? 'Active' : entry ? 'Installed' : 'Not installed';
+    const downloadId = downloadButtonId(release.version);
+    return html`
+      <li>
+        <p><strong>${release.version}</strong>
+          ${state === nothing ? nothing : html`· ${state}`}</p>
+        <p>${release.summary}</p>
+        <p>What is different:</p>
+        <ul>${release.changes.map(change => html`<li>${change}</li>`)}</ul>
+        <p>${Math.round(release.archiveBytes / 1024 ** 2)} MiB download</p>
+        ${release.downloadable && terminalArchiveUrl ? html`
+          <wa-button id=${downloadId} class="primary"
+            ?disabled=${this.pending}
+            @click=${() => { this.downloadPackage(release); }}>
+            Download and install ${release.version} from GitHub
+          </wa-button>` : nothing}
+      </li>`;
+  }
+
   protected override render(): TemplateResult {
     const status = this.version === undefined ? 'Installed version not known.'
       : this.version === null ? 'No Terminal runtime installed.'
       : `Installed runtime: ${this.version}`;
     return html`
       <p>${status}</p>
+      <ul class="releases">
+        ${terminalReleases.map(release => this.renderRelease(release))}
+      </ul>
       <div class="actions">
-        ${terminalArchiveUrl ? html`
-          <wa-button id="download" class="primary" ?disabled=${this.pending}
-            @click=${() => { this.downloadPackage(); }}>
-            Download and install from GitHub
-          </wa-button>
-        ` : nothing}
         <wa-button id="import" class=${terminalArchiveUrl ? '' : 'primary'}
           ?disabled=${this.pending}
           @click=${() => { this.chooseFile(); }}>Import Terminal ZIP</wa-button>
@@ -241,8 +275,8 @@ export class WebllmTerminalPackages extends LitElement {
           </wa-button>
         ` : nothing}
       </div>
-      <input type="file" hidden multiple
-        accept=".zip,.bin,application/zip"
+      <input type="file" hidden
+        accept=".zip,application/zip"
         @change=${(event: Event) => { this.importFile(event); }}
         @cancel=${() => { this.restoreFocus('import'); }}>
       ${this.downloadController ? html`
@@ -251,9 +285,9 @@ export class WebllmTerminalPackages extends LitElement {
           <span aria-hidden="true">${this.downloadPercent}%</span></p>
       ` : nothing}
       <p role="status" aria-live="polite" aria-atomic="true">${this.message}</p>
-      <details><summary>ZIP and package parts</summary>
-        <p>Choose one complete ZIP, or download both Terminal package parts
-          from Drive and select them together. Keep them as separate files.</p>
+      <details><summary>About importing</summary>
+        <p>Terminal files are hosted on GitHub. Use the download button,
+          or import one complete Terminal ZIP file.</p>
         <p>Importing or removing the Terminal runtime does not change
           your models or project files.</p>
       </details>
