@@ -95,7 +95,7 @@ test('view disables controls while busy or preparing a model', () => {
     ...linuxInput, hasModelController: true,
   });
   assert.equal(preparing.modesDisabled, true);
-  assert.equal(preparing.startDisabled, true);
+  assert.equal(preparing.startDisabled, false);
   assert.equal(preparing.projectDisabled, false);
   assert.equal(preparing.prepareDisabled, true);
   const browserBusy = terminalView({
@@ -112,7 +112,7 @@ test('view disables controls while busy or preparing a model', () => {
 const startInput = {
   mode: 'linux', visible: true, published: true,
   packageState: 'ready', openingFolder: false,
-  hasRequest: false, hasModelController: false,
+  hasRequest: false,
 };
 
 test('linux start requires visible linux mode and ready package', () => {
@@ -134,9 +134,6 @@ test('linux start requires visible linux mode and ready package', () => {
   }), false);
   assert.equal(canStartLinuxTerminal({
     ...startInput, openingFolder: true,
-  }), false);
-  assert.equal(canStartLinuxTerminal({
-    ...startInput, hasModelController: true,
   }), false);
 });
 

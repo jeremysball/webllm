@@ -66,7 +66,7 @@ export function terminalView(input: TerminalViewInput): TerminalView {
     inferenceHidden: !canUse,
     modesDisabled: busy || input.hasModelController,
     projectDisabled: busy,
-    startDisabled: busy || input.hasModelController,
+    startDisabled: busy,
     prepareDisabled: input.hasOmpModel ||
       input.hasModelController || (browser && input.hasRequest),
   };
@@ -79,15 +79,13 @@ export interface LinuxStartInput {
   readonly packageState: TerminalPackageState;
   readonly openingFolder: boolean;
   readonly hasRequest: boolean;
-  readonly hasModelController: boolean;
 }
 
 export function canStartLinuxTerminal(
   input: LinuxStartInput,
 ): boolean {
   return !input.hasRequest && !input.openingFolder &&
-    !input.hasModelController && input.visible &&
-    input.mode === 'linux' && input.published &&
+    input.visible && input.mode === 'linux' && input.published &&
     input.packageState === 'ready';
 }
 
