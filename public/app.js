@@ -698,13 +698,16 @@ chatPrepare.addEventListener('click', () => {
   void preparation.start(selectedPreparation('chat'));
 });
 
-onnxSourceMode.addEventListener('change', () => preparation.clear());
+function invalidatePreparationSource() {
+  preparation.clear();
+  if (!runtime.model.url) hideChatMiss();
+}
+onnxSourceMode.addEventListener('change', invalidatePreparationSource);
 document.querySelector('#onnx-mirror')
-  .addEventListener('input', () => preparation.clear());
+  .addEventListener('input', invalidatePreparationSource);
 document.querySelector('#onnx-folder')
-  .addEventListener('change', () => preparation.clear());
-int4SourcePanel.addEventListener('pack-source-saved',
-  () => preparation.clear());
+  .addEventListener('change', invalidatePreparationSource);
+int4SourcePanel.addEventListener('pack-source-saved', invalidatePreparationSource);
 
 const benchmarkRun = document.querySelector('#run-webnn-benchmark');
 const benchmarkMode = document.querySelector('#webnn-test');

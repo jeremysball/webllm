@@ -14,8 +14,11 @@ function move(id: string, destination: string): void {
 
 function restorePreparation(): void {
   const feedback = document.getElementById('prepare-feedback');
-  move('prepare-feedback',
-    feedback?.dataset.preparationHome ?? 'prepare-feedback-home');
+  const home = feedback?.dataset.preparationHome;
+  const terminal = document.getElementById('terminal-panel');
+  const visible = home === 'chat-prepare-feedback' ? terminal?.hidden
+    : home === 'terminal-prepare-feedback' && terminal && !terminal.hidden;
+  move('prepare-feedback', home && visible ? home : 'prepare-feedback-home');
 }
 
 function trapTab(event: KeyboardEvent, dialog: HTMLDialogElement,

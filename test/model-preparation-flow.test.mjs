@@ -969,3 +969,16 @@ test('guest teardown prevents Chat generation until the guest has closed',
       'Chat generated after teardown');
     assert.equal(a.calls.filter(call => call === 'Chat generation').length, 1);
   });
+
+test('changing the ONNX source invalidates the previous Chat miss', async t => {
+  const a = await app(t);
+  a.select('k2-onnx', 'webnn');
+  a.node('prompt').value = draft;
+  a.send();
+  await until(() => !a.node('chat-prepare-model').hidden, 'Chat miss');
+  a.node('onnx-source').value = 'mirror';
+  a.node('onnx-source').dispatchEvent(new Event('change'));
+  assert.equal(a.node('chat-prepare-model').hidden, true);
+  assert.equal(a.node('status').textContent, '');
+  assert.equal(a.node('prompt').value, draft);
+});

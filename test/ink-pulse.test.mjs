@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { openSettings, selectRuntime } from './helpers/settings.mjs';
+import { closeSettings, openSettings, selectRuntime } from './helpers/settings.mjs';
 import { serveBrowserEntry } from './helpers/browser-entry.mjs';
 
 test('measured transfer, receipt and cancellation respect reduced motion', {timeout:30000}, async t=>{
@@ -88,6 +88,21 @@ test('measured transfer, receipt and cancellation respect reduced motion', {time
   assert.equal((await read(page)).receipt,null);
   assert.equal(await page.locator('#prepare-feedback .transfer-meter').isHidden(),true);
   log.push({width,motion,first,settled,animation,cancelled:await read(page)});
+  await closeSettings(page);
+  await page.locator('#prompt').fill('Preserve this draft');
+  await page.locator('#chat-form button[type=submit]').click();
+  await page.locator('#chat-prepare-model').click();
+  await page.locator('#stop-preparing').click();
+  await page.locator('#retry-preparation').waitFor();
+  await page.locator('#terminal-tab').click();
+  await openSettings(page);
+  await page.locator('#retry-preparation').click();
+  await page.locator('#stop-preparing').waitFor();
+  await closeSettings(page);
+  assert.ok(await page.locator('#terminal-panel').isVisible());
+  assert.ok(await page.locator('#prepare-feedback-home #stop-preparing').isVisible());
+  await page.locator('#stop-preparing').click();
+  await page.locator('#retry-preparation').waitFor();
   await page.close();
  }
  if(process.env.CAPTURE_DIR)await writeFile(process.env.CAPTURE_DIR+'/timeline.json',JSON.stringify(log,null,2));
