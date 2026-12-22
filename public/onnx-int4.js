@@ -2,6 +2,7 @@ import * as ort from 'onnxruntime-web/all';
 import {
   createInt4Inputs, fillInt4Inputs,
 } from './components/int4-inputs.ts';
+import {runSingleRowSpan} from './components/onnx-span.ts';
 import { layout } from './onnx-int4-source.js';
 import { inputCheckpoint, paintCheckpoint } from './ui-checkpoint.js';
 
@@ -149,7 +150,6 @@ export function createInt4Model(context, read, onStatus) {
     const owned = [];
     let zero, single, batch;
     let position = 0;
-    let cost;
     function dispose() {
       for (const outputs of past.splice(0)) {
         outputs?.present_key.dispose();
@@ -183,76 +183,86 @@ export function createInt4Model(context, read, onStatus) {
       }
     } catch (error) { dispose(); throw error; }
 
-    async function run(ids, binding, wantLogits, signal, progress) {
+    async function step(ids, offset, binding, signal, cost) {
+      const {inputs, feeds, sessions} = binding;
+      signal.throwIfAborted();
+      const count = fillInt4Inputs(inputs, layout, embeddings, ids,
+        offset, position);
+      for (const name of ['mask', 'cos', 'sin']) {
+        context.writeTensor(feeds[name].mlTensor, inputs[name]);
+      }
+      let hidden = new ort.Tensor('float16', inputs.hidden,
+        [inputs.rows, hiddenSize]);
+      try {
+        const layerStart = performance.now();
+        for (let layer = 0; layer < sessions.length; layer++) {
+          signal.throwIfAborted();
+          const previous = past[layer];
+          const next = await sessions[layer].run({
+            hidden, ...feeds,
+            past_key: previous?.present_key ?? zero,
+            past_value: previous?.present_value ?? zero,
+          });
+          cost.layerRuns++;
+          hidden.dispose();
+          hidden = next.output;
+          previous?.present_key.dispose();
+          previous?.present_value.dispose();
+          past[layer] = {
+            present_key: next.present_key,
+            present_value: next.present_value,
+          };
+          if (next.present_key.location !== 'ml-tensor' ||
+              next.present_value.location !== 'ml-tensor') {
+            throw new Error('This runtime returned the KV cache in host ' +
+              'memory. Select the FP16 model for compatibility.');
+          }
+        }
+        cost.layersMs += performance.now() - layerStart;
+        position += count;
+        signal.throwIfAborted();
+        if (offset + count === ids.length) {
+          const start = performance.now();
+          const result = await head.run({ hidden });
+          cost.headMs += performance.now() - start;
+          cost.headRuns++;
+          return result[head.outputNames[0]];
+        }
+      } finally { hidden.dispose(); }
+    }
+    async function run(ids, signal, progress, timeStep) {
       signal.throwIfAborted();
       if (!ids.length || position + ids.length > capacity) {
         throw new Error('Invalid INT4 prompt length or context capacity.');
       }
-      const {inputs, feeds, sessions} = binding;
-      cost = {
-        layersMs: 0, headMs: 0, layerRuns: 0, headRuns: 0,
-        ...(position === 0 && {promptBatchSize: inputs.rows}),
-      };
-      for (let offset = 0; offset < ids.length;) {
-        signal.throwIfAborted();
-        const count = fillInt4Inputs(inputs, layout, embeddings, ids,
-          offset, position);
-        for (const name of ['mask', 'cos', 'sin']) {
-          context.writeTensor(feeds[name].mlTensor, inputs[name]);
-        }
-        let hidden = new ort.Tensor('float16', inputs.hidden,
-          [inputs.rows, hiddenSize]);
-        try {
-          const layerStart = performance.now();
-          for (let layer = 0; layer < sessions.length; layer++) {
-            signal.throwIfAborted();
-            const previous = past[layer];
-            const next = await sessions[layer].run({
-              hidden, ...feeds,
-              past_key: previous?.present_key ?? zero,
-              past_value: previous?.present_value ?? zero,
-            });
-            cost.layerRuns++;
-            hidden.dispose();
-            hidden = next.output;
-            previous?.present_key.dispose();
-            previous?.present_value.dispose();
-            past[layer] = {
-              present_key: next.present_key,
-              present_value: next.present_value,
-            };
-            if (next.present_key.location !== 'ml-tensor' ||
-                next.present_value.location !== 'ml-tensor') {
-              throw new Error('This runtime returned the KV cache in host ' +
-                'memory. Select the FP16 model for compatibility.');
-            }
-          }
-          cost.layersMs += performance.now() - layerStart;
-          position += count;
-          offset += count;
-          signal.throwIfAborted();
-          if (offset < ids.length) {
-            progress?.(offset);
-          } else if (wantLogits) {
-            const start = performance.now();
-            const result = await head.run({ hidden });
-            cost.headMs = performance.now() - start;
-            cost.headRuns++;
-            return result[head.outputNames[0]];
-          }
-        } finally { hidden.dispose(); }
+      const start = position;
+      const binding = start === 0 && ids.length > 1 && batch ? batch : single;
+      function advance(cost) {
+        const offset = position - start;
+        return timeStep
+          ? timeStep(() => step(ids, offset, binding, signal, cost))
+          : step(ids, offset, binding, signal, cost);
       }
-    }
-    function prefill(ids, signal, progress) {
-      const binding = ids.length > 1 && batch ? batch : single;
-      return run(ids, binding, true, signal, progress);
-    }
-    function step(id, wantLogits, signal) {
-      return run([id], single, wantLogits, signal);
+      if (binding === single) {
+        const span = await runSingleRowSpan(ids, signal,
+          (_id, _final, _signal, cost) => advance(cost), progress);
+        if (start === 0) span.cost.promptBatchSize = 1;
+        return span;
+      }
+      const cost = {
+        layersMs: 0, headMs: 0, layerRuns: 0, headRuns: 0,
+        promptBatchSize: binding.inputs.rows,
+      };
+      let logits;
+      while (position < ids.length) {
+        logits = await advance(cost);
+        if (position < ids.length) progress?.(position);
+      }
+      cost.sessionRuns = cost.layerRuns + cost.headRuns;
+      return {logits, cost};
     }
     return {
-      prefill, step, dispose, capacity, rebuilt,
-      cost: () => ({ ...cost, sessionRuns: cost.layerRuns + cost.headRuns }),
+      run, dispose, capacity, rebuilt,
       deviceCacheBytes: layers * 2 * heads * capacity * channels * 2,
     };
   }

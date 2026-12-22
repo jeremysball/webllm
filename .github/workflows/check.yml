@@ -1,6 +1,6 @@
 name: check
 
-# One collapsed job (lint, typecheck, analyzer, unit) on one runner:
+# One collapsed job (lint, typecheck, analyzer, unit, browser) on one runner:
 # the per-leg matrix shape saturated this account's runner cap with
 # queued jobs. No Docker leg: this repo ships a static PWA plus a
 # local dev server, not a deployed service image.
@@ -25,11 +25,14 @@ jobs:
       - uses: jdx/mise-action@v2
       - run: mise exec -- npm ci
       - run: mise exec -- npm run check:ui
-      - run: |
-          export CHROMIUM_PATH="$(command -v google-chrome)"
-          mise exec -- npm run test:unit
+      - name: Install Chromium for browser fixtures
+        run: |
+          mise exec -- node node_modules/playwright-core/cli.js install --with-deps chromium
+          CHROMIUM_PATH=$(mise exec -- node --input-type=module -e \
+            'import {chromium} from "playwright-core"; console.log(chromium.executablePath())')
+          echo "CHROMIUM_PATH=$CHROMIUM_PATH" >> "$GITHUB_ENV"
+      - run: mise exec -- npm run test:unit
       - name: Check composer and ONNX browser behavior
         run: |
-          export CHROMIUM_PATH="$(command -v google-chrome)"
           mise exec -- node build.mjs
           mise exec -- node --test --test-force-exit test/press.test.mjs test/webnn-benchmark-ui.test.mjs
