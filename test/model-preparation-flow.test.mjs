@@ -657,6 +657,23 @@ test('Linux blocks a saved Settings retry, not the Terminal Prepare action', asy
   }
 });
 
+test('Chat keeps edits made while the submitted prompt is loading', async t => {
+  const a = await app(t);
+  a.select('Q4_K_M', 'cpu');
+  a.node('prepare-model').click();
+  await until(() => a.node('prepare-status').dataset.receipt === 'done', 'cached');
+  const loading = deferred();
+  a.fixture.onLoad = () => loading.promise;
+  a.node('prompt').value = draft;
+  a.send();
+  await until(() => a.loads.length === 1, 'loading');
+  a.node('prompt').value = 'Next draft';
+  loading.resolve();
+  await until(() => a.node('status').textContent === 'Generation complete.', 'complete');
+  assert.deepEqual(a.fixture.messages, [{role: 'user', content: draft.trim()}]);
+  assert.equal(a.node('prompt').value, 'Next draft');
+});
+
 test('Chat restores controls and displays a fallback for empty rejections', async t => {
   const a = await app(t);
   a.select('Q4_K_M', 'cpu');

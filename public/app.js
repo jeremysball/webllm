@@ -575,10 +575,10 @@ function setModelBusy(busy) {
   button.disabled = newChat.disabled = busy;
   terminalTab.disabled = busy || terminalOpen;
   onnxSourcePanel.inert = int4SourcePanel.inert = busy;
-  stop.disabled = !request;
+  stop.disabled = !request || stop.hidden;
   preparation.setBusy(busy, terminalOpen);
   updateTerminalEligibility();
-  press.toggleAttribute('busy', busy);
+  press.toggleAttribute('busy', busy && !stop.hidden);
   press.removeAttribute('stopping');
   syncFacet();
 }
@@ -1416,6 +1416,7 @@ form.addEventListener('submit', async (event) => {
       return;
     }
     runtimeDiagnostics.chat.beginRequest();
+    setStatus('Checking model cache…');
     await loadLocalModel(entry, device, signal);
     signal.throwIfAborted();
     acceptPrompt();
