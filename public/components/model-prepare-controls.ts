@@ -39,7 +39,7 @@ interface PrepareControls {
   start(intent: PreparationIntent): Promise<void>;
   cancel(): void;
   clear(surface?: 'terminal'): void;
-  setBusy(busy: boolean): void;
+  setBusy(busy: boolean, terminalOpen: boolean): void;
 }
 
 function required<T>(node: T | null | undefined): T {
@@ -203,9 +203,10 @@ export function bindModelPreparation(doc: Document, deps: Dependencies,
       feedback.hidden = retry.hidden = true;
       details.open = false;
     },
-    setBusy(busy: boolean): void {
-      settingsStart.disabled = chatStart.disabled = busy;
-      retry.toggleAttribute('disabled', busy);
+    setBusy(busy: boolean, terminalOpen: boolean): void {
+      settingsStart.disabled = chatStart.disabled = busy || terminalOpen;
+      retry.toggleAttribute('disabled', busy ||
+        terminalOpen && retryIntent?.surface !== 'terminal');
     },
   };
 }

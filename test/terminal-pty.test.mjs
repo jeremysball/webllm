@@ -6,14 +6,21 @@ import {build} from 'esbuild';
 import {chromium} from 'playwright-core';
 import {terminalDefines} from '../scripts/terminal-loader.mjs';
 import release from '../fixtures/runtime-descriptor.json' with {type:'json'};
-test('real xterm binds a guest PTY and reads a read-only selected snapshot', {timeout:200000}, async t=>{
- const app=await build({entryPoints:['public/app.js'],bundle:true,write:false,format:'esm',
+const buildTerminalApp=()=>build({entryPoints:['public/app.js'],bundle:true,write:false,format:'esm',
    define:{...terminalDefines(), __ONNX_FILES__:'[]',
      __OMP_CAPABILITIES__:'{"version":"omp-read-1","terminal":true}'},
    plugins:[{name:'unloaded-model-placeholder',setup(b){
      b.onResolve({filter:/^@wllama\/wllama$/},()=>({path:'idle',namespace:'model-fixture'}));
-     b.onLoad({filter:/^idle$/,namespace:'model-fixture'},()=>({contents:"export class Wllama {modelManager={getModelOrDownload:async()=>({})};async loadModel(){} getChatTemplate(){return 'test';} createChatCompletion(){throw new Error('Terminal boot or shell commands must not invoke a model');}}" }));
+     b.onLoad({filter:/^idle$/,namespace:'model-fixture'},()=>({contents:`
+       export class ModelManager { async getModels() { return []; } }
+       export class Wllama {
+         modelManager = new ModelManager();
+         async loadModel() { throw new Error('Terminal boot must not load a model'); }
+         createChatCompletion() { throw new Error('Shell commands must not invoke a model'); }
+       }`}));
    }}]});
+test('real xterm binds a guest PTY and reads a read-only selected snapshot', {timeout:200000}, async t=>{
+ const app=await buildTerminalApp();
  const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0'}});
  t.after(()=>server.kill());
  const [addr]=await once(server.stdout,'data');

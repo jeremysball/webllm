@@ -1,4 +1,5 @@
 import {openPackageStore} from './terminal-package-store.js';
+import {stageFailure} from './terminal-install-failure.js';
 import type {PackagePin} from './terminal-package-archive.js';
 import type {TerminalPackages} from './terminal-package-store.js';
 
@@ -185,9 +186,14 @@ export async function downloadTerminalArchive(
       archiveBytes !== terminalRelease.archiveBytes) {
     throw new Error('Terminal package download URL or size is not allowed.');
   }
-  const index = await readRaw(url, 8192, signal, request);
-  const commit = distributionCommit(
-    parseJson(new TextDecoder().decode(index)));
+  let commit: string;
+  try {
+    const index = await readRaw(url, 8192, signal, request);
+    commit = distributionCommit(parseJson(new TextDecoder().decode(index)));
+  } catch (error: unknown) {
+    signal.throwIfAborted();
+    throw stageFailure('fetch', error);
+  }
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let total = 0;
   for (const [i, hash] of partHashes.entries()) {
@@ -207,7 +213,7 @@ export async function downloadTerminalArchive(
         } catch (error: unknown) {
           signal.throwIfAborted();
           if (attempt >= 2 || (!(error instanceof TypeError) &&
-              !attemptSignal.aborted)) throw error;
+              !attemptSignal.aborted)) throw stageFailure('fetch', error);
         }
       }
       progress(total + end + 1);
@@ -217,7 +223,8 @@ export async function downloadTerminalArchive(
       n.toString(16).padStart(2, '0')).join('');
     signal.throwIfAborted();
     if (hex !== hash) {
-      throw new Error(`Terminal ZIP ${name} failed its SHA-256.`);
+      throw stageFailure('hash',
+        new Error(`Terminal ZIP ${name} failed its SHA-256.`));
     }
     parts.push(part);
     total += size;

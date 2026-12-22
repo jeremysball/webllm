@@ -3,10 +3,11 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {build} from 'esbuild';
 import {PreparationRun} from '../public/components/model-preparation.ts';
+import {packedGitHubRef} from '../public/onnx-source.js';
 
 const version = 'k2-horizon-09b-int4-v1';
 const github = 'https://raw.githubusercontent.com/jeremysball/webllm-int4-assets/' +
-  '5be7df04c9fcadd130881f67889710cf7627ba09/' + version + '/';
+  packedGitHubRef + '/' + version + '/';
 const mirror = 'https://mirror.example/pack/';
 const preferenceKey = 'k2-int4-packed-source-v1';
 const projection = 'model.a.weight';
@@ -51,8 +52,8 @@ const {outputFiles: [bundle]} = await build({
   stdin: {resolveDir: process.cwd(), contents: `
     export {prepareONNX} from './public/onnx-stage.js';
     export {generateONNX} from './public/onnx.js';
-    export {captureONNXPreparationSource, selectedONNXSource, onnxCacheKey}
-      from './public/onnx-source.js';
+    export {captureONNXPreparationSource} from './public/onnx-prepare-source.js';
+    export {selectedONNXSource, onnxCacheKey} from './public/onnx-source.js';
     import {hasSavedInt4Pack} from './public/components/int4-pack-cache.ts';
     import {onnxCacheKey} from './public/onnx-source.js';
     export const checkPack = () => hasSavedInt4Pack(onnxCacheKey);

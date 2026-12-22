@@ -1,5 +1,7 @@
 import {LitElement, css, html, nothing} from 'lit';
 import type {TemplateResult} from 'lit';
+import {describeFailure} from './terminal-install-failure.js';
+import type {RuntimeDiagnostics} from './runtime-diagnostics.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import {
   downloadTerminalArchive, openTerminalPackages, terminalArchiveUrl,
@@ -82,6 +84,8 @@ export class WebllmTerminalPackages extends LitElement {
     }
   `;
 
+  declare diagnostics?: RuntimeDiagnostics;
+
   private declare version: string | null | undefined;
   private declare installed:
     readonly InstalledTerminalPackage[] | undefined;
@@ -132,8 +136,11 @@ export class WebllmTerminalPackages extends LitElement {
     try {
       this.message = await action();
     } catch (error: unknown) {
-      const detail = error instanceof Error ? error.message : 'Try again.';
-      this.message = `${failure}: ${detail}`;
+      const report = describeFailure(failure, error);
+      this.message = report.text;
+      if (report.stage) {
+        this.diagnostics?.installer.fail(report.stage, report.errorClass);
+      }
     } finally {
       this.pending = false;
     }
@@ -170,11 +177,13 @@ export class WebllmTerminalPackages extends LitElement {
       () => this.install(selectedArchive(files)), 'import');
   }
 
-  private install(archive: Blob): Promise<string> {
-    return this.withPackages(async packages => {
+  private async install(archive: Blob): Promise<string> {
+    const message = await this.withPackages(async packages => {
       const installed = await packages.install(archive);
       return `Installed runtime ${installed.version}.`;
     });
+    this.diagnostics?.installer.clear();
+    return message;
   }
 
   private downloadPackage(release?: TerminalReleaseInfo): void {

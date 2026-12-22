@@ -16,7 +16,9 @@ const stubs = {
   './components/runtime-diagnostics-panel.ts': '',
   'onnxruntime-web/all': `export const env = {wasm: {}};
     export class Tensor {}
-    export class InferenceSession {}`,
+    export class InferenceSession {
+      static async create() { fixture.calls.push('ONNX session created'); return {}; }
+    }`,
   '@huggingface/tokenizers': 'export class Tokenizer {}',
   '../onnx-export/k2-horizon-0.9b-int4/layout.json':
     'export default {weights: {}};',
@@ -46,7 +48,7 @@ const { outputFiles: [bundle] } = await build({
   stdin: {
     contents: `import './public/app.js';
       export {generateONNX} from './public/onnx.js';
-      export {captureONNXPreparationSource} from './public/onnx-source.js';
+      export {captureONNXPreparationSource} from './public/onnx-prepare-source.js';
       export {prepareONNX} from './public/onnx-stage.js';
       export {PreparationRun} from './public/components/model-preparation.ts';`,
     resolveDir: process.cwd(),
@@ -54,7 +56,8 @@ const { outputFiles: [bundle] } = await build({
   bundle: true, write: false, platform: 'node', format: 'esm',
   define: {
     __OMP_CAPABILITIES__: '{"version":"omp-read-1","terminal":true}',
-    __ONNX_FILES__: '[{"path":"tokenizer.json","bytes":2}]',
+    __ONNX_FILES__: JSON.stringify(['tokenizer.json', 'tokenizer_config.json', 'model.onnx']
+      .map(path => ({path, bytes: 2}))),
   },
   plugins: [{name: 'boundaries', setup(builder) {
     builder.onResolve({ filter: /.*/ }, ({ path }) => Object.hasOwn(stubs, path)
@@ -152,6 +155,7 @@ async function app(t) {
   const saved = new Map();
   const fixture = {
     calls,
+    cache: new Map(),
     Wllama: class {
       constructor({ default: url }) {
         this.kind = url.startsWith('blob:') ? 'terminal' : 'shared';
@@ -214,12 +218,16 @@ async function app(t) {
         calls.push('Terminal Wasm cache');
         if (!fixture.noWasm) return new Response(new Uint8Array([0]));
       }
+      return fixture.cache.get(String(key))?.clone();
     }})},
     navigator: {gpu: {requestAdapter: async () => {
       calls.push('WebGPU adapter');
       return fixture.noAdapter ? null : {};
     }}, ml: {
-      createContext() { throw Error('Unprepared models must not initialize'); },
+      createContext() {
+        if (fixture.allowONNX) return {};
+        throw Error('Unprepared models must not initialize');
+      },
     }, storage: {
       persist: async () => { calls.push('persist model'); },
     }},
@@ -586,6 +594,8 @@ test('Linux starts without a model and does not release a new Prepare owner',
       'Linux started');
     assert.deepEqual(a.calls, ['Linux assets', 'Linux guest']);
     assert.equal(a.fixture.guest.getModel(), undefined);
+    assert.equal(a.node('prepare-model').disabled, true);
+    assert.equal(a.node('terminal-prepare').disabled, false);
     const transfer = deferred();
     a.fixture.onDownload = () => transfer.promise;
     a.node('terminal-prepare').click();
@@ -603,12 +613,100 @@ test('Linux starts without a model and does not release a new Prepare owner',
     assert.equal(a.fixture.guest.getModel()?.kind, 'terminal');
   });
 
+test('Linux blocks a saved Settings retry, not the Terminal Prepare action', async t => {
+  const a = await app(t);
+  a.select('Q4_K_M', 'cpu');
+  a.fixture.onDownload = () => { throw new Error('Fixture transfer failed'); };
+  a.node('prepare-model').click();
+  const retry = a.node('retry-preparation');
+  await until(() => !retry.hidden && !retry.attributes.has('disabled'), 'retry shown');
+
+  await a.showTerminal();
+  const boot = deferred();
+  a.fixture.onBoot = () => boot.promise;
+  try {
+    a.node('terminal-start').click();
+    assert.equal(a.node('prepare-model').disabled, true);
+    assert.equal(retry.attributes.has('disabled'), true);
+    retry.click();
+    boot.resolve({});
+    await until(() => a.fixture.connected, 'guest opened');
+    assert.equal(retry.attributes.has('disabled'), true);
+    assert.equal(a.node('terminal-prepare').disabled, false);
+    assert.equal(a.downloads.length, 1);
+    a.node('terminal-stop').click();
+    await until(() => !retry.attributes.has('disabled'), 'retry restored');
+    assert.equal(a.node('prepare-model').disabled, false);
+  } finally {
+    boot.resolve({});
+  }
+});
+
+test('Chat restores controls and displays a fallback for empty rejections', async t => {
+  const a = await app(t);
+  a.select('Q4_K_M', 'cpu');
+  a.node('prepare-model').click();
+  await until(() => a.node('prepare-status').dataset.receipt === 'done', 'cached');
+  const send = a.node('chat-form').querySelector('button[type="submit"]');
+  for (const reason of [new Error(''), null]) {
+    a.fixture.onLoad = () => { throw reason; };
+    a.node('prompt').value = draft;
+    a.send();
+    await until(() => a.node('status').textContent ===
+      'The operation failed for an unrecognized reason.', 'fallback shown');
+    assert.equal(send.disabled, false);
+  }
+  assert.equal(a.loads.length, 2);
+});
+
 test('FP16 WebNN Chat misses without staging model files', async t => {
   const a = await app(t);
   await assert.rejects(a.generateONNX([], () => {}, () => {},
     new AbortController().signal, 'k2-onnx', 'webnn'),
   error => error.name === 'ModelNotPreparedError');
   assert.deepEqual(a.calls, []);
+});
+
+test('explicit ONNX preparation updates Chat diagnostics after a miss', async t => {
+  const a = await app(t);
+  const diagnostics = a.node('webllm-runtime-diagnostics').diagnostics;
+  const chat = () => diagnostics.snapshot().owners.chat;
+  a.select('k2-onnx', 'webnn');
+  a.node('prompt').value = draft;
+  a.send();
+  await until(() => chat().phase === 'not-prepared', 'cold send missed');
+  a.node('prepare-model').click();
+  await until(() => !a.node('retry-preparation').hidden, 'offline prepare failed');
+  assert.equal(chat().phase, 'failed');
+  assert.equal(diagnostics.chat.preparationActive, false);
+
+  const root = 'https://app.example.test/webllm/.onnx-cache/public/2/';
+  for (const path of ['tokenizer.json', 'tokenizer_config.json', 'model.onnx']) {
+    a.fixture.cache.set(root + path, new Response('{}'));
+  }
+  a.node('retry-preparation').click();
+  await until(() => a.node('prepare-status').dataset.receipt === 'done', 'saved');
+  assert.equal(chat().phase, 'cached');
+  assert.equal(chat().errorClass, undefined);
+  assert.ok(chat().savedModels.includes('K2 Horizon 0.9B FP16'));
+  assert.equal(diagnostics.chat.preparationActive, false);
+  assert.equal(a.node('prompt').value, draft);
+});
+
+test('warm FP16 WebNN keeps using its live session after cache eviction', async t => {
+  const a = await app(t);
+  a.fixture.allowONNX = true;
+  const root = 'https://app.example.test/webllm/.onnx-cache/public/2/';
+  a.fixture.cache.set(root + 'tokenizer.json', new Response('{}'));
+  a.fixture.cache.set(root + 'tokenizer_config.json', new Response('{}'));
+  a.fixture.cache.set(root + 'model.onnx', new Response('{}'));
+  const loaded = new Error('stop after load');
+  const turn = () => a.generateONNX([], () => {}, () => {},
+    new AbortController().signal, 'k2-onnx', 'webnn', () => { throw loaded; });
+  await assert.rejects(turn(), loaded);
+  a.fixture.cache.clear();
+  await assert.rejects(turn(), loaded);
+  assert.equal(a.calls.filter(call => call === 'ONNX session created').length, 1);
 });
 
 test('ONNX preparation retains its mirror when preferences change',
@@ -628,8 +726,8 @@ test('ONNX preparation retains its mirror when preferences change',
     mirror.value = 'https://different.example.test/model';
     mirror.dispatchEvent(new Event('input'));
     await assert.rejects(attempt, /Synthetic offline/);
-    assert.deepEqual(a.calls,
-      Array(2).fill('https://original.example.test/model/tokenizer.json'));
+    assert.ok(a.calls.length >= 2);
+    assert.ok(a.calls.every(url => url.startsWith('https://original.example.test/model/')));
   });
 
 test('Linux can start while optional Terminal model download is held',
