@@ -5,7 +5,7 @@ export function bindTheme(button: HTMLButtonElement, root: HTMLElement,
   meta: HTMLMetaElement): void {
   function update(paper: boolean): void {
     button.setAttribute('aria-pressed', String(paper));
-    meta.content = paper ? '#f2ecdd' : '#080808';
+    meta.content = paper ? '#f2ecdd' : '#000000';
   }
   update(root.dataset.lwSurface === 'paper');
   button.addEventListener('click', () => {

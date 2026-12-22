@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <base href="/wllama/">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#080808">
+  <meta name="theme-color" content="#000000">
   <script>try { if (localStorage.getItem('k2-paper') === '1') document.documentElement.dataset.lwSurface = 'paper'; } catch {}</script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
@@ -43,6 +43,37 @@
       font-style: italic;
       font-weight: 700;
       font-display: swap;
+    }
+    @font-face {
+      font-family: "Lexica Ultralegible";
+      src: url("./fonts/lexica-1.0/LexicaUltralegible-Regular.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Lexica Ultralegible";
+      src: url("./fonts/lexica-1.0/LexicaUltralegible-Italic.woff2") format("woff2");
+      font-weight: 400;
+      font-style: italic;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Lexica Ultralegible";
+      src: url("./fonts/lexica-1.0/LexicaUltralegible-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Lexica Ultralegible";
+      src: url("./fonts/lexica-1.0/LexicaUltralegible-BoldItalic.woff2") format("woff2");
+      font-weight: 700;
+      font-style: italic;
+      font-display: swap;
+    }
+    :root[data-reading-font=lexica] .reading-prose {
+      font-family: "Lexica Ultralegible", var(--reading);
     }
     :root[data-reading-font=public-sans] .reading-prose {
       font-family: "Public Sans", var(--reading);
@@ -246,7 +277,7 @@
     summary::marker { color: var(--muted); font-size: .8em }
 
     .frame { width: min(100% - 2 * var(--gutter), 48rem); margin-inline: auto }
-    .topbar { border-bottom: 1px solid var(--line) }
+    .topbar { border: 0 }
     .topbar .frame { width: min(100% - 2 * var(--gutter), 75rem); min-height: 3.5rem; justify-content: space-between }
     .topbar .frame, .actions, .section-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
     .topbar h1 { font-size: 1.1875rem; letter-spacing: -.025em }
@@ -264,17 +295,6 @@
     #theme-toggle[aria-pressed=true] { color: var(--text); background: var(--control-fill) }
     main { padding-block: clamp(.75rem, 2.5vw, 2rem) 2.5rem }
 
-    .state-strip {
-      position: relative;
-      display: grid;
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-      gap: .5rem 1.5rem;
-      padding-block: .75rem;
-      border-block: 1px solid var(--line);
-    }
-    .state-strip dt { color: var(--muted); font-size: .8125rem; font-weight: 600 }
-    .state-strip dd { font: .8125rem/1.45 var(--mono); margin-top: .25rem }
-
     .chat { min-width: 0; margin-top: clamp(.75rem, 2vw, 1.5rem) }
     .section-head { justify-content: space-between }
     #chat-heading {
@@ -283,8 +303,6 @@
     }
     #new-chat { color: var(--muted); background: var(--control-fill); font-size: .875rem }
     .history { max-block-size: 48dvh; overflow: auto; scrollbar-color: var(--lw-edge) transparent }
-    #empty-chat { padding-block: .625rem 1rem }
-    #empty-chat p { color: var(--muted); font-size: 1rem; line-height: 1.45 }
     #conversation article, #output:not(:empty) { padding-block: .875rem; border-bottom: 1px solid var(--line) }
     #output:not(:empty) { font: inherit; padding-block-start: .375rem }
     #streamed-label { display: none; margin-block-start: .875rem }
@@ -301,9 +319,7 @@
     :root:not([data-lw-surface=paper]) #chat-form {
       background: #181817;
     }
-    #chat-form:has(textarea:focus) {
-      border-color: var(--accent)
-    }
+
     #prompt {
       display: block;
       border: 0;
@@ -325,8 +341,7 @@
     #stop-chat { background: var(--control-fill) }
     .icon { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; flex: none }
     .starters { display: flex; gap: 0 .5rem; flex-wrap: wrap }
-    .starters button { font-size: .875rem; color: var(--muted) }
-    .starters button { padding-inline: 0; text-decoration: underline; text-underline-offset: .2em }
+    .starters button { color: var(--muted); padding-inline: 0 }
     .starters button:hover { color: var(--text) }
     .chat:has(#empty-chat[hidden]) .starters { display: none }
 
@@ -589,6 +604,7 @@
     #composer-thinking .turn-thinking { padding-inline: .625rem; border-block-start: 1px solid var(--line) }
     .message .turn-thinking { margin-block-start: .5rem }
     .turn-thinking summary { min-block-size: 2.75rem; padding-block: .625rem; width: fit-content }
+    .turn-thinking summary:focus-visible { outline-color: var(--text) }
     .thinking-state { color: var(--muted); margin-inline-start: .5rem; font-size: .75rem }
     .thinking-state:empty { display: none }
     .thinking-excerpts { max-block-size: min(28dvh, 12rem); overflow: auto }
@@ -611,13 +627,245 @@
       }
       .history article .message-label { display: block }
       .history .message--user .message-label { background: var(--control-fill) }
-      .state-strip, .settings, .diagnostics { grid-template-columns: minmax(0, 1fr) }
-      .state-strip > div { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: baseline; gap: .5rem }
-      .state-strip dd { margin: 0 }
+      .settings, .diagnostics { grid-template-columns: minmax(0, 1fr) }
       .send-actions kbd { display: none }
     }
     @media (max-height: 31rem) {
       .history { max-block-size: 42dvh }
+    }
+
+    /* The model occupies the empty conversation, then docks at the prompt. */
+    body { min-height: 100dvh; display: flex; flex-direction: column }
+    .topbar .frame { min-height: 4.5rem }
+    .topbar h1 {
+      font: 400 1.375rem/1 var(--lw-font-display);
+      letter-spacing: -.02em;
+      text-transform: uppercase;
+    }
+    .topbar button, .topbar nav { border: 0 }
+    #theme-toggle { width: 2.75rem; justify-content: center }
+    #theme-toggle .icon { height: 1.25rem; width: 1.25rem }
+    #terminal-tab[aria-expanded=false]::before {
+      content: '';
+      width: 1rem;
+      height: 1rem;
+      margin-right: .45rem;
+      background: currentColor;
+      clip-path: polygon(0 18%, 9% 10%, 51% 50%, 9% 90%, 0 82%,
+        35% 50%, 0 18%, 54% 80%, 100% 80%, 100% 90%, 54% 90%, 54% 80%);
+    }
+    main.frame { padding-block: 0 2rem }
+    .chat { margin-top: .5rem }
+    .chat:has(#empty-chat:not([hidden])):has(#terminal-panel[hidden]) .section-head {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    .chat:has(#empty-chat:not([hidden])) #new-chat { display: none }
+    .chat:has(#terminal-panel:not([hidden])) .chat-tools { display: none }
+    .state-strip, .state-strip dd { margin: 0 }
+    #model-switch {
+      background: transparent;
+      display: flex;
+      text-align: left;
+      align-items: center;
+      gap: .75rem;
+      color: var(--text);
+      padding: 0;
+      border: 0;
+      max-width: 100%;
+      margin-block: 1rem .75rem;
+      text-decoration: none;
+    }
+    #model-switch:is(:hover,:focus-visible) .model-name .icon {
+      transform: translateY(.14em);
+      color: var(--text);
+    }
+    #model-activity { width: 3.625rem; height: 3.625rem; flex: none }
+    #runtime-summary { display: grid; min-width: 0; gap: .15rem }
+    .model-name {
+      display: flex;
+      align-items: center;
+      gap: .45rem;
+      font: 400 1.3125rem/1.22 var(--lw-font-copy);
+      letter-spacing: -.018em;
+    }
+    .model-name .icon { color: var(--muted); transition: transform 160ms }
+    #model-runtime {
+      color: var(--muted);
+      font: .8125rem/1.45 var(--mono);
+    }
+    .chat:has(#empty-chat:not([hidden])) #model-switch {
+      width: 100%;
+      text-align: center;
+      flex-direction: column;
+      gap: .6rem;
+      margin-block: clamp(0rem, 12svh - 3rem, 6.5rem) clamp(1.5rem, 4svh, 3rem);
+    }
+    .chat:has(#empty-chat:not([hidden])) #model-activity {
+      width: 100%;
+      height: clamp(9rem, 26svh, 16rem);
+    }
+    .chat:has(#empty-chat:not([hidden])) .model-name {
+      justify-content: center;
+      font-size: clamp(1.65rem, 4vw, 2.5rem);
+      gap: .65rem;
+    }
+    .chat:has(#empty-chat:not([hidden])) #runtime-summary { gap: .4rem }
+    #new-chat, .starters button {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      font-size: .9375rem;
+      background: transparent;
+      border: 0;
+      text-decoration: none;
+    }
+    #new-chat { padding-right: 0 }
+    #chat-form, :root:not([data-lw-surface=paper]) #chat-form {
+      border: 1px solid transparent;
+      padding: .75rem;
+      background: #141413;
+      min-width: 0;
+      grid-template-columns: minmax(0,1fr);
+    }
+    :root[data-lw-surface=paper] #chat-form { background: var(--control-fill) }
+    #chat-form:has(#prompt:focus) { border-color: var(--accent) }
+    #prompt:focus-visible { outline: none }
+    @media(forced-colors:active) { #prompt:focus-visible { outline: 2px solid Highlight } }
+    #prompt {
+      font-size: 1.125rem;
+      line-height: 1.5;
+      padding: .5rem;
+      color: var(--text);
+      box-shadow: none;
+      max-height: 38dvh;
+    }
+    #prompt::placeholder { color: var(--muted) }
+    .composer-actions { justify-content: space-between; padding-left: .5rem }
+    #chat-feedback { flex: 1 1 7rem; min-width: 0 }
+    #chat-feedback .work-feedback { background: transparent; margin: 0; padding: 0 }
+    #chat-feedback #status { font-size: .875rem }
+    #model-rate { font: .8125rem var(--mono); color: var(--muted); float: right }
+    .send-actions:has(#stop-chat:enabled) kbd { display: none }
+    #prepare-feedback #model-activity { flex: none; width: 3rem; height: 3rem }
+    #prepare-feedback .prepare-heading { align-items: center }
+    #prepare-feedback:has(#model-activity) #prepare-status { flex-basis: 8rem }
+    .chat:has(#empty-chat[hidden]) .state-strip { position: relative }
+    @media(prefers-reduced-motion:no-preference) {
+      .chat:has(#empty-chat[hidden]) #model-switch {
+        animation: dock .26s cubic-bezier(.2,.7,.25,1);
+        transform-origin: left center;
+      }
+      @keyframes dock {
+        from { opacity: .45; transform: translateY(-.4rem) scale(1.06) }
+      }
+    }
+    #stop-chat { background: var(--send-fill); color: var(--send-text) }
+    .send-actions button { justify-content: center; min-width: 5.75rem }
+    .send-actions { gap: 1rem; margin-left: auto }
+    .chat-tools { display: flex; align-items: center; gap: .25rem 1.65rem;
+      flex-wrap: wrap; margin: .5rem .25rem 0 }
+    .starters button:hover { color: var(--text) }
+    #output:not(:empty), .message-prose { font-size: 1.0625rem; line-height: 1.6 }
+    :root[data-reading-font=lexica] #output:not(:empty) {
+      font-family: "Lexica Ultralegible", var(--reading);
+    }
+    .history:has(#empty-chat[hidden]) { margin-bottom: 0 }
+    footer.frame { margin-top: auto; padding-block: 1rem 1.5rem }
+    #build-timestamp { font: .75rem/1.5 var(--mono); color: var(--muted); opacity: .76 }
+    @media(max-width: 30rem) {
+      .topbar .frame { min-height: 3.75rem; gap: .125rem }
+      .topbar h1 { font-size: 1.125rem }
+      .topbar button, .topbar nav a { padding-inline: .35rem }
+      .topbar nav { gap: 0 }
+      #theme-toggle { width: 2.125rem }
+      #terminal-tab[aria-expanded=false]::before { display: none }
+      .chat-tools { gap: 0 1rem; justify-content: space-between; margin-inline: 0 }
+      #chat-form { padding: .6rem }
+      .chat:has(#empty-chat:not([hidden])) #model-activity { height: clamp(8rem,24svh,13rem) }
+      .chat:has(#empty-chat:not([hidden])) .model-name { font-size: 1.625rem }
+    }
+    @media(max-height: 34rem) {
+      .chat:has(#empty-chat:not([hidden])) #model-switch { margin-block: 0 1rem; flex-direction: row; text-align: left }
+      .chat:has(#empty-chat:not([hidden])) #model-activity { width: 4.25rem; height: 4.25rem }
+      .chat:has(#empty-chat:not([hidden])) .model-name { font-size: 1.3125rem }
+    }
+    .state-strip lw-model-glass { margin-block: -.45rem .75rem }
+    .chat:has(#empty-chat:not([hidden])) #model-switch {
+      margin-bottom: .85rem;
+    }
+    .chat:has(#empty-chat[hidden]) lw-model-glass { margin-left: 0 }
+    @media(forced-colors:active) {
+      #model-activity, lw-model-glass { display: none }
+    }
+    @media(prefers-reduced-motion:reduce) { .model-name .icon { transition: none } }
+
+    :root #chat-form, :root:not([data-lw-surface=paper]) #chat-form {
+      padding:0; background:transparent; border-color:transparent;
+      border-radius:32px; border-width:0;
+    }
+    :root #chat-form:has(#prompt:focus) { border-color:var(--accent) }
+    #chat-form lw-press { font:inherit; font-size:1.125rem }
+    #chat-form:has(#stop-chat:enabled) #send-shortcut { display:none }
+    #chat-form #send-shortcut { font: .75rem var(--mono); color:var(--muted); margin-right:1rem }
+    @media(max-width:640px){#chat-form #send-shortcut{display:none}}
+    :root[data-lw-surface=paper] lw-press {
+      --press-base:#fffdf8; --press-ink:#151413; --press-fire:#c90644;
+    }
+    #chat-form .composer-actions { padding-inline:.8rem }
+    #chat-form #prompt { color:var(--text); border-radius:28px 0 0 28px }
+    #chat-form #prompt::placeholder { color:var(--muted) }
+    /* Fold the model control down to a seal during a conversation. */
+    .state-strip dd { display:flow-root; --tune-width:8rem }
+    .state-strip #model-switch { margin-bottom:0; width:100% }
+    .state-strip #runtime-summary { text-align:left; padding-right:var(--tune-width) }
+    .state-strip #model-name { overflow-wrap:anywhere }
+    .state-strip lw-model-glass { margin-block:0 1.25rem }
+    .chat:has(#empty-chat:not([hidden])) #model-switch {
+      align-items:stretch; gap:1.5rem; margin-bottom:0;
+    }
+    .chat:has(#empty-chat:not([hidden])) .model-name { justify-content:flex-start }
+    .chat:has(#empty-chat[hidden]) .state-strip #model-switch {align-items:center}
+    .chat:has(#empty-chat[hidden]) lw-model-glass {margin-bottom:.625rem}
+    :root #chat-form:has(#prompt:focus) {border-color:var(--lw-hot)}
+    #chat-form #prompt { caret-color:var(--lw-hot) }
+    .transfer-ink { background:linear-gradient(90deg,var(--lw-cool),var(--lw-hot)) }
+    .history #streamed-label::before, .message--assistant .message-label::before {
+      content:"";display:inline-block; width:1.65rem; height:.9rem;
+      margin-inline-end:.5rem; vertical-align:-.1em;
+      clip-path:polygon(0 60%,20% 43%,35% 53%,53% 6%,72% 59%,100% 41%,
+        73% 79%,54% 46%,36% 94%,18% 59%);
+      background:linear-gradient(105deg,var(--lw-cool) 15%,var(--lw-hot) 85%);
+      transform-origin:left center;
+    }
+    .message--assistant .message-label::before {background:currentColor;opacity:.65}
+    #output:not(:empty)::after {
+      content:""; display:inline-block; vertical-align:baseline; margin-left:.3em;
+      width:.48em; height:.72em; border-radius:70% 30% 70% 30%;
+      background:linear-gradient(160deg,#fff,var(--lw-hot) 40%,var(--lw-cool));
+    }
+    #conversation .message--user {
+      background:linear-gradient(167deg,var(--control-fill),var(--page));
+      border-radius:1.2rem 1.2rem .25rem 1.2rem; padding:.875rem 1rem;
+      box-shadow:inset 0 1px 0 #9992;
+    }
+    .history .message--user .message-label { background:transparent; position:static }
+    .arrival-trace { width:clamp(5rem,27vw,9rem); height:1.35rem; float:right }
+    .message--assistant .arrival-trace { opacity:.75;filter:grayscale(1) }
+    @media(max-width:380px){
+      .chat:has(#empty-chat:not([hidden])) .model-name {font-size:1.375rem}
+    }
+    .chat #chat-feedback .work-feedback {background:transparent}
+    @media(max-width:640px){.state-strip dd{--tune-width:3rem}}
+    @media(max-height:34rem){
+      .chat:has(#empty-chat:not([hidden])) #model-switch {align-items:center;gap:.7rem}
+    }
+    @media(forced-colors:active) {
+      .arrival-trace,#output::after,.history .message-label::before {display:none!important}
+      .state-strip dd {--tune-width:0px}
     }
   </style>
 </head>
@@ -633,15 +881,12 @@
         </webllm-settings-menu>
         <webllm-theme-toggle>
           <button id="theme-toggle" class="quiet" type="button"
-            aria-label="Paper theme" aria-pressed="false">Paper</button>
+            aria-label="Paper theme" aria-pressed="false" title="Paper theme"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path fill="currentColor" d="M10 2.5a7.5 7.5 0 0 0 0 15Z"/></svg></button>
         </webllm-theme-toggle>
       </nav>
     </div>
   </header>
   <main class="frame">
-    <dl class="state-strip" aria-label="Workbench state">
-      <div><dt>Model</dt><dd id="runtime-summary"></dd></div>
-    </dl>
     <div class="app-feedback">
       <div id="app-notice-home">
         <div class="app-notices" id="app-notices">
@@ -676,12 +921,12 @@
     <section class="chat" aria-labelledby="chat-heading">
       <div class="section-head">
         <h2 id="chat-heading">Chat</h2>
-        <button id="new-chat" type="button" class="quiet">New chat</button>
+        <button id="new-chat" type="button" class="quiet"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14M10 3v14"/></svg>New chat</button>
       </div>
       <div class="history">
-        <div id="empty-chat"><p>What would you like to talk about?</p></div>
+        <div id="empty-chat" class="sr-only"><p>New conversation</p></div>
         <div id="conversation" role="log" aria-label="Conversation" aria-relevant="additions"></div>
-        <span id="streamed-label" class="message-label" aria-hidden="true">Model</span>
+        <span id="streamed-label" class="message-label" aria-hidden="true">Model<canvas class="arrival-trace" id="arrival-trace" width="288" height="44" title="Output arrivals over the last six seconds"></canvas></span>
         <pre id="output" aria-label="Model output"></pre>
       </div>
       <section id="terminal-panel" aria-labelledby="chat-heading" hidden>
@@ -762,30 +1007,52 @@
           <ol tabindex="0" aria-label="Terminal generation events"></ol>
         </details>
       </section>
+      <dl class="state-strip" aria-label="Workbench state">
+        <div>
+          <dt class="sr-only">Model</dt>
+          <dd>
+            <button id="model-switch" type="button" aria-haspopup="dialog"
+              aria-controls="settings-dialog">
+              <span class="sr-only">Model settings for </span>
+              <canvas width="360" height="240" id="model-activity"
+                role="img" aria-label="Model activity: Idle"></canvas>
+              <span id="runtime-summary">
+                <span class="model-name"><span id="model-name"></span>
+                  <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+                </span>
+                <span id="model-runtime"></span>
+              </span>
+            </button>
+            <lw-model-glass></lw-model-glass>
+          </dd>
+        </div>
+      </dl>
       <form id="chat-form" aria-label="Send a message">
-        <label><span class="sr-only">Message</span><textarea id="prompt" rows="2" required placeholder="Ask a question or write a message…"></textarea></label>
-        <div id="composer-thinking"></div>
+        <lw-press>
+          <textarea slot="field" id="prompt" aria-label="Message" rows="1" required placeholder="Message K2…"></textarea>
+          <div id="composer-thinking" slot="details"></div>
+          <button id="stop-chat" type="button" title="Stop" disabled>Stop</button>
+          <button type="submit" title="Send">Send</button>
+        </lw-press>
         <div class="actions composer-actions">
-          <div class="actions send-actions">
-            <kbd id="send-shortcut">Ctrl Enter</kbd>
-            <button id="stop-chat" class="quiet" type="button" disabled>Stop</button>
-            <button class="primary" type="submit">Send <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4m-5 5 5-5 5 5"/></svg></button>
-          </div>
+          <div id="chat-feedback"><div class="work-feedback">
+              <p id="status" role="status"></p>
+              <div class="transfer-meter"><progress id="download-progress" aria-label="Download progress" max="100" hidden></progress><span class="transfer-ink" aria-hidden="true"></span></div>
+          </div></div>
+          <kbd id="send-shortcut">Ctrl Enter</kbd>
         </div>
       </form>
-      <webllm-web-search></webllm-web-search>
-      <div id="chat-feedback"><div class="work-feedback">
-        <p id="status" role="status"></p>
-        <div class="transfer-meter"><progress id="download-progress" aria-label="Download progress" max="100" hidden></progress><span class="transfer-ink" aria-hidden="true"></span></div>
-      </div></div>
-      <div class="starters" role="group" aria-label="Start a conversation">
-        <button class="quiet" type="button" data-draft="Help me debug this failure. Explain the cause and suggest the smallest fix.&#10;&#10;">Debug a failure</button>
+
+      <div class="chat-tools">
+        <webllm-web-search></webllm-web-search>
+        <div class="starters" role="group" aria-label="Start a conversation">
+          <button class="quiet" type="button" data-draft="Help me debug this failure. Explain the cause and suggest the smallest fix.&#10;&#10;"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 5-5 5 5 5m8-10 5 5-5 5M12 3 8 17"/></svg>Debug a failure</button>
+        </div>
       </div>
-      <p id="generation-metrics" class="hint generation-metrics"></p>
       <div id="chat-generation-log">
         <details id="generation-activity" class="generation-log" hidden>
-          <summary>Generation log</summary>
-          <p class="hint">Latest run only. Model events.</p>
+          <summary>Generation log <span id="model-rate"></span></summary>
+          <p id="generation-metrics" class="hint generation-metrics"></p>
           <ol tabindex="0" aria-label="Generation events"></ol>
         </details>
       </div>

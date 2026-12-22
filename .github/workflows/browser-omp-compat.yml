@@ -67,7 +67,9 @@ jobs:
       - name: Install trusted observer dependencies
         working-directory: trusted-policy
         run: |
+          python3 --version
           npm ci --ignore-scripts
+          node --test test/probe-browser-omp-supervision.test.mjs
           node --test scripts/omp-compat/policy/*.test.mjs
           rustup toolchain install 1.92.0 --profile minimal
           node node_modules/playwright-core/cli.js install --with-deps chromium

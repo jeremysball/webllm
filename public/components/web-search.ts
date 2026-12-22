@@ -40,7 +40,7 @@ export class WebllmWebSearch extends LitElement {
   static override styles = css`
     :host {
       display: block;
-      margin-block-start: .75rem;
+      margin-block-start: 0;
       color: var(--text, inherit);
       font: inherit;
     }
@@ -59,7 +59,19 @@ export class WebllmWebSearch extends LitElement {
       outline-offset: 2px;
     }
     button:disabled { cursor: default; opacity: .6 }
-    .toggle { width: 100%; text-align: start }
+    .toggle {
+      display: inline-flex;
+      gap: .5rem;
+      align-items: center;
+      padding: 0;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: .9375rem;
+    }
+    .toggle:hover, .toggle[aria-expanded=true] { color: var(--text) }
+    svg { fill: none; stroke: currentColor; stroke-width: 1.4 }
+    :host([expanded]) { width: 100% }
     .panel {
       margin-block-start: .5rem;
       padding: .75rem;
@@ -115,6 +127,7 @@ export class WebllmWebSearch extends LitElement {
 
   private togglePanel(): void {
     this.open = !this.open;
+    this.toggleAttribute('expanded', this.open);
     if (this.open) {
       void this.updateComplete.then(() => {
         this.shadowRoot?.querySelector('input')?.focus();
@@ -186,6 +199,11 @@ export class WebllmWebSearch extends LitElement {
       <button class="toggle" type="button"
         aria-expanded=${this.open ? 'true' : 'false'}
         @click=${(): void => { this.togglePanel(); }}>
+        <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="8"/>
+          <ellipse cx="10" cy="10" rx="3.5" ry="8"/>
+          <path d="M2 10h16"/>
+        </svg>
         Search the web
       </button>
       ${this.open ? html`

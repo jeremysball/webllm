@@ -1,4 +1,4 @@
-"""Make the K2 blockwise INT4 ONNX export and its single-token WebNN graphs."""
+"""Make the K2 blockwise INT4 ONNX export and its prefill and decode graphs."""
 import argparse
 import base64
 import hashlib
@@ -11,6 +11,7 @@ import onnx
 from onnx import TensorProto as T, helper as h, numpy_helper as nh
 
 BLOCK = 32
+PREFILL_ROWS = 32
 F16 = T.FLOAT16
 F32 = T.FLOAT
 
@@ -51,11 +52,18 @@ def qmatmul(x, weight, y, rows, cols):
 
 
 def browser_graphs():
+    graphs = make_graphs(1)
+    graphs['prefill'] = make_graphs(PREFILL_ROWS)['layer']
+    graphs['prefillLast'] = make_graphs(PREFILL_ROWS, last=True)['layer']
+    return graphs
+
+
+def make_graphs(rows, last=False):
     # Keep each layer small enough to compile independently. Grouped attention
     # uses [8 KV heads, 4 query heads per group, 64 channels] without repeating KV.
     nodes, init, graphs = [], [], {}
-    def op(kind, *args, **attrs):
-        output = f'{kind}_{len(nodes)}'
+    def op(kind, *args, output=None, **attrs):
+        output = output or f'{kind}_{len(nodes)}'
         nodes.append(h.make_node(kind, list(args), [output], **attrs))
         return output
     def constant(value, dtype):
@@ -64,8 +72,10 @@ def browser_graphs():
         return name
     def reshape(x, shape):
         return op('Reshape', x, constant(shape, np.int64))
-    def cut(x, axis, start, end):
-        return op('Slice', x, constant([start], np.int64), constant([end], np.int64), constant([axis], np.int64))
+    def cut(x, axis, start, end, output=None):
+        return op('Slice', x, constant([start], np.int64),
+                  constant([end], np.int64), constant([axis], np.int64),
+                  output=output)
     def norm(x, path):
         init.append(external(path, F16, [1536], path, 0, 3072))
         fp = op('Cast', x, to=F32)
@@ -90,28 +100,60 @@ def browser_graphs():
         init.clear()
 
     hidden = norm('hidden', 'input_layernorm.weight')
-    q = rope(reshape(projection(hidden, 'self_attn.q_proj.weight', 2048, 1536), [8, 4, 64]))
-    k = rope(reshape(projection(hidden, 'self_attn.k_proj.weight', 512, 1536), [8, 1, 64]))
-    v = reshape(projection(hidden, 'self_attn.v_proj.weight', 512, 1536), [8, 1, 64])
+    def project(name, width, groups):
+        y = projection(hidden, 'self_attn.' + name + '_proj.weight',
+                       width, 1536)
+        if rows == 1:
+            y = reshape(y, [8, groups, 64])
+            return y if name == 'v' else rope(y)
+        # Apply one rotation per token, then group queries by KV head.
+        y = reshape(y, [rows, 8 * groups, 64])
+        if name != 'v':
+            y = rope(y)
+        if groups == 1:
+            return op('Transpose', y, perm=[1, 0, 2])
+        y = reshape(y, [rows, 8, groups, 64])
+        y = op('Transpose', y, perm=[1, 0, 2, 3])
+        return reshape(y, [8, rows * groups, 64])
+
+    q = project('q', 2048, 4)
+    k = project('k', 512, 1)
+    v = project('v', 512, 1)
     for kind, new in [('key', k), ('value', v)]:
         # Absolute positions are encoded in Q and K. Keep the valid suffix in
         # order; the caller masks the unused prefix, including during prefill.
-        past = cut('past_' + kind, 1, 1, 2147483647)
+        past = cut('past_' + kind, 1, rows, 2147483647)
         nodes.append(h.make_node('Concat', [past, new], ['present_' + kind], axis=1))
     scores = op('MatMul', q, op('Transpose', 'present_key', perm=[0, 2, 1]))
     scores = op('Add', op('Mul', scores, constant(0.125, np.float16)), 'mask')
     probs = op('Cast', op('Softmax', op('Cast', scores, to=F32), axis=-1), to=F16)
-    attn = reshape(op('MatMul', probs, 'present_value'), [1, 2048])
+    attn = op('MatMul', probs, 'present_value')
+    if rows > 1:
+        attn = reshape(attn, [8, rows, 4, 64])
+        attn = op('Transpose', attn, perm=[1, 0, 2, 3])
+    attn = reshape(attn, [rows, 2048])
     hidden = op('Add', 'hidden', projection(attn, 'self_attn.o_proj.weight', 1536, 2048))
     post = norm(hidden, 'post_attention_layernorm.weight')
     gate = projection(post, 'mlp.gate_proj.weight', 5120, 1536)
     up = projection(post, 'mlp.up_proj.weight', 5120, 1536)
     product = op('Mul', op('Mul', gate, op('Sigmoid', gate)), up)
     down = projection(product, 'mlp.down_proj.weight', 1536, 5120)
-    nodes.append(h.make_node('Add', [hidden, down], ['output']))
+    if last:
+        # Keep the decode head and its weights shared. Only the last
+        # real prompt row crosses the layer/head boundary.
+        cut(op('Add', hidden, down), 0, rows - 1, rows, output='output')
+    else:
+        op('Add', hidden, down, output='output')
     kv = [8, 'capacity', 64]
-    save('layer.onnx', [('hidden',[1,1536]), ('cos',[64]), ('sin',[64]), ('mask',['capacity']),
-                        ('past_key',kv), ('past_value',kv)], [('output',[1,1536]), ('present_key',kv), ('present_value',kv)])
+    rotation = [64] if rows == 1 else [rows, 1, 64]
+    mask = ['capacity'] if rows == 1 else [rows * 4, 'capacity']
+    save('layer.onnx', [('hidden', [rows, 1536]), ('cos', rotation),
+                        ('sin', rotation), ('mask', mask),
+                        ('past_key', kv), ('past_value', kv)],
+         [('output', [1 if last else rows, 1536]),
+          ('present_key', kv), ('present_value', kv)])
+    if rows > 1:
+        return graphs
     logits = projection(norm('hidden', 'model.model.norm.weight'), 'model.lm_head.weight', 64256, 1536)
     save('head.onnx', [('hidden',[1,1536])], [(logits,[1,64256])])
     return graphs
@@ -156,7 +198,9 @@ def export(source, dest):
     for name in ['tokenizer.json','tokenizer_config.json']:
         shutil.copyfile(source/name, dest/name)
     graphs = browser_graphs()
-    (dest/'layout.json').write_text(json.dumps(dict(weights=specs, rope=rope, factor=factor, graphs=graphs), separators=(',',':')))
+    layout = dict(weights=specs, rope=rope, factor=factor, graphs=graphs,
+                  prefillRows=PREFILL_ROWS)
+    (dest/'layout.json').write_text(json.dumps(layout, separators=(',', ':')))
 
 
 if __name__ == '__main__':

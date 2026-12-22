@@ -32,5 +32,7 @@ jobs:
             'import {chromium} from "playwright-core"; console.log(chromium.executablePath())')
           echo "CHROMIUM_PATH=$CHROMIUM_PATH" >> "$GITHUB_ENV"
       - run: mise exec -- npm run test:unit
-      - name: Check WebNN diagnostics in Chromium
-        run: mise exec -- node --test test/webnn-benchmark-ui.test.mjs
+      - name: Check composer and ONNX browser behavior
+        run: |
+          mise exec -- node build.mjs
+          mise exec -- node --test --test-force-exit test/press.test.mjs test/webnn-benchmark-ui.test.mjs
