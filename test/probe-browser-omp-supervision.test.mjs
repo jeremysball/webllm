@@ -394,6 +394,23 @@ test('detached child spawned by a dying worker SIGTERM handler is adopted and te
     assert.equal(existsSync(scratch), false);
   });
 
+test('worker can wait for an adopted descendant to disappear before exiting',
+  {skip: process.platform !== 'linux', timeout: 10000}, async t => {
+    const {root, entryPath} = await setupBin(t, `
+      import {execFileSync} from 'node:child_process';
+      import {existsSync} from 'node:fs';
+      import {setTimeout} from 'node:timers/promises';
+      const pid = Number(execFileSync('sh', ['-c', 'sleep 30 >/dev/null 2>&1 & echo $!']));
+      if (!(pid > 1)) throw new Error('missing descendant');
+      process.kill(pid, 'SIGTERM');
+      while (existsSync('/proc/' + pid)) await setTimeout(20);
+      process.exitCode = 23;
+    `);
+    const probe = spawnProbe(entryPath, {...fastBudgets, TMPDIR: root,
+      WEBLLM_BROWSER_OMP_SUPERVISOR_TIMEOUT_MS: '3000'});
+    assert.equal((await probe.exited).code, 23, probe.stderr());
+  });
+
 test('scratch identity change fails closed and retains the replacement',
   {skip: process.platform !== 'linux', timeout: 15000}, async t => {
     const swappingWorker = `

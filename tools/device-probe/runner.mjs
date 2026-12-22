@@ -69,7 +69,7 @@ function outputDestination(path) {
   return outputDestination(isAbsolute(target) ? target : `${parent}${sep}${target}`);
 }
 
-if (traceOutPath) {
+function requireDistinctOutputs() {
   const report = outputDestination(outPath);
   const trace = outputDestination(traceOutPath);
   const a = statSync(report, {throwIfNoEntry: false, bigint: true});
@@ -78,6 +78,7 @@ if (traceOutPath) {
     throw new Error('Report and trace output paths must be distinct');
   }
 }
+if (traceOutPath) requireDistinctOutputs();
 const entry = readFileSync('checked.js', 'utf8');
 const TRACE_CATEGORIES =
   'devtools.timeline,blink.user_timing,blink,cc,gpu,viz,media,loading,scheduler';
@@ -189,6 +190,8 @@ try {
       }));
       await cdp.send('Tracing.end');
       await complete;
+      // New case aliases may only resolve once the report exists.
+      requireDistinctOutputs();
       traceStream = createWriteStream(traceOutPath);
       const drain = new AbortController();
       const output = finished(traceStream, {cleanup: true}).catch(error => {

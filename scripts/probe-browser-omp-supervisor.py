@@ -205,6 +205,11 @@ def wait_for_tree(worker, streams, failed, limits, state, overall_deadline):
         if time.monotonic() >= overall_deadline:
             proven = terminate_tree(worker, streams, failed, limits, state)
             return 'deadline', proven
+        # The worker may be waiting for an orphan's PID to disappear.
+        # Leave its own exit status exclusively to Popen.poll().
+        for pid in direct_children() or ():
+            if pid != worker.pid:
+                os.waitpid(pid, os.WNOHANG)
         pump(streams, 0.05, failed, overall_deadline)
 
     # poll() reaped the direct worker. Give adopted descendants a brief
@@ -230,9 +235,13 @@ def wait_for_tree(worker, streams, failed, limits, state, overall_deadline):
     return 'exit', True
 
 
-def remove_scratch(scratch, original):
+def remove_scratch(scratch, scratch_fd):
+    # Some filesystems reuse inode numbers even with the deleted directory
+    # open. Check the live descriptor's link count as well as dev/ino.
+    original = os.fstat(scratch_fd)
     current = os.lstat(scratch)
-    if not stat.S_ISDIR(current.st_mode) or not os.path.samestat(original, current):
+    if (not original.st_nlink or not stat.S_ISDIR(current.st_mode)
+            or not os.path.samestat(original, current)):
         raise RuntimeError('scratch directory identity changed')
     subprocess.run(['/bin/rm', '-rf', '--one-file-system', '--', scratch],
                    check=True, timeout=REMOVE_SECONDS)
@@ -257,12 +266,12 @@ def main():
         raise OSError(ctypes.get_errno(), 'cannot become a child subreaper')
 
     scratch = tempfile.mkdtemp(prefix='webllm-omp-probe-', dir=os.path.realpath(tempfile.gettempdir()))
-    worker = None
+    scratch_fd = None
     failed = set()
     try:
-        original = os.lstat(scratch)
+        scratch_fd = os.open(scratch, os.O_DIRECTORY | os.O_NOFOLLOW)
         if state.signum:
-            remove_scratch(scratch, original)
+            remove_scratch(scratch, scratch_fd)
             return 128 + state.signum
         probe = Path(__file__).with_name('probe-browser-omp-worker.mjs')
         # Never accept scratch from the caller. Pass our own private path down
@@ -284,11 +293,14 @@ def main():
             raise RuntimeError('worker descendants still present after exit')
         # Scratch is removed only now: the worker is reaped, ECHILD has
         # proven no descendant survives, and its identity is unchanged.
-        remove_scratch(scratch, original)
+        remove_scratch(scratch, scratch_fd)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         message = f'Browser OMP probe: retained scratch at {scratch}: {error}' + chr(10)
         forward(2, message.encode(), time.monotonic() + 0.1)
         return 128 + state.signum if state.signum else 1
+    finally:
+        if scratch_fd is not None:
+            os.close(scratch_fd)
     if state.signum:
         forward(2, (f'Browser OMP probe: interrupted by signal {state.signum}; '
                     'worker tree terminated and reaped\n').encode(),

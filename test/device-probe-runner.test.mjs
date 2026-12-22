@@ -18,12 +18,19 @@ const splitChunks = [0, ...cuts].map((start, i) => ({
   eof: i === cuts.length,
 }));
 const browser = `
+  import {existsSync, linkSync} from 'node:fs';
   import {EventEmitter} from 'node:events';
   import {setTimeout} from 'node:timers/promises';
   const splitChunks = ${JSON.stringify(splitChunks)};
   const cdp = Object.assign(new EventEmitter(), {
     async send(method, args) {
-      if (method === 'Tracing.end') this.emit('Tracing.tracingComplete', {stream: 'trace-1'});
+      if (method === 'Tracing.end') {
+        // Reproduce case-insensitive lookup on case-sensitive filesystems too.
+        if (process.argv[3] === 'REPORT.json' && !existsSync('REPORT.json')) {
+          linkSync('report.json', 'REPORT.json');
+        }
+        this.emit('Tracing.tracingComplete', {stream: 'trace-1'});
+      }
       if (method === 'IO.read') {
         if (process.argv[3] === 'split.json') return splitChunks.shift();
         await setTimeout(100);
@@ -78,6 +85,9 @@ test('runner preserves the completed report and closes CDP on trace output failu
     assert.match(result.stdout, /CLOSED trace-1\n[\s\S]*DETACHED/);
     return {stdout: result.stdout, report: JSON.parse(await readFile(join(cwd, 'report.json'), 'utf8'))};
   };
+  const alias = await run('REPORT.json');
+  assert.match(alias.stdout, /TRACE_ERROR .*Report and trace output paths must be distinct/);
+  assert.deepEqual(alias.report, {schema: 'fixture', hybridClaim: 'UNKNOWN'});
   const success = await run('trace.json');
   assert.equal(await readFile(join(cwd, 'trace.json'), 'utf8'), trace);
   assert.equal(success.report.traceRef.bytes, trace.length);

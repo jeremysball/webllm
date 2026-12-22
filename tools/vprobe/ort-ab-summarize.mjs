@@ -94,6 +94,7 @@ for (const file of await readdir(evidenceDir)) {
     const label = linux[1];
     const fileRepeat = +linux[2];
     const data = JSON.parse(await readFile(path, 'utf8'));
+    const freshProcess = data.summaries.every(s => s.repeat === 1);
     for (const s of data.summaries) {
       // Fresh-process repeats are separate files with repeat=1 inside;
       // the filename repeat is the case identity for this A/B.
@@ -104,12 +105,15 @@ for (const file of await readdir(evidenceDir)) {
         firstDivergentBatch: s.firstDivergentBatch,
         runtimeOrtVersion: data.env?.ort,
       });
+      if (!freshProcess) rec.blocked.push('expected a single Linux process repeat (1)');
+      recordEvidence(rec, 'summary', s);
       if (data.env?.ort == null || ortConflict(label, data.env,
           data.env.ort, data.env.ortVersion, data.env.runtimeVersions?.web)) {
         rec.blocked.push('ORT version does not match log');
       }
       for (const t of s.taps) {
-        rec.taps[t.tap] = {
+        recordEvidence(rec, `tap ${t.tap}`, t);
+        rec.taps[t.tap] ??= {
           tap: t.tap, exactDiff: t.exactDiff, exact: t.exact,
           serialVsRefPass: t.serialVsRefPass,
           batchVsRefPass: t.batchVsRefPass,
@@ -213,6 +217,9 @@ for (const file of await readdir(evidenceDir)) {
       }
     }
   }
+  if (starts && (start?.[1] !== backend || (repeats.size && !repeats.has(+start[2])))) {
+    launchErrors.add('START metadata does not match log');
+  }
   if (starts > 1 || repeats.size > 1) launchErrors.add('multiple launches or repeats in one log');
   for (const rec of launchCases) {
     rec.runtimeOrtVersion = host?.runtimeOrtVersion ?? host?.ort?.web;
@@ -222,7 +229,7 @@ for (const file of await readdir(evidenceDir)) {
   }
   if (launchTiming.length && !launchErrors.size && !timingBlocked &&
       host?.crossOriginIsolated !== false &&
-      (!starts || (start?.[1] === backend && start[3] === '1'))) {
+      (!starts || start[3] === '1')) {
     const timingRepeats = new Set(repeats);
     for (const row of launchTiming) {
       if (row?.repeat !== undefined) timingRepeats.add(row.repeat);
