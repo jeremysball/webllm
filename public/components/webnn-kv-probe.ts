@@ -1,3 +1,5 @@
+import {classifyDiagnosticFailure}
+  from './webnn-diagnostic-recovery.ts';
 import type {FP16KVArm as Arm, FP16KVProgress}
   from './webnn-pair-progress.js';
 
@@ -42,6 +44,9 @@ interface Comparison {
 }
 interface Report {
   decision?: string;
+  errorCode?: string;
+  lastStartedStage?: string;
+  completedArms?: string[];
   valid?: boolean;
   compare?: Comparison[];
   deviceEvidence?: string;
@@ -111,6 +116,7 @@ export async function compareKV(p: Probe): Promise<Report> {
   const order: Arm[] = p.reverse ? ['resident', 'host'] : ['host', 'resident'];
   const comparisons: Comparison[] = [];
   Object.assign(report, {order, decision: 'insufficient measurements',
+    completedArms: [] as string[], lastStartedStage: 'preflight',
     prefillTokens: prompt.length, warmupDecode,
     measuredDecode: decodeTotal - warmupDecode,
     firstMeasuredPast: prompt.length + warmupDecode, compare: comparisons});
@@ -126,6 +132,7 @@ export async function compareKV(p: Probe): Promise<Report> {
     let promptCompleted = 0, decodeCompleted = 0;
     const publication = {stopping: false};
     const publish = (next: ProgressUpdate['phase']) => {
+      if (next !== 'stopping') report.lastStartedStage = `${arm}:${next}`;
       const phase = signal.aborted ? 'stopping' : next;
       if (phase === 'stopping') publication.stopping = true;
       p.progress?.({phase, activeArm: arm, promptCompleted,
@@ -142,6 +149,7 @@ export async function compareKV(p: Probe): Promise<Report> {
       signal.throwIfAborted();
       for (const [i, tokens] of inputs.entries()) {
         const kind = i === 0 ? 'prefill' : 'decode';
+        report.lastStartedStage = `${arm}:${kind}`;
         if (i <= 1) publish(kind);
         if (i === 0 && arm === order[0]) p.handoff?.();
         await p.checkpoint(signal);
@@ -214,6 +222,9 @@ export async function compareKV(p: Probe): Promise<Report> {
         report.decision = `unsupported ${arm} ` +
           (session ? 'execution' : 'session configuration');
       }
+      report.errorCode = report.decision?.startsWith('unsupported') ?
+        'unsupported' :
+        classifyDiagnosticFailure(error, {aborted: signal.aborted}).errorCode;
       throw error;
     } finally {
       try { release(cache); } finally { await session?.release(); }
@@ -223,6 +234,7 @@ export async function compareKV(p: Probe): Promise<Report> {
     const [, low, high] = times;
     if (low === undefined || high === undefined) throw new Error('No median');
     stats.medianMs = (low + high) / 2;
+    report.completedArms = [...(report.completedArms ?? []), arm];
   }
   report.valid = comparisons.every(c => c.topIdMatches && !c.violations);
   const samples = [...(report.host?.samples ?? []),
@@ -241,7 +253,7 @@ export async function compareKV(p: Probe): Promise<Report> {
 type Weights = {path: string; data: Uint8Array}[];
 interface Context {destroy(): void}
 interface Adapter<C extends Context> {
-  read(path: string): Response;
+  read(path: string): Response | Promise<Response>;
   files: {path: string}[];
   runtime: Response;
   wasm: {wasmBinary?: ArrayBuffer | undefined};
@@ -261,27 +273,48 @@ type Inputs = Omit<Probe, 'createSession' | 'resetDispatch' | 'reportDispatch' |
 export async function runPinnedKV<C extends Context>(p: Inputs,
   a: Adapter<C>): Promise<Report> {
   const {signal} = p;
-  const graph = new Uint8Array(await a.read('model.onnx').arrayBuffer());
-  const weights: Weights = [];
-  for (const {path} of a.files) {
-    if (!path.endsWith('.weight')) continue;
-    signal.throwIfAborted();
-    const data = new Uint8Array(await a.read(path).arrayBuffer());
-    weights.push({path, data});
-  }
-  signal.throwIfAborted();
-  const binary = await a.runtime.arrayBuffer();
-  signal.throwIfAborted();
+  // Create the context before staging any weights: an unsupported browser
+  // fails in seconds instead of after the full FP16 load. Weights are staged
+  // per arm and released as soon as that arm's session is compiled (the
+  // INT4 loader's layerwise pattern), instead of being retained for the
+  // whole comparison; the cache read for the second arm is a fresh copy.
   const ctx = await a.context();
   const previous = a.wasm.wasmBinary;
   try {
+    signal.throwIfAborted();
+    const binary = await a.runtime.arrayBuffer();
+    signal.throwIfAborted();
     a.wasm.wasmBinary = binary;
     const dispatch = a.observe(ctx);
+    const stageWeights = async (): Promise<{
+      graph: Uint8Array; weights: Weights}> => {
+      // Each read must yield a fresh Response: a consumed body cannot be
+      // read again for the second arm.
+      const graphResponse = await a.read('model.onnx');
+      const graph = new Uint8Array(await graphResponse.arrayBuffer());
+      const weights: Weights = [];
+      for (const {path} of a.files) {
+        if (!path.endsWith('.weight')) continue;
+        signal.throwIfAborted();
+        const response = await a.read(path);
+        const data = new Uint8Array(await response.arrayBuffer());
+        weights.push({path, data});
+      }
+      signal.throwIfAborted();
+      return {graph, weights};
+    };
     return await compareKV({...p, resetDispatch: () => dispatch?.reset(),
       reportDispatch: () => dispatch?.report(),
       handoff() { a.handoff(); },
-      createSession: arm => a.compile(graph, weights, ctx,
-        probeKVOptions(p.outputNames, arm)),
+      createSession: async arm => {
+        const {graph, weights} = await stageWeights();
+        try {
+          return await a.compile(graph, weights, ctx,
+            probeKVOptions(p.outputNames, arm));
+        } finally {
+          weights.length = 0;
+        }
+      },
     });
   } finally {
     a.wasm.wasmBinary = previous;

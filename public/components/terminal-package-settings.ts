@@ -16,6 +16,23 @@ function selectedArchive(files: File[]): File {
   throw new Error('Select the complete Terminal ZIP file.');
 }
 
+// The download button id and the id restored to focus after a download
+// attempt must agree, so both come from here. The pinned release keeps
+// the short id. A plain version keeps its characters; any other
+// character is hex-escaped between underscores, so distinct versions
+// (a dotted one and its hyphen twin, say) never share an id and the
+// result is always a valid fragment for the `#${id}` focus selector.
+export function downloadButtonId(version: string): string {
+  if (version === terminalRelease.version) return 'download';
+  if (/^[A-Za-z0-9-]+$/.test(version)) return `download-${version}`;
+  let encoded = '';
+  for (const char of version) {
+    encoded += /[A-Za-z0-9-]/.test(char) ? char
+      : `_${(char.codePointAt(0) ?? 0).toString(16)}_`;
+  }
+  return `download-${encoded}`;
+}
+
 export class WebllmTerminalPackages extends LitElement {
   static override properties = {
     version: {state: true},
@@ -169,10 +186,7 @@ export class WebllmTerminalPackages extends LitElement {
     // approved distribution directory, so only it may download. A
     // future release needs its own pin before it can be downloadable.
     const selectedVersion = selected?.version ?? '';
-    const focusId = selectedVersion === terminalRelease.version
-      ? 'download'
-      : /^[A-Za-z0-9-]+$/.test(selectedVersion)
-        ? `download-${selectedVersion}` : 'download';
+    const focusId = downloadButtonId(selectedVersion);
     void this.run('Downloading Terminal ZIP', 'Download or install failed',
       async () => {
         if (!selected || selected.version !== terminalRelease.version ||
@@ -217,8 +231,7 @@ export class WebllmTerminalPackages extends LitElement {
       pkg => pkg.version === release.version);
     const state = this.installed === undefined ? nothing
       : entry?.active ? 'Active' : entry ? 'Installed' : 'Not installed';
-    const downloadId = release.version === terminalRelease.version
-      ? 'download' : `download-${release.version}`;
+    const downloadId = downloadButtonId(release.version);
     return html`
       <li>
         <p><strong>${release.version}</strong>

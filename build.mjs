@@ -6,7 +6,12 @@ import { basename, dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { shellFiles } from './shell-files.mjs';
+import {applyPagesBase, resolvePagesBase} from './pages-base.mjs';
 import {terminalDefines} from './scripts/terminal-loader.mjs';
+
+// Resolve the served base before any bundle, HTML, or release hashing so
+// every artifact agrees on it (see pages-base.mjs).
+const pagesBase = resolvePagesBase();
 
 const builtAt = new Date().toISOString();
 const buildTimestamp = '<time datetime="' + builtAt + '">' + builtAt.slice(0, 19).replace('T', ' ') + ' UTC</time>';
@@ -86,7 +91,8 @@ const workerBuild = await build({
   entryPoints: ['public/linux-worker.js', 'public/onnx-pack-worker.js',
     'public/components/int4-verify-worker.ts'], outdir: fileURLToPath(assetsDirectory),
   entryNames: '[name]-[hash]', bundle: true, format: 'esm', minify: true, write: false,
-  define: { __LINUX_FILES__: JSON.stringify(linuxFiles) },
+  define: { __LINUX_FILES__: JSON.stringify(linuxFiles),
+    __APP_BASE__: JSON.stringify(pagesBase) },
   plugins: [optionalLayout],
 });
 const workerURL = name => './assets/' + basename(workerBuild.outputFiles
@@ -95,6 +101,7 @@ const uiBuild = await build({
   entryPoints: ['public/components/ui.ts'],
   outdir: fileURLToPath(assetsDirectory),
   entryNames: '[name]-[hash]', bundle: true, format: 'esm', minify: true, write: false,
+  define: { __APP_BASE__: JSON.stringify(pagesBase) },
   legalComments: 'inline',
 });
 // Project only public capability bits, never the runtime file list or URLs.
@@ -130,6 +137,7 @@ const { outputFiles, metafile } = await build({
     __INT4_VERIFY_WORKER_URL__: JSON.stringify(workerURL('int4-verify-worker')),
     __OMP_CAPABILITIES__: JSON.stringify(ompCapabilities),
     __BROWSER_OMP_WORKER_VERSION__: JSON.stringify(runBunVersion),
+    __APP_BASE__: JSON.stringify(pagesBase),
     ...terminalDefines(),
   },
   legalComments: 'inline',
@@ -174,7 +182,7 @@ for (const [reference, local] of [
   foundations = foundations.replace(reference, 'data:font/woff2;base64,' + font.toString('base64'));
 }
 const terminalCSS = await readFile(new URL('./vendor/xterm/xterm.css', import.meta.url), 'utf8');
-const html = template.replace('<!-- lustreware-foundations -->', () => '<style>' + foundations + '\n' + terminalCSS + '</style>')
+const html = applyPagesBase(template, pagesBase).replace('<!-- lustreware-foundations -->', () => '<style>' + foundations + '\n' + terminalCSS + '</style>')
   .replace('<!-- build-timestamp -->', () => buildTimestamp)
   .replace('<!-- app-scripts -->', () => scripts);
 const worker = await readFile(new URL('sw.js', publicDirectory), 'utf8');

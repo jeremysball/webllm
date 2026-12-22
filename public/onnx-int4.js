@@ -146,8 +146,10 @@ export function createInt4Model(context, read, onStatus) {
       } finally { hidden.dispose(); }
     }
     return {
-      run: (tokens, signal, progress) =>
-        runSingleRowSpan(tokens, signal, step, progress),
+      run: (tokens, signal, progress, timeStep) =>
+        runSingleRowSpan(tokens, signal, timeStep
+          ? (id, final, signal, cost) => timeStep(() => step(id, final, signal, cost))
+          : step, progress),
       dispose, capacity, rebuilt,
       deviceCacheBytes: layers * 2 * heads * capacity * channels * 2,
     };

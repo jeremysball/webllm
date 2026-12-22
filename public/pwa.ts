@@ -4,6 +4,13 @@ interface InstallPromptEvent extends Event {
 
 type TimerHandle = ReturnType<typeof setTimeout>;
 
+// Injected by build.mjs from WEBLLM_PAGES_BASE (default /wllama/). The
+// typeof guard keeps builds without the define (test helpers) on the
+// local default, matching __OMP_CAPABILITIES__ in app.js.
+declare const __APP_BASE__: string | undefined;
+const appBase = typeof __APP_BASE__ === 'undefined' ? '/wllama/' : __APP_BASE__;
+const appBaseNoSlash = appBase === '/' ? '' : appBase.slice(0, -1);
+
 function query(selector: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(selector);
   if (!element) throw new Error(`Missing element: ${selector}`);
@@ -27,8 +34,8 @@ const help = query('#install-help');
 const shortcut = query('#save-shortcut');
 let installPrompt: InstallPromptEvent | undefined;
 
-if (location.pathname === '/wllama') {
-  location.replace('/wllama/' + location.search + location.hash);
+if (location.pathname === appBaseNoSlash) {
+  location.replace(appBase + location.search + location.hash);
 }
 
 installButton.hidden = window.matchMedia(
@@ -166,7 +173,7 @@ function askWorker(
 }
 
 const retryLink = query('#offline-retry');
-if (location.pathname !== '/wllama' && offlineStatus) {
+if (location.pathname !== appBaseNoSlash && offlineStatus) {
   const status = offlineStatus;
   status.dataset.started = 'true';
   if (!pageRelease || !('serviceWorker' in navigator)) {

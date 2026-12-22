@@ -12,6 +12,10 @@
     "exactOptionalPropertyTypes": true,
     "noEmit": true
   },
-  "include": ["public/components/**/*.ts", "public/pwa.ts"],
+  "include": [
+    "public/components/**/*.ts",
+    "public/pwa.ts",
+    "worker/tabrun-search/index.ts"
+  ],
   "exclude": ["public/components/omp-native/**"]
 }

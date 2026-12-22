@@ -3,7 +3,11 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig([
   {
-    files: ['public/components/**/*.ts', 'public/pwa.ts'],
+    files: [
+      'public/components/**/*.ts',
+      'public/pwa.ts',
+      'worker/tabrun-search/**/*.ts',
+    ],
     extends: [tseslint.configs.strictTypeChecked],
     languageOptions: { parserOptions: { project: ['./tsconfig.json', './public/components/omp-native/tsconfig.json'] } },
     rules: {

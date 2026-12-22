@@ -19,7 +19,7 @@ type Step<T> = (id: number, final: boolean, signal: AbortSignal,
 // can implement the same span boundary without changing the sampling loop.
 export async function runSingleRowSpan<T>(
   tokens: readonly number[], signal: AbortSignal, step: Step<T>,
-  progress: (processed: number) => void,
+  progress?: (processed: number) => void,
 ): Promise<Span<T>> {
   const cost = {layerRuns: 0, layersMs: 0, headRuns: 0, headMs: 0};
   let logits: T | undefined;
@@ -27,7 +27,7 @@ export async function runSingleRowSpan<T>(
     signal.throwIfAborted();
     const final = index + 1 === tokens.length;
     logits = await step(id, final, signal, cost);
-    if (!final) progress(index + 1);
+    if (!final) progress?.(index + 1);
   }
   if (logits === undefined) throw new Error('No logits for token span');
   const sessionRuns = cost.layerRuns + cost.headRuns;
