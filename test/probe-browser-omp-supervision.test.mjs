@@ -267,12 +267,10 @@ test('a second signal escalates past the SIGTERM grace window',
       import {mkdirSync, writeFileSync} from 'node:fs';
       import {join} from 'node:path';
       mkdirSync(join(process.env.PROBE_SCRATCH, 'profile'), {recursive: true});
-      const child = spawn(process.execPath, ['-e', \`
-        const fs = require('node:fs');
-        process.on('SIGTERM', () => fs.writeFileSync(process.env.FIXTURE_MARKER, 'term'));
-        setInterval(() => {}, 1000);
-      \`], {stdio: 'ignore'});
-      process.on('SIGTERM', () => {});
+      const child = spawn(process.execPath,
+        ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);"],
+        {stdio: 'ignore'});
+      process.on('SIGTERM', () => writeFileSync(process.env.FIXTURE_MARKER, 'term'));
       console.log(JSON.stringify({scratch: process.env.PROBE_SCRATCH,
         workerPid: process.pid, childPid: child.pid}));
       setInterval(() => {}, 1000);
@@ -289,9 +287,11 @@ test('a second signal escalates past the SIGTERM grace window',
     assert.equal(pidAlive(workerPid), true);
     assert.equal(pidAlive(childPid), true);
     probe.child.kill('SIGTERM');
-    // The descendant observed SIGTERM and ignored it; only then does
-    // the second supervisor signal prove the escalation shortcut.
+    // The worker (the supervisor's only direct child) observed SIGTERM
+    // and ignored it; only then does the second supervisor signal
+    // prove the escalation shortcut.
     assert.equal(await waitFor(() => existsSync(marker)), true);
+    assert.equal(pidAlive(workerPid), true);
     assert.equal(pidAlive(childPid), true);
     const secondSignalAt = Date.now();
     probe.child.kill('SIGTERM');
@@ -334,6 +334,63 @@ test('detached descendant ignoring SIGTERM is SIGKILLed after the worker exits',
     const exited = await probe.exited;
     assert.equal(exited.code, 0, probe.stderr());
     assert.equal(pidAlive(childPid), false);
+    assert.equal(existsSync(scratch), false);
+  });
+
+test('detached child spawned by a dying worker SIGTERM handler is adopted and terminated',
+  {skip: process.platform !== 'linux', timeout: 15000}, async t => {
+    const lateSpawnWorker = `
+      import {spawn} from 'node:child_process';
+      import {mkdirSync, writeFileSync} from 'node:fs';
+      import {join} from 'node:path';
+      mkdirSync(join(process.env.PROBE_SCRATCH, 'profile'), {recursive: true});
+      let spawned = false;
+      process.on('SIGTERM', () => {
+        if (spawned) return;
+        spawned = true;
+        const child = spawn(process.execPath, ['-e', \`
+          const fs = require('node:fs');
+          process.on('SIGTERM', () => {
+            fs.writeFileSync(process.env.FIXTURE_TERM_MARKER, 'term');
+            process.exit(0);
+          });
+          fs.writeFileSync(process.env.FIXTURE_READY_MARKER, 'ready');
+          setInterval(() => {}, 1000);
+        \`], {detached: true, stdio: 'ignore'});
+        child.unref();
+        writeFileSync(process.env.FIXTURE_PID_MARKER, String(child.pid));
+        setTimeout(() => process.exit(0), 400);
+      });
+      console.log(JSON.stringify({scratch: process.env.PROBE_SCRATCH, workerPid: process.pid}));
+      setInterval(() => {}, 1000);
+    `;
+    const {root, entryPath} = await setupBin(t, lateSpawnWorker);
+    const pidMarker = join(root, 'late-pid');
+    const readyMarker = join(root, 'late-ready');
+    const termMarker = join(root, 'late-term');
+    const probe = spawnProbe(entryPath, {
+      ...fastBudgets,
+      WEBLLM_BROWSER_OMP_SUPERVISOR_TIMEOUT_MS: '30000',
+      WEBLLM_BROWSER_OMP_SUPERVISOR_TERM_MS: '3000',
+      TMPDIR: root, FIXTURE_PID_MARKER: pidMarker,
+      FIXTURE_READY_MARKER: readyMarker, FIXTURE_TERM_MARKER: termMarker,
+    });
+    const {scratch, workerPid} = await firstJson(probe.stdout);
+    assert.equal(pidAlive(workerPid), true);
+    probe.child.kill('SIGTERM');
+    // Positive controls: the late-spawned detached child is alive and
+    // has its SIGTERM handler installed while the worker is dying.
+    assert.equal(await waitFor(() => existsSync(pidMarker)), true);
+    const latePid = Number(await readFile(pidMarker, 'utf8'));
+    assert.equal(await waitFor(() => existsSync(readyMarker)), true);
+    assert.equal(pidAlive(latePid), true);
+    const exited = await probe.exited;
+    assert.equal(exited.code, 143, probe.stderr());
+    // The child only dies by the adopted-direct-child round: its own
+    // SIGTERM handler ran after the worker had already exited.
+    assert.equal(await readFile(termMarker, 'utf8'), 'term');
+    assert.equal(pidAlive(latePid), false);
+    assert.equal(pidAlive(workerPid), false);
     assert.equal(existsSync(scratch), false);
   });
 

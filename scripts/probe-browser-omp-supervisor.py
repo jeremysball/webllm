@@ -107,99 +107,20 @@ def pump(streams, timeout, failed, deadline=float('inf')):
             failed.add(key.data)
 
 
-# --- Owned-pid identity ---------------------------------------------------
-# Records are {pid, starttime, ppid} with starttime from /proc/<pid>/stat
-# field 22, captured while the process is known to be ours. A record is
-# signalled only when its current stat still carries the recorded
-# starttime (not a reused pid) and a ppid that is either the recorded
-# parent or this supervisor (reparenting onto the subreaper after an
-# ancestor died). The check fails closed: an unreadable or mismatched
-# identity is never signalled and counts as not owned.
-
-def read_proc(pid):
+def direct_children():
+    # Pids of this process's unreaped direct children, from the kernel's
+    # own listing for our main thread -- no scan of other processes'
+    # /proc entries. A listed pid remains our child until we reap it,
+    # so it cannot be reused between identification and kill as long as
+    # nothing reaps in between. None means identification failed.
     try:
-        text = Path(f'/proc/{pid}/stat').read_text()
+        text = Path(f'/proc/self/task/{os.getpid()}/children').read_text()
     except OSError:
         return None
-    close = text.rfind(')')
-    if close < 0:
+    try:
+        return [int(pid) for pid in text.split()]
+    except ValueError:
         return None
-    rest = text[close + 2:].split(' ')
-    try:
-        return {'state': rest[0], 'ppid': int(rest[1]),
-                'starttime': rest[19]}
-    except (IndexError, ValueError):
-        return None
-
-
-def record_status(record):
-    row = read_proc(record['pid'])
-    if row is None or row['starttime'] != record['starttime']:
-        return 'gone'
-    return 'zombie' if row['state'] == 'Z' else 'alive'
-
-
-def signal_record(record, signum):
-    row = read_proc(record['pid'])
-    if row is None or row['starttime'] != record['starttime'] or row['state'] == 'Z':
-        return False
-    if row['ppid'] not in (record['ppid'], os.getpid()):
-        return False
-    try:
-        os.kill(record['pid'], signum)
-    except (ProcessLookupError, PermissionError):
-        return False
-    return True
-
-
-def snapshot_tree(worker_record):
-    # The worker (validated against its spawn-time record) plus every
-    # direct child of this supervisor -- adopted orphans reparent here
-    # as the nearest subreaper, detached session or not -- and their
-    # descendants. A child whose starttime predates its parent is a
-    # reused pid under a dead parent's number, never a descendant.
-    try:
-        names = os.listdir('/proc')
-    except OSError:
-        return []
-    table = {}
-    for name in names:
-        if not name.isdigit():
-            continue
-        row = read_proc(int(name))
-        if row is not None:
-            table[int(name)] = row
-    me = os.getpid()
-    roots = []
-    if worker_record is not None:
-        row = table.get(worker_record['pid'])
-        if row is not None and row['starttime'] == worker_record['starttime'] \
-                and row['state'] != 'Z':
-            roots.append(worker_record)
-    for pid, row in table.items():
-        if row['ppid'] == me and not any(r['pid'] == pid for r in roots):
-            roots.append({'pid': pid, 'starttime': row['starttime'],
-                          'ppid': row['ppid']})
-    children = {}
-    for pid, row in table.items():
-        children.setdefault(row['ppid'], []).append(pid)
-    targets = {}
-
-    def walk(record):
-        targets[record['pid']] = record
-        for pid in children.get(record['pid'], []):
-            if pid in targets:
-                continue
-            row = table[pid]
-            if int(row['starttime']) < int(record['starttime']):
-                continue
-            walk({'pid': pid, 'starttime': row['starttime'],
-                  'ppid': row['ppid']})
-
-    for root in roots:
-        if root['pid'] not in targets:
-            walk(root)
-    return list(targets.values())
 
 
 def reap_any():
@@ -216,80 +137,55 @@ def reap_any():
         reaped.append(pid)
 
 
-def wait_stage(worker, worker_record, streams, failed, targets, seconds,
-               state, escalate_on_force):
-    deadline = time.monotonic() + seconds
-    known = {(r['pid'], r['starttime']): r for r in targets}
-    refreshed = time.monotonic()
+def terminate_tree(worker, streams, failed, limits, state):
+    # Bounded rounds over the CURRENT direct children only: the worker
+    # first, then whatever it orphans onto this subreaper -- including
+    # detached descendants spawned while a dying parent handles
+    # SIGTERM, which appear here as soon as their parent exits. Each
+    # round identifies direct children and signals them before any
+    # reaping; reaping happens only in the wait tick after the kills,
+    # and the next round re-identifies from scratch. SIGTERM runs for
+    # the term budget, then SIGKILL for two kill budgets (a second
+    # supervisor signal jumps straight to SIGKILL). Returns True only
+    # when the worker is reaped and ECHILD proves no child remains;
+    # anything still unproven at budget expiry fails closed.
+    term_deadline = time.monotonic() + limits['term']
+    kill_deadline = None
+    kill_rounds = 0
     while True:
-        if worker.poll() is not None:
-            reap_any()
-        targets = list(known.values())
-        if all(record_status(r) != 'alive' for r in targets):
-            return targets, True
-        if escalate_on_force and state.force_kill:
-            return targets, False
-        now = time.monotonic()
-        if now >= deadline:
-            return targets, False
-        if now - refreshed >= 0.2:
-            # Catch descendants born while their ancestors are dying.
-            for record in snapshot_tree(worker_record):
-                known[(record['pid'], record['starttime'])] = record
-            refreshed = now
-        pump(streams, 0.02, failed, deadline)
-
-
-def terminate_tree(worker, worker_record, streams, failed, limits, state):
-    # Bounded SIGTERM, then bounded SIGKILL (twice), of exactly the
-    # validated tree. Returns True only when the worker is reaped, no
-    # adopted children remain (ECHILD), and every recorded pid is gone.
-    def merge(records):
-        known = {}
-        for record in records:
-            known[(record['pid'], record['starttime'])] = record
-        return list(known.values())
-
-    targets = merge(snapshot_tree(worker_record))
-    if worker.poll() is None and worker_record is not None \
-            and record_status(worker_record) == 'alive':
-        targets = merge([*targets, worker_record])
-    for record in targets:
-        signal_record(record, signal.SIGTERM)
-    targets, dead = wait_stage(worker, worker_record, streams, failed,
-                               targets, limits['term'], state, True)
-    if not dead:
-        targets = merge([*targets, *snapshot_tree(worker_record)])
-        for record in targets:
-            if record_status(record) == 'alive':
-                signal_record(record, signal.SIGKILL)
-        targets, dead = wait_stage(worker, worker_record, streams, failed,
-                                   targets, limits['kill'], state, False)
-    if not dead:
-        targets = merge([*targets, *snapshot_tree(worker_record)])
-        for record in targets:
-            if record_status(record) == 'alive':
-                signal_record(record, signal.SIGKILL)
-        targets, dead = wait_stage(worker, worker_record, streams, failed,
-                                   targets, limits['kill'], state, False)
-    # A zombie is visible in /proc before waitpid can reap it, so keep
-    # polling until the worker is actually reaped. Only then is
-    # waitpid(-1) safe, and only ECHILD proves that we have neither
-    # living nor unreaped children -- which in turn proves no
-    # descendant survives anywhere below a child of ours.
-    deadline = time.monotonic() + max(limits['reap'], limits['kill'], 1)
-    while True:
-        if worker.poll() is not None:
+        children = direct_children()
+        if children is None:
+            return False
+        if not children and worker.poll() is not None:
             _reaped, echild = reap_any()
             if echild:
-                break
-        if time.monotonic() >= deadline:
-            return False
-        pump(streams, 0.02, failed, deadline)
-    return all(record_status(r) == 'gone' for r in targets)
+                return True
+            continue
+        now = time.monotonic()
+        if kill_deadline is None and (state.force_kill or now >= term_deadline):
+            kill_deadline = now + limits['kill']
+            kill_rounds = 0
+        elif kill_deadline is not None and now >= kill_deadline:
+            if kill_rounds:
+                return False
+            kill_rounds = 1
+            kill_deadline = now + limits['kill']
+        signum = signal.SIGTERM if kill_deadline is None else signal.SIGKILL
+        for pid in children:
+            try:
+                os.kill(pid, signum)
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                pass
+        # Reap only now, after this round's kills: the next round
+        # re-identifies direct children before signalling again.
+        if worker.poll() is not None:
+            reap_any()
+        pump(streams, 0.02, failed, kill_deadline or term_deadline)
 
 
-def drain_pipes(streams, failed, seconds, state):
+def drain_pipes(streams, failed, seconds):
     # Chromium can inherit the worker's outputs. It never holds the
     # caller's pipes: on a timeout we close these private pipes without
     # waiting for EOF, but the command has failed closed.
@@ -301,37 +197,35 @@ def drain_pipes(streams, failed, seconds, state):
     return True
 
 
-def wait_for_tree(worker, worker_record, streams, failed, limits, state,
-                  overall_deadline):
+def wait_for_tree(worker, streams, failed, limits, state, overall_deadline):
     while worker.poll() is None:
         if state.signum:
-            proven = terminate_tree(worker, worker_record, streams, failed,
-                                    limits, state)
+            proven = terminate_tree(worker, streams, failed, limits, state)
             return 'signal', proven
         if time.monotonic() >= overall_deadline:
-            proven = terminate_tree(worker, worker_record, streams, failed,
-                                    limits, state)
+            proven = terminate_tree(worker, streams, failed, limits, state)
             return 'deadline', proven
         pump(streams, 0.05, failed, overall_deadline)
 
     # poll() reaped the direct worker. Give adopted descendants a brief
     # grace to exit on their own; terminate whatever is still here.
+    # Only ECHILD proves there are neither living nor unreaped adopted
+    # children, hence no surviving descendant anywhere below them.
     grace = time.monotonic() + limits['reap']
     while True:
         _reaped, echild = reap_any()
-        if echild:
+        children = direct_children()
+        if children is not None and not children and echild:
             break
         if state.signum:
-            proven = terminate_tree(worker, worker_record, streams, failed,
-                                    limits, state)
+            proven = terminate_tree(worker, streams, failed, limits, state)
             return 'signal', proven
-        if time.monotonic() >= grace:
-            proven = terminate_tree(worker, worker_record, streams, failed,
-                                    limits, state)
+        if children is None or time.monotonic() >= grace:
+            proven = terminate_tree(worker, streams, failed, limits, state)
             return ('exit' if proven else 'survivors'), proven
         pump(streams, 0.02, failed, grace)
 
-    if not drain_pipes(streams, failed, limits['reap'], state):
+    if not drain_pipes(streams, failed, limits['reap']):
         raise RuntimeError('worker output did not close')
     return 'exit', True
 
@@ -377,19 +271,14 @@ def main():
         worker = subprocess.Popen([sys.argv[1], str(probe), *sys.argv[2:]],
                                   env=dict(os.environ, PROBE_SCRATCH=scratch),
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        row = read_proc(worker.pid)
-        worker_record = None
-        if row is not None:
-            worker_record = {'pid': worker.pid, 'starttime': row['starttime'],
-                             'ppid': row['ppid']}
         with worker.stdout, worker.stderr, selectors.DefaultSelector() as streams:
             streams.register(worker.stdout, selectors.EVENT_READ, 1)
             streams.register(worker.stderr, selectors.EVENT_READ, 2)
             outcome, proven = wait_for_tree(
-                worker, worker_record, streams, failed, limits, state,
+                worker, streams, failed, limits, state,
                 started + limits['overall'])
             if proven and outcome in ('deadline', 'signal'):
-                proven = drain_pipes(streams, failed, limits['reap'], state)
+                proven = drain_pipes(streams, failed, limits['reap'])
 
         if not proven:
             raise RuntimeError('worker descendants still present after exit')
