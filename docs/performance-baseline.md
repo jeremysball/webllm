@@ -84,3 +84,31 @@ for that measurement.
 - wllama GGUF inference: its own worker.
 - INT4 pack and verify: dedicated workers.
 - Service worker: shell, runtime and model caching.
+
+## Reading the K2 ONNX timing report
+
+Use Device diagnostics → K2 ONNX timing → Fixed benchmark with a prepared
+model. Separate the Prefill row from the subsequent Decode rows. The fixed
+prompt has 32 tokens. On the current exports the expected counts are
+
+| Graph | Prefill sessionRuns | Per decode sessionRuns |
+| --- | ---: | ---: |
+| FP16 dynamic sequence | 1 | 1 |
+| INT4 single-row blocks | 896 layers + 1 head | 28 layers + 1 head |
+
+These are counts of completed ORT session calls on successful steps.
+The browser fixture verifies the counts with simulated sessions. A session
+may dispatch several WebNN graphs or execute work outside WebNN. Use
+`calls` for observed dispatches and `callsWithDevices` for their coverage.
+Neither count proves that every operator ran on the requested device.
+
+For INT4, `layersMs` accumulates wall time in all layer loops for the row,
+including host orchestration. `headMs` covers the final projection session.
+Queued work may finish later. Use the full row's `ms` for elapsed time.
+FP16 reports `sessionMs` for its single session. Avoid treating a difference
+between these exports as an isolated measure of quantization.
+
+A chunked INT4 candidate needs a new multi-row graph, causal attention
+within each chunk, position updates and KV suffix handling. Compare logits
+and next-token IDs against the single-row path for full and partial chunks
+before comparing warm prompt times at matched capacity on actual hardware.

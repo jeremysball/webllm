@@ -197,32 +197,36 @@ async function generate(tokens, limit, onStatus, onToken, signal, preset, synthe
       signal.throwIfAborted();
       dispatches?.reset();
       const runStart = performance.now();
+      const phase = i === 0 ? 'prefill' : 'decode';
       const stage = i === 0 ? 'Prefill' : 'Decode';
       const run = { ...contextInfo, stage, pastTokens: pastLength };
       let logits;
       try {
         if (turn) {
-          for (let j = 0; j < tokens.length; j++) {
-            logits = (await counters.timed(stage === 'Prefill' ? 'prefill' : 'decode',
-              () => turn.step(tokens[j], j === tokens.length - 1, signal))).value;
-            if (stage === 'Prefill' && j < tokens.length - 1) {
-              onToken({ prompt: { total: promptLength, processed: j + 1 }, tokens: 0 });
-            }
-          }
+          const progress = phase === 'prefill' ? processed =>
+            onToken({prompt: {total: promptLength, processed}, tokens: 0}) : undefined;
+          const timeStep = counters.enabled ? async step =>
+            (await counters.timed(phase, step)).value : undefined;
+          const result = await turn.run(tokens, signal, progress, timeStep);
+          logits = result.logits;
           run.deviceCacheBytes = turn.deviceCacheBytes;
-          if(stage==='Decode') Object.assign(run, turn.cost());
+          Object.assign(run, result.cost);
         } else {
           const feeds = makeInputs(tokens, pastLength, cache);
           let next;
           try {
-            const timedRun = await counters.timed(
-              stage === 'Prefill' ? 'prefill' : 'decode', () => model.run(feeds));
-            next = timedRun.value;
-            if (timedRun.completionMs !== null) {
-              run.sessionMs = timedRun.completionMs;
-              run.submitMs = timedRun.submitMs;
-              run.waitMs = timedRun.waitMs;
+            if (counters.enabled) {
+              const timed = await counters.timed(phase, () => model.run(feeds));
+              next = timed.value;
+              run.sessionMs = timed.completionMs;
+              run.submitMs = timed.submitMs;
+              run.waitMs = timed.waitMs;
+            } else {
+              const sessionStart = performance.now();
+              next = await model.run(feeds);
+              run.sessionMs = performance.now() - sessionStart;
             }
+            run.sessionRuns = 1;
           }
           finally {
             Object.values(feeds).forEach(tensor => tensor.dispose());
