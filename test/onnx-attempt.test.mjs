@@ -40,7 +40,8 @@ test('an ONNX run after a failed Wllama run starts a clean attempt',
     await failedPrepare(chat);
     assert.equal(view().errorClass, 'QuotaExceeded');
     let during;
-    await recordONNXAttempt(chat, 'onnx-cpu', async () => {
+    await recordONNXAttempt(chat, 'onnx-cpu', async onLoaded => {
+      onLoaded();
       during = view();
     });
     assert.equal(during.errorClass, undefined);
@@ -60,7 +61,8 @@ test('ONNX does not read Saved, not loaded while generating after Wllama',
     succeededWllamaRun(chat);
     assert.equal(view().loadedModel, 'K2 Horizon 0.9B Q8');
     let during;
-    await recordONNXAttempt(chat, 'onnx-cpu', async () => {
+    await recordONNXAttempt(chat, 'onnx-cpu', async onLoaded => {
+      onLoaded();
       during = view();
     });
     assert.equal(during.phase, 'inference');
@@ -68,13 +70,26 @@ test('ONNX does not read Saved, not loaded while generating after Wllama',
     assert.equal(view().phase, 'ready');
   });
 
+test('ONNX inference timing excludes the time spent loading', async () => {
+  let now = 0;
+  const diagnostics = new RuntimeDiagnostics({ now: () => now });
+  await recordONNXAttempt(diagnostics.chat, 'onnx-cpu', async onLoaded => {
+    assert.equal(diagnostics.snapshot().owners.chat.phase, 'loading');
+    now += 750;
+    onLoaded();
+    now += 25;
+  });
+  assert.equal(diagnostics.snapshot().owners.chat.timingsMs.inference, 25);
+});
+
 test('a failed ONNX run is left to the caller to fail() and keeps its phase',
   async () => {
     const diagnostics = new RuntimeDiagnostics({ now: () => 0 });
     const chat = diagnostics.chat;
     const view = () => diagnostics.snapshot().owners.chat;
     const boom = new Error('onnx died');
-    await assert.rejects(recordONNXAttempt(chat, 'onnx-cpu', async () => {
+    await assert.rejects(recordONNXAttempt(chat, 'onnx-cpu', async onLoaded => {
+      onLoaded();
       throw boom;
     }), boom);
     chat.fail(boom);

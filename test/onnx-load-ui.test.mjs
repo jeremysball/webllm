@@ -1,18 +1,32 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import { openSettings, selectRuntime } from './helpers/settings.mjs';
 import { packedGitHubRef } from '../public/onnx-source.js';
+import { serveBrowserEntry } from './helpers/browser-entry.mjs';
+
+test('without an FP16 export neither Send nor Prepare finds a saved model', async t => {
+  const url = await serveBrowserEntry(t, {offline:false});
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium', args:['--no-sandbox']});
+  t.after(() => browser.close());
+  const page = await browser.newPage({serviceWorkers:'block'});
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'ml', {value:{createContext:async()=>({})}}));
+  await page.goto(url);
+  await page.locator('#prompt').fill('Keep this draft');
+  await page.locator('#chat-form button[type=submit]').click();
+  await page.locator('#chat-prepare-model').waitFor();
+  assert.match(await page.locator('#status').textContent(), /FP16 is not saved/);
+  await page.locator('#chat-prepare-model').click();
+  await page.locator('#retry-preparation').waitFor();
+  assert.match(await page.locator('#prepare-status').textContent(), /FP16.*unavailable/);
+  assert.equal(await page.locator('#prompt').inputValue(), 'Keep this draft');
+});
 
 test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle', {timeout:20000}, async t=>{
-  const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0'}});
-  t.after(()=>server.kill());
-  const [line]=await once(server.stdout,'data');
-  const url='http://'+String(line).match(/127\.0\.0\.1:\d+/)[0]+'/wllama/';
+  const url=await serveBrowserEntry(t,{offline:false});
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
   t.after(()=>browser.close());
   const page=await browser.newPage({serviceWorkers:'block'});
@@ -42,18 +56,24 @@ test('explicit Prepare selects only the saved INT4 provider, not the ORT bundle'
   await page.locator('#prepare-model').click();
   await page.waitForFunction(()=>document.querySelector('#prepare-status').textContent.includes('HTTP 503'));
   assert.match(await page.locator('#prepare-status').textContent(), /Checking saved INT4 files and selected source/);
-  assert.ok(await page.getByRole('button', {name:'Retry preparation'}).isVisible());
+  const retry = page.getByRole('button', {name: /^Retry .*GitHub/});
+  assert.ok(await retry.isVisible());
   assert.deepEqual(providers, [pages+'manifest.json']);
   await settings.getByLabel('Prepacked INT4 source').selectOption('https');
   await settings.getByLabel('Public HTTPS directory', {exact:false}).fill(mirror);
   await settings.getByRole('button', {name:'Save INT4 source'}).click();
   await settings.getByText('Selected source: ' + mirror).waitFor();
-  assert.ok(await page.getByRole('button', {name:'Retry preparation'}).isHidden());
+  assert.ok(await retry.isVisible());
   assert.deepEqual(providers, [pages+'manifest.json']);
+  const retryResponse = page.waitForResponse(pages+'manifest.json');
+  await retry.click();
+  await retryResponse;
+  await retry.waitFor();
+  assert.deepEqual(providers, [pages+'manifest.json', pages+'manifest.json']);
   await page.locator('#prepare-model').click();
   await page.waitForFunction(() => document.querySelector('#prepare-status')
     .textContent.includes('HTTP 503 from mirror.example'));
-  assert.deepEqual(providers, [pages+'manifest.json', mirror+'manifest.json']);
+  assert.deepEqual(providers, [pages+'manifest.json', pages+'manifest.json', mirror+'manifest.json']);
   assert.ok(!assets.some(url=>new URL(url).pathname.includes('/onnx-int4/')));
   assert.ok(assets.some(url=>/\/onnx-stage-[A-Z0-9]+\.js$/.test(url)));
   assert.ok(!assets.some(url=>/\/onnx-[A-Z0-9]+\.js$/.test(url)));

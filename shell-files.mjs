@@ -47,5 +47,6 @@ export const optionalFontFiles = [
 export const shellFiles = [
   ...['manifest.webmanifest', 'icon-192.png', 'icon-512.png']
     .map(path => [path, 'public/' + path]),
-  ...[...readingFontFiles, ...offhandFontFiles].map(([path, [source]]) => [path, source]),
+  ...[...readingFontFiles, ...offhandFontFiles]
+    .map(([path, [source]]) => [path, source]),
 ];

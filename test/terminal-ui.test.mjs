@@ -26,15 +26,17 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
           return { fixture: true };
         }`}));
       builder.onLoad({filter:/^wllama$/,namespace:'fixture'}, () => ({contents:
-        `export class Wllama {
+        `export class ModelManager {
+          async getModels() { return window.savedModel ? [window.savedModel] : []; }
+          async downloadModel({url}) {
+            window.requestedGGUF = url;
+            return window.savedModel = {url, size:666184064, loraUrls:[], files:[],
+              validate:()=>'valid'};
+          }
+        }
+        export class Wllama {
           constructor() { window.modelInstances++; }
-          modelManager = {
-            getModels: async () => [],
-            getModelOrDownload: async ({url}) => {
-              window.requestedGGUF = url;
-              return {url, size: 666184064, validate: () => 'valid'};
-            },
-          };
+          modelManager = new ModelManager();
           loadModel() {
             return new Promise((resolve, reject) => {
               window.finishLoad = resolve;
@@ -140,15 +142,15 @@ test('browser terminal emits keyboard input, decodes guest ANSI, fits and closes
     await page.waitForFunction(word =>
       document.querySelector('.xterm-rows').textContent.includes(word),
     outcome);
-    if (outcome === 'cancel') await page.locator('#terminal-cancel').click();
+    if (outcome === 'cancel') await page.locator('#stop-preparing').click();
     await page.evaluate(mode => {
       if (mode === 'fail') window.failLoad();
       else window.finishLoad();
       delete window.finishLoad;
     }, outcome);
     await page.getByText({
-      cancel: 'Model preparation canceled.',
-      fail: 'OMP unavailable: fixture load failed',
+      cancel: 'Stopped.',
+      fail: 'Could not finish: Attaching K2 Q4 to the Terminal runtime. fixture load failed',
       ready: 'K2 Q4 is ready for OMP.',
     }[outcome], {exact: true}).waitFor();
     assert.equal((await runtimeValues(page)).model, 'k2-onnx');

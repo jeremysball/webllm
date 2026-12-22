@@ -125,7 +125,10 @@ export async function stageONNXFiles(source, files, onProgress, signal, preparat
     if (source.local) {
       for (const { path, bytes } of missing) {
         const file = source.local.get(path);
-        if (!file) throw new Error(`Missing ${path}. Select the unpacked K2 FP16 ONNX folder containing model.onnx, then prepare or send again.`);
+        if (!file) {
+          throw new Error(`Missing ${path}. Select the unpacked FP16 ONNX ` +
+            'folder containing model.onnx, then prepare again.');
+        }
         if (file.size !== bytes) throw new Error(`${path} does not match this K2 FP16 ONNX export (${bytes.toLocaleString()} bytes required).`);
       }
     }

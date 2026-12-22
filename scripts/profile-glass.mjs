@@ -21,6 +21,12 @@ await p.locator('#prompt').fill(
 await p.waitForTimeout(140)
 assert.notEqual(await pixels(),idle)
 if(live){
+  await p.locator('#model-switch').click()
+  await p.locator('#prepare-model').click()
+  await p.locator('#prepare-status:is([data-receipt=done],[data-error])').waitFor({timeout:240000})
+  assert.equal(await p.locator('#prepare-status').getAttribute('data-receipt'),'done',
+    await p.locator('#prepare-status').textContent())
+  await p.keyboard.press('Escape')
   await p.getByRole('button',{name:'Send',exact:true}).click()
   await p.locator('#model-activity[data-phase=generating]').waitFor({timeout:240000})
 }else{

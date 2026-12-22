@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {build} from 'esbuild';
-import {onnxCacheKey, packedGitHubRef} from '../public/onnx-source.js';
 import {PreparationRun} from '../public/components/model-preparation.ts';
+import {packedGitHubRef} from '../public/onnx-source.js';
 
 const version = 'k2-horizon-09b-int4-v1';
 const github = 'https://raw.githubusercontent.com/jeremysball/webllm-int4-assets/' +
@@ -52,7 +52,8 @@ const {outputFiles: [bundle]} = await build({
   stdin: {resolveDir: process.cwd(), contents: `
     export {prepareONNX} from './public/onnx-stage.js';
     export {generateONNX} from './public/onnx.js';
-    export {selectedONNXSource} from './public/onnx-source.js';
+    export {captureONNXPreparationSource} from './public/onnx-prepare-source.js';
+    export {selectedONNXSource, onnxCacheKey} from './public/onnx-source.js';
     import {hasSavedInt4Pack} from './public/components/int4-pack-cache.ts';
     import {onnxCacheKey} from './public/onnx-source.js';
     export const checkPack = () => hasSavedInt4Pack(onnxCacheKey);
@@ -158,11 +159,12 @@ const signal = new AbortController().signal;
 const newRun = () => new PreparationRun({
   model: 'Fixture ONNX', runtime: 'WebNN (request NPU)', source: 'Test source',
 }, 'Opening model preparation');
-async function prepare(runtime, run = newRun()) {
-  await runtime.prepareONNX(run, signal, id);
+async function prepare(runtime, run = newRun(), model = id) {
+  await runtime.prepareONNX(run, signal, model,
+    runtime.captureONNXPreparationSource(model));
   return run.read(true);
 }
-const send = runtime => runtime.generateONNX([], ignore, ignore, ignore, signal, id);
+const send = runtime => runtime.generateONNX([], ignore, ignore, signal, id);
 
 test('startup and unprepared INT4 Send do not contact the approved mirror', async t => {
   const env = environment(t, {preference: mirror, provider: mirror});
@@ -170,7 +172,7 @@ test('startup and unprepared INT4 Send do not contact the approved mirror', asyn
   const runtime = await import(moduleURL);
   assert.equal(runtime.selectedONNXSource().id, 'public');
   assert.equal(await runtime.checkPack(), false);
-  await assert.rejects(send(runtime), /INT4 files are missing/);
+  await assert.rejects(send(runtime), {name: 'ModelNotPreparedError'});
   assert.deepEqual(env.requests, []);
   assert.equal(env.entries.size, 0);
 });
@@ -224,7 +226,7 @@ for (const [name, corrupt, pattern] of [
     assert.ok(env.requests.every(url => url.startsWith(mirror)));
     assert.equal(await runtime.checkPack(), false);
     env.requests.length = 0;
-    await assert.rejects(send(runtime), /INT4 files are missing/);
+    await assert.rejects(send(runtime), {name: 'ModelNotPreparedError'});
     assert.deepEqual(env.requests, []);
   });
 }
@@ -248,7 +250,7 @@ test('Drive and local imports still use the existing unpacked folder', async t =
       env.denyNetwork();
       const runtime = await import(moduleURL + '#' + mode);
       const run = newRun();
-      await runtime.prepareONNX(run, signal, 'k2-onnx');
+      await prepare(runtime, run, 'k2-onnx');
       const {origin, measures, transfer} = run.read(true);
       const bytes = modelFiles.reduce((sum, file) => sum + file.bytes, 0);
       assert.equal(origin, 'Local folder');
@@ -257,7 +259,7 @@ test('Drive and local imports still use the existing unpacked folder', async t =
       assert.deepEqual(transfer, {loaded: bytes, total: bytes});
       assert.equal(measures.has('Checkpoint bytes SHA-256 checked'), false);
       const again = newRun();
-      await runtime.prepareONNX(again, signal, 'k2-onnx');
+      await prepare(runtime, again, 'k2-onnx');
       assert.match(again.read(true).origin, /Complete model found in the browser cache/);
       assert.equal(again.read(true).transfer, undefined);
       assert.deepEqual(env.requests, []);
@@ -276,11 +278,11 @@ test('FP16 Prepare counts only checkpoint blocks that pass SHA-256', async t => 
       const env = environment(t, {checkpointBody});
       const runtime = await import(moduleURL);
       for (const file of modelFiles.slice(1)) {
-        env.entries.set(onnxCacheKey('public', file).href,
+        env.entries.set(runtime.onnxCacheKey('public', file).href,
           new Response(bodies.get(file.path)));
       }
       const run = newRun();
-      const action = runtime.prepareONNX(run, signal, 'k2-onnx');
+      const action = prepare(runtime, run, 'k2-onnx');
       const complete = checkpointBody.length === checkpoint.length;
       if (complete) await action;
       else await assert.rejects(action, /ended early/);

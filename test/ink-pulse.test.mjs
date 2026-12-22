@@ -1,34 +1,37 @@
 import { models } from "../public/model-catalog.js";
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { test } from 'node:test';
 import { writeFile } from 'node:fs/promises';
-import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
-import { openSettings } from './helpers/settings.mjs';
+import { closeSettings, openSettings, selectRuntime } from './helpers/settings.mjs';
+import { serveBrowserEntry } from './helpers/browser-entry.mjs';
 
-test('measured transfer and receipt, reduced motion and native backend picker', {timeout:30000}, async t=>{
- const app=await build({entryPoints:['public/app.js'],bundle:true,write:false,format:'esm',
- define:{__LINUX_WORKER_URL__:'"/fixture"',__ONNX_FILES__:'[]',__INT4_PACK_WORKER_URL__:'"/fixture"'},
+test('measured transfer, receipt and cancellation respect reduced motion', {timeout:30000}, async t=>{
+ const total=models.find(e=>e.id==="0.9B/1B-Q4_K_M").bytes;
+ const origin=await serveBrowserEntry(t,{offline:false,
  plugins:[{name:'fixture-model',setup(b){
  b.onResolve({filter:/^@wllama\/wllama$/},()=>({path:'model',namespace:'fixture'}));
  b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`
- export class Wllama {
- modelManager={getModels:async()=>[],downloadModel:async({},{signal,progressCallback})=>{
+ const saved=[];
+ window.clearFixtureCache=()=>{ saved.length=0; };
+ export class ModelManager {
+ async getModels(){return saved;}
+ async downloadModel({url},{signal,progressCallback}){
   window.fixtureProgress=(loaded,total)=>progressCallback({loaded,total});
   return await new Promise((resolve,reject)=>{
-   window.fixtureDone=()=>resolve({files:[{size:23}],size:23,validate:()=> 'valid'});
+   window.fixtureDone=()=>{
+    const model={url,files:[],loraUrls:[],size:${total},validate:()=> 'valid'};
+    saved.push(model);
+    resolve(model);
+   };
    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
   });
- }};
+ }}
+ export class Wllama {
+ modelManager=new ModelManager();
  async loadModel(){throw new Error('should not load in preparation')}
  }`}));
  }}]});
- const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0'}});
- t.after(()=>server.kill());
- const [line]=await once(server.stdout,'data');
- const origin='http://'+String(line).match(/127\.0\.0\.1:\d+/)[0]+'/wllama/';
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  t.after(()=>browser.close());
  const read=page=>page.evaluate(()=>{const rail=document.querySelector('#prepare-feedback .transfer-ink');return {
@@ -39,30 +42,14 @@ test('measured transfer and receipt, reduced motion and native backend picker', 
    text:document.querySelector('#prepare-status').textContent
  };});
  const log=[];
- const total=models.find(e=>e.id==="0.9B/1B-Q4_K_M").bytes;
  for(const [width,motion,paper] of [[1280,'no-preference',false],[390,'reduce',true]]) {
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width,height:width===390?844:900},reducedMotion:motion});
   const cap=async label=>{if(process.env.CAPTURE_DIR)await page.screenshot({path:process.env.CAPTURE_DIR+'/'+width+'-'+label+'.png',fullPage:true});};
-  await page.route('**/assets/app-*.js',r=>r.fulfill({contentType:'text/javascript',body:app.outputFiles[0].text}));
   await page.goto(origin);
   if(paper) await page.getByRole('button',{name:'Paper theme'}).click();
   await openSettings(page);
   await cap('before');
-  const backend=page.locator('#backend');
-  if(await page.evaluate(()=>CSS.supports('appearance','base-select')&&CSS.supports('selector(::picker(select))'))){
-   await backend.focus();
-   await page.keyboard.press('Space');
-   await page.waitForFunction(()=>document.querySelector('#backend').matches(':open'));
-   const selected=await backend.locator('option:checked').evaluate(e=>getComputedStyle(e).backgroundImage);
-   assert.match(selected,/linear-gradient/);
-   const focus=await backend.locator('option:focus-visible').evaluate(e=>({width:getComputedStyle(e).outlineWidth,color:getComputedStyle(e).outlineColor,text:getComputedStyle(e).color}));
-   assert.deepEqual(focus,{width:'1px',color:focus.text,text:focus.text});
-   await cap('backend-open');
-   await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
-   await page.waitForFunction(()=>!document.querySelector('#backend').matches(':open'));
-   assert.equal(await backend.inputValue(),'gpu');
-   await backend.selectOption('cpu');
-  }
+  await selectRuntime(page,{model:'0.9B/1B-Q4_K_M',backend:'cpu'});
   await page.locator('#prepare-model').click();
   await page.waitForFunction(()=>!!window.fixtureProgress);
   assert.equal(await page.locator('#prepare-feedback #prepare-status[role=status]').count(),1);
@@ -92,6 +79,7 @@ test('measured transfer and receipt, reduced motion and native backend picker', 
   const animation=await page.locator('#prepare-status').evaluate(e=>getComputedStyle(e,'::before').animationName);
   assert.equal(animation,motion==='reduce'?'none':'receipt-strike');
   await cap('complete');
+  await page.evaluate(()=>window.clearFixtureCache());
   await page.locator('#prepare-model').click();
   await page.waitForFunction(()=>document.querySelector('#prepare-status').textContent.includes('Downloading'));
   await page.waitForFunction(()=>document.querySelector('#stop-preparing').checkVisibility());
@@ -100,6 +88,21 @@ test('measured transfer and receipt, reduced motion and native backend picker', 
   assert.equal((await read(page)).receipt,null);
   assert.equal(await page.locator('#prepare-feedback .transfer-meter').isHidden(),true);
   log.push({width,motion,first,settled,animation,cancelled:await read(page)});
+  await closeSettings(page);
+  await page.locator('#prompt').fill('Preserve this draft');
+  await page.locator('#chat-form button[type=submit]').click();
+  await page.locator('#chat-prepare-model').click();
+  await page.locator('#stop-preparing').click();
+  await page.locator('#retry-preparation').waitFor();
+  await page.locator('#terminal-tab').click();
+  await openSettings(page);
+  await page.locator('#retry-preparation').click();
+  await page.locator('#stop-preparing').waitFor();
+  await closeSettings(page);
+  assert.ok(await page.locator('#terminal-panel').isVisible());
+  assert.ok(await page.locator('#prepare-feedback-home #stop-preparing').isVisible());
+  await page.locator('#stop-preparing').click();
+  await page.locator('#retry-preparation').waitFor();
   await page.close();
  }
  if(process.env.CAPTURE_DIR)await writeFile(process.env.CAPTURE_DIR+'/timeline.json',JSON.stringify(log,null,2));

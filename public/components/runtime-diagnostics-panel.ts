@@ -1,6 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import '@awesome.me/webawesome/dist/components/button/button.js';
 import {
   copyDiagnostics, owners, refreshQuota,
 } from './runtime-diagnostics.js';

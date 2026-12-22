@@ -10,7 +10,8 @@ const catalogSizes = Object.fromEntries(
   models.map(entry => [entry.url, entry.bytes]));
 
 const javascript = 'text/javascript; charset=utf-8';
-const inputs = ['app.js', 'pwa.ts', 'photo.js', 'npu.js'];
+const inputs = ['app.js', 'pwa.ts', 'photo.js', 'npu.js']
+  .map(input => 'public/' + input);
 const release = 'f'.repeat(64);
 const digest = body => createHash('sha256').update(body).digest('hex');
 const read = (path, encoding) => readFile(new URL('../../' + path, import.meta.url), encoding);
@@ -22,15 +23,13 @@ export const streamingModel = {
       path: 'wllama', namespace: 'streaming-model',
     }));
     builder.onLoad({ filter: /.*/, namespace: 'streaming-model' }, () => ({
-      contents: `export class Wllama {
-        modelManager = {
-          getModels: async () => [],
-          getModelOrDownload: async () => ({}),
-          downloadModel: async ({url}) => ({
-            url, size: ${JSON.stringify(catalogSizes)}[url] ?? 0,
-            validate: () => 'valid', files: [],
-          }),
-        };
+      contents: `const saved = Object.entries(${JSON.stringify(catalogSizes)})
+        .map(([url, size]) => ({url, size, validate: () => 'valid', files: [], loraUrls: []}));
+      export class ModelManager {
+        async getModels() { return saved; }
+      }
+      export class Wllama {
+        modelManager = new ModelManager();
         async loadModel() {}
         async exit() {}
         getChatTemplate() { return 'fixture'; }
@@ -46,8 +45,8 @@ export async function serveBrowserEntry(t, {
   const [bundle, ui, template, foundations, terminalCSS, worker, offhand, press] =
     await Promise.all([
       build({
-        entryPoints: inputs.map(input => 'public/' + input),
-        outdir: 'browser-entry', entryNames: '[name]-[hash]', bundle: true,
+        entryPoints: inputs, metafile: true,
+        outdir: 'browser-entry', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', bundle: true,
         splitting: true, format: 'esm', write: false, logLevel: 'silent',
         define: {
           __ONNX_FILES__: '[]', __INT4_PACK_WORKER_URL__: '"fixture-worker"',
@@ -76,13 +75,14 @@ export async function serveBrowserEntry(t, {
     .replace('../specimens/register-press/RegisterPress-Regular.woff2',
       'data:font/woff2;base64,' + press.toString('base64'));
   const files = new Map();
-  const scripts = [];
+  const scripts = Object.entries(bundle.metafile.outputs)
+    .filter(([, output]) => inputs.includes(output.entryPoint))
+    .map(([path]) => path)
+    .concat(ui.outputFiles.map(({path}) => path))
+    .map(path => `<script type="module" src="./assets/${basename(path)}"></script>`);
   for (const { path, contents } of [...bundle.outputFiles, ...ui.outputFiles]) {
     const name = basename(path);
     files.set('assets/' + name, [contents, javascript]);
-    if (!name.startsWith('chunk-')) {
-      scripts.push(`<script type="module" src="./assets/${name}"></script>`);
-    }
   }
   for (const [path, type] of [
     ['manifest.webmanifest', 'application/manifest+json'],

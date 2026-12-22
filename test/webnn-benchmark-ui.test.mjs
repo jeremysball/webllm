@@ -171,11 +171,17 @@ test('FP16 and INT4 diagnostics close network after preflight with a caught posi
        await page.locator('#prompt').fill('Synthetic test prompt');
        await page.locator('#chat-form button[type=submit]').click();
        if(variant==='ordinary-incomplete'){
-         await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Choose Prepare model'));
+         await page.locator('#chat-prepare-model').waitFor();
+         assert.equal(await page.locator('#status').textContent(),
+           'INT4 is not saved for this selection. Prepare the model first.');
+         assert.equal(await page.locator('#prompt').inputValue(),'Synthetic test prompt');
+         assert.equal(await page.locator('#conversation .message--user').count(),0);
          assert.deepEqual(await page.evaluate(()=>[fixture.steps,fixture.contexts]),[0,0]);
        } else {
          await page.waitForFunction(()=>!document.querySelector('#chat-form button[type=submit]').disabled);
          assert.match(await page.locator('#conversation').textContent(),/fixture answer/, await page.locator('#status').textContent());
+         assert.equal(await page.locator('#conversation .message--user').count(),1);
+         assert.equal(await page.locator('#prompt').inputValue(),'');
          assert.equal(await page.evaluate(()=>fixture.heads),2);
          if (int4) {
            const chunks = variant === 'ordinary-packed' ? 2 : 3;

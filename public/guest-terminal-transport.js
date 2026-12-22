@@ -24,44 +24,85 @@ async function terminalLayer(layer) {
  ])]);
 }
 
+// One fixed sentence per failure. Never pass through exception text, prompts
+// or paths, and never fabricate tool calls.
+const failureReplies = {
+ MissingEngine: 'OMP error: no browser K2 model is loaded. Prepare K2 Q4 ' +
+  'under Optional OMP model, then retry. No model answer was returned.',
+ RequestFailed: 'OMP error: the browser K2 request failed or was rejected. ' +
+  'No model answer was returned.',
+ ResponseTooLarge: 'OMP error: the K2 response was too large to deliver to ' +
+  'the terminal. No model answer was returned.',
+};
+
+function failureBytes(failure) {
+ const content = failureReplies[failure] ?? failureReplies.RequestFailed;
+ const chunks = [
+  {delta: {role: 'assistant', content}, finish_reason: null},
+  {delta: {}, finish_reason: 'stop'},
+ ].map(choice => ({
+  id: 'omp-error', object: 'chat.completion.chunk', created: 0, model: 'k2',
+  choices: [{index: 0, ...choice}],
+ }));
+ return encoder.encode(chunks.map(chunk =>
+  `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n');
+}
+
+// Lets the diagnostics see when the bridge hands a request to the model.
+function observedModel(model, recorder) {
+ if (!recorder) return model;
+ return {createChatCompletion: async (...args) => {
+  recorder.inferenceStarted();
+  try { return await model.createChatCompletion(...args); }
+  finally { recorder.inferenceFinished(); }
+ }};
+}
+
 // The bundled guest reads a byte count followed by OpenAI SSE, including
-// for diagnostics. Never pass through exception text or fabricate tool calls.
+// for diagnostics. A missing engine, a failed request and an oversize
+// response get different sentences and different sanitized classes.
 export function terminalResponder(getModel, paths, options, send) {
  let previous, bridge;
+ const recorder = options.diagnostics;
  return async req => {
-  let bytes;
+  let bytes, failure, began = false;
   try {
    const model = getModel?.();
-   if (!model) throw new Error('No model');
-   if (previous !== model || !bridge) {
-    bridge = createOMPReadBridge(model, paths, options);
-    previous = model;
+   if (model || !recorder?.preparationActive) {
+    recorder?.beginRequest();
+    began = true;
    }
-   bytes = await bridge(req);
-   if (bytes.length > stageBytes) throw new Error('Response too large');
+   if (!model) failure = 'MissingEngine';
+   else {
+    if (previous !== model || !bridge) {
+     bridge = createOMPReadBridge(observedModel(model, recorder), paths,
+      options);
+     previous = model;
+    }
+    bytes = await bridge(req);
+    if (bytes.length > stageBytes) failure = 'ResponseTooLarge';
+   }
   } catch {
+   if (!began) recorder?.beginRequest();
+   failure = options.signal.aborted ? 'AbortError' : 'RequestFailed';
+  }
+  if (failure) {
    bridge = undefined;
-   const content = 'OMP error: K2 unavailable or request rejected. ' +
-    'Check Optional OMP model. No model answer was returned.';
-   const chunks = [
-    {delta: {role: 'assistant', content}, finish_reason: null},
-    {delta: {}, finish_reason: 'stop'},
-   ].map(choice => ({
-    id: 'omp-error', object: 'chat.completion.chunk', created: 0, model: 'k2',
-    choices: [{index: 0, ...choice}],
-   }));
-   bytes = encoder.encode(chunks.map(chunk =>
-    `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n');
+   if (failure !== 'MissingEngine' || !recorder?.preparationActive) {
+    recorder?.failWith(failure);
+   }
+   bytes = failureBytes(failure);
   }
   options.signal.throwIfAborted();
   send(encoder.encode(bytes.length + '\n'));
   send(bytes);
+  if (!failure) recorder?.delivered();
  };
 }
 
 export async function openGuestTerminal({
  directory, getModel, assets, signal, onData, onState=()=>{},
- onBoot=()=>{}, progress=()=>{},
+ onBoot=()=>{}, progress=()=>{}, diagnostics,
 }) {
  if (typeof onData !== 'function') throw new Error('Missing output handler.');
  const local=new AbortController();
@@ -123,7 +164,7 @@ export async function openGuestTerminal({
   onState({phase:'booting',message:'Starting Linux…'});
   const send = (port, bytes) => worker.postMessage({port, bytes}, [bytes.buffer]);
   const respond = terminalResponder(getModel, snapshot.allowedPaths,
-   {signal: binding, progress}, bytes => send(1, bytes));
+   {signal: binding, progress, diagnostics}, bytes => send(1, bytes));
   const source = new Blob([
     `import {V86} from ${JSON.stringify(moduleUrl)};\n`, __TERMINAL_WORKER__,
   ], {type:'text/javascript'});

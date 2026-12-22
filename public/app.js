@@ -2,7 +2,7 @@ import './cold-press.mjs';
 import {attachActivity} from './activity.js';
 import { createWebNNReport } from './webnn-benchmark-report.js';
 import { completeChat, trackGeneration } from './generation.js';
-import { Wllama } from '@wllama/wllama';
+import { ModelManager, Wllama } from '@wllama/wllama';
 import { renderMessage, renderThinking } from './transcript.js';
 import { models, modelSize } from './model-catalog.js';
 import {bindWorkspace} from './components/workspace.ts';
@@ -33,6 +33,7 @@ import {
 import { isProjectEntry, projectExclusions } from './components/project-entry.ts';
 import { paintCheckpoint } from './ui-checkpoint.js';
 import { bindONNXSourceControls, onnxCacheKey } from './onnx-source.js';
+import { captureONNXPreparationSource } from './onnx-prepare-source.js';
 import { hasSavedInt4Pack } from './components/int4-pack-cache.ts';
 import { preparationSource } from './components/model-receipt.ts';
 import {formatFP16KVProgress} from './components/webnn-pair-progress.ts';
@@ -42,9 +43,13 @@ import {
 } from './components/webnn-diagnostic-recovery.ts';
 import {bindModelPreparation} from './components/model-prepare-controls.ts';
 import {
-  acquireGGUF, getModelOrDownloadLocked, prepareGGUF,
+  findPreparedGGUF, prepareGGUF, readSavedGGUF,
 } from './components/prepare-gguf.ts';
+import { ModelNotPreparedError } from './components/model-not-prepared.ts';
 import './components/model-prepare-details.ts';
+import { RuntimeDiagnostics, readableFailure } from './components/runtime-diagnostics.ts';
+import { recordONNXAttempt } from './components/onnx-attempt.ts';
+import './components/runtime-diagnostics-panel.ts';
 import './components/omp-session/trust-notice.ts';
 import {ompK2LoadOptions} from './components/omp-provider/k2.ts';
 import {loadTerminalBootAssets, terminalInstalled}
@@ -82,6 +87,8 @@ const modelGlass = attachActivity(lens);
 const rateLabel = document.querySelector('#model-rate');
 const progress = document.querySelector('#download-progress');
 const button = form.querySelector('button[type="submit"]');
+const chatPrepare = document.querySelector('#chat-prepare-model');
+let chatMiss;
 const terminalTab = document.querySelector('#terminal-tab');
 const terminalPanel = document.querySelector('#terminal-panel');
 const ompTrust = document.querySelector('#terminal-omp-trust');
@@ -97,10 +104,7 @@ const terminalStart = document.querySelector('#terminal-start');
 const terminalInstall = document.querySelector('#terminal-packages-settings');
 const terminalInference = document.querySelector('#terminal-inference');
 const terminalPrepare = document.querySelector('#terminal-prepare');
-const terminalCancel = document.querySelector('#terminal-cancel');
 const terminalDevice = document.querySelector('#terminal-device');
-const modelStatus = document.querySelector('#terminal-model-status');
-const terminalModelTransfer = document.querySelector("#terminal-model-transfer");
 let packageState = 'checking', packageCheck = 0;
 let ompModel, modelController;
 const terminalFeedback = document.querySelector('#terminal-feedback');
@@ -155,10 +159,26 @@ for (const input of [generationTemperature, generationTopP,
   });
 }
 const terminalModelId = '0.9B/1B-Q4_K_M';
+const terminalModel = models.find(candidate => candidate.id === terminalModelId);
+const runtimeDiagnostics = new RuntimeDiagnostics({
+  build: document.querySelector('meta[name="offline-release"]')?.content,
+});
+for (const panel of document.querySelectorAll('webllm-runtime-diagnostics')) {
+  panel.diagnostics = runtimeDiagnostics;
+}
+for (const settings of document.querySelectorAll('webllm-terminal-packages')) {
+  settings.diagnostics = runtimeDiagnostics;
+}
+runtimeDiagnostics.omp.notPrepared(terminalModel.name);
+Promise.resolve().then(() => readSavedGGUF(new ModelManager(),
+  models.filter(({ url }) => url), runtimeDiagnostics.chat))
+  .catch(error => { reportError(error); });
 const terminalStop = document.querySelector('#terminal-stop');
 const terminalClear = document.querySelector('#terminal-clear');
 const terminalHost = document.querySelector('#terminal-screen');
 const terminalProject = document.querySelector('#terminal-project');
+/** @typedef {import('./components/model-prepare-controls.ts').
+ *   PreparationIntent} PreparationIntent */
 let terminalVisible = false, terminalSession, terminalScreen, terminalController, terminalBoot;
 const terminalAvailability = document.querySelector('#terminal-availability');
 const browserOmpWorkerVersion =
@@ -166,7 +186,7 @@ const browserOmpWorkerVersion =
     __BROWSER_OMP_WORKER_VERSION__;
 const folderPickerSupported = window.isSecureContext &&
   typeof window.showDirectoryPicker === 'function';
-const browserOmpSupported = folderPickerSupported && crossOriginIsolated &&
+const browserOmpSupported = folderPickerSupported && globalThis.crossOriginIsolated &&
   navigator.serviceWorker && WebAssembly.validate(
     Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 5, 3, 1, 4, 0)) &&
   Boolean(browserOmpWorkerVersion);
@@ -188,7 +208,7 @@ const emptyChat = document.querySelector('#empty-chat');
 const storageKey = 'k2-horizon-chat-v1';
 const metrics = document.querySelector('#generation-metrics');
 const activity = document.querySelector('#generation-activity');
-let tracking;
+let tracking, terminalTracking;
 let request;
 let stopPairedBenchmark;
 let projectDirectory;
@@ -255,13 +275,14 @@ newChat.addEventListener('click', () => {
   output.textContent = '';
   persistChat();
   placeFeedback(chatFeedback);
+  hideChatMiss();
   setStatus('');
   metrics.textContent = rateLabel.textContent = '';
   activity.hidden = true;
 });
 
 terminalProject.addEventListener('click', async () => {
-  if (request || openingFolder || terminalProject.hidden) return;
+  if (request || openingFolder || terminalController || terminalProject.hidden) return;
   openingFolder = true;
   updateTerminalEligibility();
   try {
@@ -297,7 +318,7 @@ function setStatus(message, error = false, receipt) {
   status.toggleAttribute('data-error', error);
   status.textContent = message;
 
-  tracking?.phase(message);
+  (terminalVisible ? terminalTracking : tracking)?.phase(message);
 }
 
 // Two frame callbacks leave a paint opportunity between the status change and
@@ -316,8 +337,6 @@ function renderDownload(label, bar, action, { loaded = 0, total = 0 }) {
   if (label.textContent !== text) label.textContent = text;
 }
 function showDownload(event, action) {
-  if (request?.signal.aborted) return;
-  modelGlass.transfer(event);
   const rail = progress.parentElement;
   const previous = !progress.hidden && progress.hasAttribute('value') ? progress.value : null;
   delete status.dataset.receipt;
@@ -333,7 +352,7 @@ function onModelStatus(message) {
 }
 
 function showGuestProgress(detail) {
-  tracking?.record(detail.kind, detail.label, detail.value);
+  terminalTracking?.record(detail.kind, detail.label, detail.value);
   if (detail.kind === 'phase') {
     status.textContent = detail.label;
     delete status.dataset.receipt;
@@ -347,6 +366,13 @@ function showGuestProgress(detail) {
 }
 function generationProgress(data) {
   if (request?.signal.aborted) return;
+  if (!isONNX(runtime.backend)) {
+    runtimeDiagnostics.chat.observeGeneration({
+      prompt: data.prompt !== undefined,
+      tokens: typeof data.tokens === 'number' ? data.tokens : undefined,
+      visible: typeof data.text === 'string' && data.text.length > 0,
+    });
+  }
   modelGlass.update(data);
   tracking?.update(data);
   if (data.phase && status.textContent !== data.phase) status.textContent = data.phase;
@@ -380,6 +406,13 @@ function selectedModelSource(entry, mode) {
 }
 runtimePicker.catalog = models;
 runtimePicker.capabilities = browserCapabilities;
+
+function hideChatMiss() {
+  chatPrepare.hidden = true;
+  if (chatMiss && feedback.parentElement === chatFeedback &&
+      status.textContent === chatMiss) setStatus('');
+  chatMiss = undefined;
+}
 
 let savedPreference = null;
 try { savedPreference = localStorage.getItem(modelPreferenceKey); } catch {}
@@ -474,8 +507,8 @@ function updateTerminalEligibility() {
   terminalInstall.hidden = view.installHidden;
   terminalInference.hidden = terminalProject.hidden = projectSummary.hidden =
     view.inferenceHidden;
-  terminalModes.disabled = view.modesDisabled;
-  terminalProject.disabled = view.projectDisabled;
+  terminalModes.disabled = view.modesDisabled || Boolean(terminalController);
+  terminalProject.disabled = view.projectDisabled || Boolean(terminalController);
   terminalStart.disabled = view.startDisabled;
   terminalPrepare.disabled = terminalDevice.disabled =
     view.prepareDisabled;
@@ -514,6 +547,7 @@ function updateBackend(selection, changed) {
   if (update.preference !== undefined) {
     runtimeFallback.hidden = true;
     preparation.clear();
+    hideChatMiss();
     try { localStorage.setItem(modelPreferenceKey, update.preference); } catch {}
   }
 }
@@ -527,12 +561,8 @@ updateBackend(restored.selection);
 runtimeFallback.textContent = restored.notice;
 runtimeFallback.hidden = restored.notice === null;
 
-function draftText() {
-  return prompt.value.trim();
-}
-
 function syncFacet() {
-  const ready = !button.disabled && !terminalVisible && draftText();
+  const ready = !button.disabled && !terminalVisible && prompt.value.trim();
   press.dataset.facet = ready ? 'ember' : 'silver';
 }
 prompt.addEventListener('input', syncFacet);
@@ -540,33 +570,75 @@ window.addEventListener('pageshow', syncFacet);
 syncFacet();
 
 function setModelBusy(busy) {
-  runtimePicker.disabled = button.disabled = newChat.disabled = busy;
-  terminalTab.disabled = busy;
+  const terminalOpen = Boolean(terminalController);
+  runtimePicker.disabled = busy || terminalOpen;
+  button.disabled = newChat.disabled = busy;
+  terminalTab.disabled = busy || terminalOpen;
+  onnxSourcePanel.inert = int4SourcePanel.inert = busy;
+  stop.disabled = !request || stop.hidden;
+  preparation.setBusy(busy, terminalOpen);
   updateTerminalEligibility();
-  onnxSourcePanel.inert = busy;
-  press.toggleAttribute('busy', busy);
+  press.toggleAttribute('busy', busy && !stop.hidden);
   press.removeAttribute('stopping');
   syncFacet();
-  stop.disabled = !busy;
-  preparation.setBusy(busy);
 }
 
 function modelFailure(error, signal) {
-  setStatus(signal.aborted ? 'Stopped.' : error.message || String(error), !signal.aborted);
+  setStatus(signal.aborted ? 'Stopped.' : readableFailure(error), !signal.aborted);
 }
 
-async function cacheGGUF(instance, entry, signal) {
-  await showModelPhase('Checking model cache…', signal);
+/** @returns {Extract<PreparationIntent, {surface: 'settings' | 'chat'}>['prepare']} */
+function prepareGGUFTarget(entry, device, recorder) {
+  return async (run, signal) => {
+    recorder.backend({ selected: device });
+    await prepareGGUF(new ModelManager(), entry.url, signal, run, recorder,
+      { expectedBytes: entry.bytes,
+        engineLoaded: recorder === runtimeDiagnostics.chat &&
+          Boolean(loadedModel) });
+    recorder.cached(entry.name);
+  };
+}
+
+/** @param {'settings' | 'chat'} surface @returns {PreparationIntent} */
+function selectedPreparation(surface) {
+  const { model: entry, backend: device } = runtime;
+  const selection = {
+    surface, model: entry.name, runtime: runtimeBackendName(device),
+    source: selectedModelSource(entry, onnxSourceMode.value),
+  };
+  if (!isONNX(device)) return {
+    ...selection,
+    initial: 'Checking saved GGUF files',
+    prepare: prepareGGUFTarget(entry, device, runtimeDiagnostics.chat),
+  };
+
+  const id = entry.id;
+  let source, sourceError;
   try {
-    return await acquireGGUF(instance.modelManager, entry, signal, loaded => {
-      if (loaded < entry.bytes) showDownload({ loaded, total: entry.bytes });
-    });
+    source = captureONNXPreparationSource(id);
   } catch (error) {
-    if (error instanceof TypeError && !signal.aborted) {
-      throw new Error(`Could not download ${entry.name}. Check your connection to Hugging Face and retry.`, { cause: error });
-    }
-    throw error;
+    sourceError = error;
   }
+  return {
+    ...selection,
+    initial: 'Opening ONNX model preparation',
+    async prepare(run, signal) {
+      const chat = runtimeDiagnostics.chat;
+      chat.backend({ selected: device });
+      chat.startPreparation({ engineLoaded: Boolean(loadedModel) });
+      try {
+        if (!source) throw sourceError;
+        const { prepareONNX } = await import('./onnx-stage.js');
+        signal.throwIfAborted();
+        await prepareONNX(run, signal, id, source);
+        signal.throwIfAborted();
+        chat.cached(entry.name);
+      } catch (error) {
+        chat.fail(error);
+        throw error;
+      }
+    },
+  };
 }
 
 function ggufEngine() {
@@ -574,12 +646,17 @@ function ggufEngine() {
 }
 
 const preparation = bindModelPreparation(document, {
-  acquire() {
+  acquire(surface) {
     if (request || openingFolder) return;
-    return request = new AbortController();
+    if (surface === 'terminal') {
+      if (!terminalVisible || terminalInference.hidden || ompModel) return;
+      return modelController = new AbortController();
+    }
+    if (!terminalController) return request = new AbortController();
   },
   release(owner) {
     if (request === owner) request = undefined;
+    if (modelController === owner) modelController = undefined;
   },
   setBusy(busy) {
     if (busy) {
@@ -594,42 +671,43 @@ const preparation = bindModelPreparation(document, {
   transfer(progress) {
     modelGlass.transfer(progress ?? {});
   },
-  select() {
-    const { model: entry, backend: device } = runtime;
-    const useONNX = isONNX(device);
-    return {
-      model: entry.name,
-      runtime: runtimeBackendName(device),
-      source: selectedModelSource(entry, onnxSourceMode.value),
-      initial: useONNX ? 'Opening ONNX model preparation'
-        : 'Checking saved GGUF files',
-      async execute(run, signal) {
-        // Ask for eviction protection only on an explicit download action.
-        void navigator.storage?.persist?.().catch(() => {});
-        await paintCheckpoint(signal);
-        if (useONNX) {
-          const { prepareONNX } = await import('./onnx-stage.js');
-          signal.throwIfAborted();
-          await prepareONNX(run, signal, entry.id);
-        } else {
-          await prepareGGUF(ggufEngine().modelManager, entry.url, signal, run);
-        }
-      },
-      after() {
-        if (entry.id === 'k2-onnx-int4' && int4SourcePanel.open) {
-          void refreshSavedInt4Pack();
-        }
-      },
-    };
+  select: () => selectedPreparation('settings'),
+  async before(signal) {
+    // Ask for eviction protection only on an explicit preparation action.
+    void navigator.storage?.persist?.().catch(() => {});
+    await paintCheckpoint(signal);
+  },
+  after(intent, ready) {
+    if (intent.surface === 'terminal') {
+      runtimeDiagnostics.omp.finishPreparation();
+      return;
+    }
+    runtimeDiagnostics.chat.finishPreparation();
+    const { model, backend } = runtime;
+    if (ready && intent.model === model.name &&
+        intent.runtime === runtimeBackendName(backend) &&
+        intent.source === selectedModelSource(model, onnxSourceMode.value)) {
+      hideChatMiss();
+    }
+    if (int4SourcePanel.open) void refreshSavedInt4Pack();
   },
 });
+chatPrepare.addEventListener('click', () => {
+  if (terminalVisible || request || openingFolder) return;
+  hideChatMiss();
+  void preparation.start(selectedPreparation('chat'));
+});
 
-onnxSourceMode.addEventListener('change', preparation.clear);
+function invalidatePreparationSource() {
+  preparation.clear();
+  if (!runtime.model.url) hideChatMiss();
+}
+onnxSourceMode.addEventListener('change', invalidatePreparationSource);
 document.querySelector('#onnx-mirror')
-  .addEventListener('input', preparation.clear);
+  .addEventListener('input', invalidatePreparationSource);
 document.querySelector('#onnx-folder')
-  .addEventListener('change', preparation.clear);
-int4SourcePanel.addEventListener('pack-source-saved', preparation.clear);
+  .addEventListener('change', invalidatePreparationSource);
+int4SourcePanel.addEventListener('pack-source-saved', invalidatePreparationSource);
 
 const benchmarkRun = document.querySelector('#run-webnn-benchmark');
 const benchmarkMode = document.querySelector('#webnn-test');
@@ -664,7 +742,7 @@ benchmarkStop?.addEventListener('click', () => {
   benchmarkStatus.textContent = 'Stopping after the current runtime operation…';
 });
 benchmarkRun?.addEventListener('click', async () => {
-  if (request || openingFolder) return;
+  if (request || openingFolder || terminalController || modelController) return;
   const preset = runtime.model.id;
   const selectedBackend = runtime.backend;
   const mode = benchmarkMode.value;
@@ -738,6 +816,7 @@ benchmarkRun?.addEventListener('click', async () => {
     await engine?.exit();
     engine = undefined;
     loadedModel = undefined;
+    runtimeDiagnostics.chat.unloaded();
     if (paired) {
       await onnx.runFP16KV(reverse, signal, updatePair, () => {
         benchmarkRun.dispatchEvent(new Event('webllm:diagnostic-handoff',
@@ -940,6 +1019,15 @@ async function loadLocalModel(entry, device, signal) {
     device !== 'gpu' || Boolean(await navigator.gpu?.requestAdapter()));
   if (adapterError !== null) throw new Error(adapterError);
 
+  runtimeDiagnostics.chat.backend({ selected: device });
+  async function preparedModel() {
+    runtimeDiagnostics.chat.enter('checking-cache');
+    const cached = await findPreparedGGUF(ggufEngine().modelManager, entry.url, signal);
+    if (cached?.size !== entry.bytes || cached.validate() !== 'valid') {
+      throw new ModelNotPreparedError(entry.name);
+    }
+    return cached;
+  }
   let precached;
   if (probe.kind === 'half') {
     // A derived count validated earlier this page for this entry
@@ -950,7 +1038,7 @@ async function loadLocalModel(entry, device, signal) {
     if (remembered !== undefined) {
       gpuLayers = remembered;
     } else {
-      precached = await cacheGGUF(ggufEngine(), entry, signal);
+      precached = await preparedModel();
       signal.throwIfAborted();
       try {
         const shards = await precached.open();
@@ -975,15 +1063,20 @@ async function loadLocalModel(entry, device, signal) {
       await engine.exit();
       engine = undefined;
       loadedModel = undefined;
+      runtimeDiagnostics.chat.unloaded();
     },
     loadModel: async () => {
       const instance = ggufEngine();
-      const cached = precached ?? await cacheGGUF(instance, entry, signal);
+      const cached = precached ?? await preparedModel();
       signal.throwIfAborted();
+      runtimeDiagnostics.chat.event('cache-hit');
+      runtimeDiagnostics.chat.cached(entry.name);
+      runtimeDiagnostics.chat.enter('loading');
       await showModelPhase('Initializing local model…', signal);
       try {
         await instance.loadModel(cached,
           localModelLoadOptions(entry, device, gpuLayers));
+        signal.throwIfAborted();
         const templateError = missingChatTemplateError(
           entry.name, instance.getChatTemplate());
         if (templateError !== null) throw new Error(templateError);
@@ -994,7 +1087,10 @@ async function loadLocalModel(entry, device, signal) {
       }
     },
   });
-  if (decision.needsLoad) signal.throwIfAborted();
+  if (decision.needsLoad) {
+    runtimeDiagnostics.chat.loaded(entry.name);
+    runtimeDiagnostics.chat.backend({ loaded: device });
+  }
 
   return engine;
 }
@@ -1006,11 +1102,12 @@ function clearBrowserTerminal() {
 }
 
 function releaseTerminalModel() {
+  preparation.clear('terminal');
   if (!ompModel) return;
   const instance = ompModel;
   ompModel = undefined;
   void instance.exit().catch(() => {});
-  modelStatus.textContent = '';
+  runtimeDiagnostics.omp.notPrepared(terminalModel.name);
 }
 
 function clearTerminalRun() {
@@ -1034,7 +1131,7 @@ function selectTerminalMode(mode) {
 }
 
 terminalModes.addEventListener('change', event => {
-  if (request || openingFolder || modelController) return;
+  if (request || openingFolder || modelController || terminalController) return;
   selectTerminalMode(event.target.value);
 });
 
@@ -1060,6 +1157,7 @@ async function startBrowserOmp() {
     const {openBrowserOmpCli} = await import('./components/omp-session/index.ts');
     session = await openBrowserOmpCli({
       model: ompModel, directory: projectDirectory, screen: ompScreen, signal,
+      diagnostics: runtimeDiagnostics.omp,
       onPhase: label => { if (!signal.aborted) setStatus(label); },
     });
     const code = await session.done;
@@ -1097,98 +1195,82 @@ function selectTerminal(show) {
   } else {
     ++packageCheck;
     clearBrowserTerminal();
-    modelController?.abort();
     releaseTerminalModel();
-    if (!modelController) {
-      terminalPrepare.disabled = terminalDevice.disabled = false;
-      modelStatus.textContent = '';
-    }
+    placeFeedback(chatFeedback);
+    if (chatMiss) setStatus(chatMiss);
   }
 }
 terminalTab.addEventListener('click', () => {
-  if (!request && !openingFolder) selectTerminal(!terminalVisible);
-});
-terminalCancel.addEventListener('click', () => {
-  modelController?.abort();
-  terminalCancel.disabled = true;
-  modelStatus.textContent = 'Canceling model preparation…';
-});
-terminalPrepare.addEventListener('click', async () => {
-  if (modelController || ompModel || terminalInference.hidden ||
-      (terminalMode === 'omp' && request)) return;
-  const entry = models.find(candidate => candidate.id === terminalModelId);
-  const controller = modelController = new AbortController();
-  const {signal} = controller;
-  updateTerminalEligibility();
-  terminalCancel.hidden = false;
-  terminalCancel.disabled = false;
-  let instance, url;
-  try {
-    if (terminalMode === 'omp') {
-      modelStatus.textContent = 'Saving OMP runtime…';
-      const {prepareBrowserOmpRuntime} =
-        await import('./components/omp-session/offline.ts');
-      await prepareBrowserOmpRuntime(browserOmpWorkerVersion,
-        document.querySelector('meta[name="offline-release"]').content, signal);
-    }
-    modelStatus.textContent = 'Preparing K2 Q4…';
-    const {prepareTerminalWasm} =
-      await import('./components/terminal-model-runtime.ts');
-    const wasm = await prepareTerminalWasm(signal);
-    signal.throwIfAborted();
-    if (terminalDevice.value === 'gpu' &&
-        !await navigator.gpu?.requestAdapter()) {
-      throw new Error('No WebGPU adapter available.');
-    }
-    url = URL.createObjectURL(wasm);
-    instance = new Wllama({default: url});
-    const manager = instance.modelManager;
-    const compatible = m => m.url === entry.url && m.size === entry.bytes &&
-      m.validate() === 'valid';
-    const saved = (await manager.getModels()).find(compatible);
-    signal.throwIfAborted();
-    const cached = saved ?? await getModelOrDownloadLocked(manager, entry,
-      signal, ({loaded, total}) => {
-        if (signal.aborted || !Number.isFinite(loaded) ||
-            !Number.isFinite(total) || total <= 0 || loaded < 0) return;
-        terminalModelTransfer.max = total;
-        terminalModelTransfer.value = Math.min(loaded, total);
-        terminalModelTransfer.hidden = false;
-      });
-    terminalModelTransfer.hidden = true;
-    signal.throwIfAborted();
-    if (!compatible(cached)) throw new Error('Invalid local K2 Q4 package.');
-    modelStatus.textContent = 'Loading K2 Q4…';
-    await paintCheckpoint(signal);
-    const loadOptions = terminalMode === 'omp' ? ompK2LoadOptions : {
-      n_ctx: entry.contextTokens, jinja: true,
-      default_template_kwargs: {reasoning_effort: 'low'},
-    };
-    await instance.loadModel(cached, {
-      ...loadOptions,
-      ...(terminalDevice.value === 'cpu' ? {n_gpu_layers: 0} : {}),
-    });
-    signal.throwIfAborted();
-    if (!instance.getChatTemplate()) throw new Error('Missing K2 template.');
-    ompModel = instance;
-    modelStatus.textContent = 'K2 Q4 is ready for OMP.';
-  } catch (error) {
-    modelStatus.textContent = signal.aborted
-      ? 'Model preparation canceled.' : `OMP unavailable: ${error.message}`;
-    await instance?.exit().catch(() => {});
-  } finally {
-    if (url) URL.revokeObjectURL(url);
-    terminalModelTransfer.hidden = true;
-    modelController = undefined;
-    updateTerminalEligibility();
-    terminalCancel.hidden = true;
+  if (!request && !openingFolder && !modelController && !terminalController) {
+    selectTerminal(!terminalVisible);
   }
+});
+terminalPrepare.addEventListener('click', () => {
+  const entry = terminalModel;
+  const device = terminalDevice.value === 'gpu' ? 'gpu' : 'cpu';
+  const omp = runtimeDiagnostics.omp;
+  const prepare = prepareGGUFTarget(entry, device, omp);
+  void preparation.start({
+    surface: 'terminal', model: entry.name,
+    runtime: runtimeBackendName(device),
+    source: selectedModelSource(entry, onnxSourceMode.value),
+    initial: 'Checking the Terminal runtime',
+    async prepare(run, signal) {
+      const mode = terminalMode;
+      omp.backend({ selected: device });
+      omp.startPreparation();
+      const terminalRuntime = await import('./components/terminal-model-runtime.ts')
+        .catch(error => { omp.fail(error); throw error; });
+      let wasm;
+      try {
+        wasm = await terminalRuntime.preflightTerminalRuntime(device, signal);
+        if (mode === 'omp') {
+          run.phase('Saving OMP runtime');
+          const {prepareBrowserOmpRuntime} =
+            await import('./components/omp-session/offline.ts');
+          await prepareBrowserOmpRuntime(browserOmpWorkerVersion,
+            document.querySelector('meta[name="offline-release"]').content, signal);
+        }
+      } catch (error) {
+        omp.fail(error);
+        throw error;
+      }
+      run.phase('Checking saved GGUF files');
+      await prepare(run, signal);
+      const chat = runtime.model;
+      if (chatMiss && chat.url === entry.url && chat.bytes === entry.bytes) hideChatMiss();
+      run.progress(0);
+      run.phase('Attaching K2 Q4 to the Terminal runtime');
+      omp.enter('loading');
+      try {
+        await paintCheckpoint(signal);
+        const instance = await terminalRuntime.loadTerminalModel(entry, device, wasm, signal,
+          mode === 'omp' ? ompK2LoadOptions : undefined);
+        return {
+          install() {
+            ompModel = instance;
+            terminalDevice.value = device;
+            omp.loaded(entry.name);
+            omp.backend({ loaded: device });
+          },
+          async discard() {
+            await instance.exit().catch(() => {});
+            omp.fail(signal.reason);
+          },
+        };
+      } catch (error) {
+        omp.fail(error);
+        throw error;
+      }
+    },
+  });
 });
 terminalClear.addEventListener('click', () => terminalScreen?.clear());
 terminalStop.addEventListener('click', () => closeTerminal('Linux stopped.'));
 window.addEventListener('pagehide', () => {
+  preparation.cancel();
   ompController?.abort();
-  if (terminalController) closeTerminal('Linux closed.');
+  closeTerminal('Linux closed.');
 });
 
 function closeTerminal(label, error = false) {
@@ -1202,21 +1284,22 @@ function closeTerminal(label, error = false) {
   terminalSession = undefined;
   terminalScreen?.disconnect();
   setStatus(label, error);
-  tracking?.finish(label);
-  tracking = undefined;
+  terminalTracking?.finish(label);
+  terminalTracking = undefined;
   terminalStop.disabled = true;
-  // Preserve the shared model lock until canceled boot or transport cleanup settles.
-  const teardown = session ? Promise.resolve().then(() => session.close()) : terminalBoot;
+  // Keep the terminal lock until canceled boot or transport cleanup settles.
+  const teardown = session ? Promise.resolve().then(() => session.close()) :
+    terminalBoot;
   void Promise.resolve(teardown).catch(() => {}).finally(() => {
-    if (request !== controller) return;
-    terminalController = terminalBoot = request = undefined;
+    if (terminalController !== controller) return;
+    terminalController = terminalBoot = undefined;
     terminalStop.hidden = true;
     void checkTerminalPackage();
-    setModelBusy(false);
+    setModelBusy(Boolean(request || modelController));
   });
 }
 terminalStart.addEventListener('click', () => {
-  if (!canStartLinuxTerminal({
+  if (terminalController || !canStartLinuxTerminal({
     mode: terminalMode, visible: terminalVisible,
     published: terminalPublished, packageState, openingFolder,
     hasRequest: Boolean(request),
@@ -1225,13 +1308,12 @@ terminalStart.addEventListener('click', () => {
 });
 async function startTerminal() {
   placeFeedback(terminalFeedback);
-  const controller = terminalController = request = new AbortController();
+  const controller = terminalController = new AbortController();
   const {signal} = controller;
-  setModelBusy(true);
   terminalStop.hidden = terminalStop.disabled = false;
-  terminalStart.hidden = true;
+  setModelBusy(Boolean(request || modelController));
   terminalClear.hidden = true;
-  tracking = trackGeneration('Linux terminal',
+  terminalTracking = trackGeneration('Linux terminal',
     terminalMetrics, terminalActivity, {phaseInMetrics: false});
   try {
     const assets = await loadTerminalBootAssets(signal);
@@ -1247,12 +1329,17 @@ async function startTerminal() {
     terminalBootPanel.open = true;
     const session = await openGuestTerminal({
       getModel: () => ompModel, directory: projectDirectory, assets, signal,
+      diagnostics: runtimeDiagnostics.omp,
       onBoot(text) {
         if (signal.aborted) return;
         terminalBootLog.textContent = appendTerminalBootLog(
           terminalBootLog.textContent, text);
       },
-      onData(data) { if (!signal.aborted) terminalScreen.output(data); },
+      onData(data) {
+        if (signal.aborted) return;
+        runtimeDiagnostics.omp.visibleOutput();
+        terminalScreen.output(data);
+      },
       onState(state) {
         if (signal.aborted) return;
         if (Number.isFinite(state.loaded) && Number.isFinite(state.total) && state.total > 0) showDownload(state, 'Downloading Linux files');
@@ -1269,34 +1356,43 @@ async function startTerminal() {
     terminalScreen.connect(session);
     setStatus('Linux is ready.', false, 'done');
   } catch (error) {
-    if (request === controller) closeTerminal(error.message || String(error), true);
+    if (terminalController === controller) {
+      closeTerminal(readableFailure(error), true);
+    }
   }
 }
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (request || terminalVisible) return;
-  const text = draftText();
+  const draft = prompt.value;
+  const text = draft.trim();
   if (!text) return;
   placeFeedback(chatFeedback);
+  hideChatMiss();
 
   const { model: entry, backend: device } = runtime;
-  thinkingMount.replaceChildren();
-  const thinking = renderThinking(thinkingMount);
-  let reply;
+  let thinking, reply;
   let failed = false;
+  const { signal } = request = new AbortController();
   tracking = trackGeneration(entry.name + ' · ' + runtimeBackendName(device),
     metrics, activity, {
-      showThinking: thinking.update,
+      showThinking: detail => thinking?.update(detail),
       showRate(value) { rateLabel.textContent = value; },
     });
   setModelBusy(true);
   modelGlass.begin();
-  request = new AbortController();
-  messages.push({ role: 'user', content: text });
-  appendMessage({ role: 'user', content: text });
-  prompt.value = '';
   press.begin();
+  function acceptPrompt() {
+    thinkingMount.replaceChildren();
+    thinking = renderThinking(thinkingMount);
+    messages.push({ role: 'user', content: text });
+    appendMessage({ role: 'user', content: text });
+    if (prompt.value === draft) {
+      prompt.value = '';
+      press.fit();
+    }
+  }
   output.textContent = '';
   // Old agent history stays on disk and visible, but only chat text goes to the model.
   const context = [];
@@ -1305,37 +1401,60 @@ form.addEventListener('submit', async (event) => {
     const { role, content } = message;
     if (typeof content === 'string' && content) context.push({ role, content });
   }
+  context.push({ role: 'user', content: text });
   try {
     if (isONNX(device)) {
-      await showModelPhase('Checking ONNX model…', request.signal);
+      await showModelPhase('Checking ONNX model…', signal);
       await engine?.exit();
       engine = undefined;
       loadedModel = undefined;
-      onnx ??= await import('./onnx.js');
-      setStatus(await onnx.generateONNX(context, onModelStatus, showDownload,
-        generationProgress, request.signal, entry.id, device));
+      setStatus(await recordONNXAttempt(runtimeDiagnostics.chat, device,
+        async onLoaded => {
+          onnx ??= await import('./onnx.js');
+          return onnx.generateONNX(context, onModelStatus,
+            generationProgress, signal, entry.id, device, () => {
+              acceptPrompt();
+              onLoaded();
+            });
+        }));
       return;
     }
-    await loadLocalModel(entry, device, request.signal);
+    runtimeDiagnostics.chat.beginRequest();
+    setStatus('Checking model cache…');
+    await loadLocalModel(entry, device, signal);
+    signal.throwIfAborted();
+    acceptPrompt();
 
     modelGlass.process();
     setStatus('Processing prompt…');
+    runtimeDiagnostics.chat.inferenceStarted();
     const result = await completeChat(engine, {
-      messages: context, abortSignal: request.signal, seed: 42,
+      messages: context, abortSignal: signal, seed: 42,
       ...generationOptions(),
     }, generationProgress);
+    runtimeDiagnostics.chat.inferenceFinished();
+    runtimeDiagnostics.chat.enter('ready');
     output.textContent = result.choices[0].message.content ?? '';
     const limited = result.choices[0].finish_reason === 'length';
     setStatus(limited ? 'Generation reached the output limit.' : 'Generation complete.', false, limited ? undefined : 'done');
   } catch (error) {
     failed = true;
-    if (!request.signal.aborted) tracking.record('error', undefined, error.message || String(error));
-    if (device === 'onnx-cpu' && !request.signal.aborted &&
-        onnx?.classifyONNXFailure(error).failure === 'allocation') {
-      setStatus('ONNX CPU ran out of runtime memory. No fallback ran.', true);
-    } else modelFailure(error, request.signal);
+    if (error instanceof ModelNotPreparedError && !signal.aborted) {
+      runtimeDiagnostics.chat.event('cache-miss');
+      runtimeDiagnostics.chat.notPrepared(entry.name);
+      chatPrepare.hidden = false;
+      chatMiss = error.message;
+      setStatus(chatMiss);
+    } else {
+      runtimeDiagnostics.chat.fail(error);
+      if (!signal.aborted) tracking.record('error', undefined, readableFailure(error));
+      if (device === 'onnx-cpu' && !signal.aborted &&
+          onnx?.classifyONNXFailure(error).failure === 'allocation') {
+        setStatus('ONNX CPU ran out of runtime memory. No fallback ran.', true);
+      } else modelFailure(error, signal);
+    }
   } finally {
-    modelGlass.end(!failed && !request.signal.aborted);
+    modelGlass.end(!failed && !signal.aborted);
     tracking.finish(status.textContent);
     tracking = undefined;
     const follow = followingTranscript();
@@ -1353,7 +1472,8 @@ form.addEventListener('submit', async (event) => {
       }
     }
     output.textContent = '';
-    thinking.finish(reply, request.signal.aborted ? 'Stopped' : failed ? 'Interrupted' : '');
+    thinking?.finish(reply, signal.aborted ? 'Stopped'
+      : failed ? 'Interrupted' : '');
     if (follow) historyView.scrollTop = historyView.scrollHeight;
     request = undefined;
     setModelBusy(false);

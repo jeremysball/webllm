@@ -1,29 +1,14 @@
-import { readInt4PackSource } from './components/int4-pack-preference.ts';
-import {
-  selectedONNXSource, stageONNXFiles, usesPackedInt4,
-} from './onnx-source.js';
-import {
-  commonFilesForInt4, layout, stageInt4,
-} from './onnx-int4-source.js';
+import { stageONNXFiles } from './onnx-source.js';
+import { commonFilesForInt4, layout, stageInt4 } from './onnx-int4-source.js';
 
 const modelFiles = __ONNX_FILES__;
 
-export function stageONNX(source, id, onStatus, onProgress, signal) {
-  return id === 'k2-onnx-int4' ? stageInt4(source, modelFiles, onStatus, onProgress, signal)
-    : stageONNXFiles(source, modelFiles, onProgress, signal);
-}
-
-export async function prepareONNX(run, signal, id) {
+export async function prepareONNX(run, signal, id, source) {
   const int4 = id === 'k2-onnx-int4';
   run.phase(int4 ? 'Checking saved INT4 files and selected source'
     : 'Checking saved ONNX files and selected source');
-  const source = selectedONNXSource();
-  if (int4 && usesPackedInt4(source)) {
-    const {preference, message} = readInt4PackSource();
-    if (!preference) throw new Error(message);
-    if (preference.kind === 'https') source.packedMirror = preference.prefix;
-  }
   if (!int4) {
+    if (!modelFiles.length) throw new Error('FP16 is unavailable in this build. Choose another model.');
     await stageONNXFiles(source, modelFiles, undefined, signal, run);
     return;
   }
