@@ -21,8 +21,9 @@ Select **Prepare model** for an explicit first download from its pinned public
 model host. No weights are bundled. WebGPU support depends on the browser and
 device.
 
-`npm run test:unit` runs the lightweight, deterministic tests with no model
-downloads. `npm test` runs the full `test/*.test.mjs` suite, including browser
+`npm run test:unit` runs the smaller test list with no model downloads; some
+cases still need Chromium or bun, and timing-bound supervision tests can fail
+under load. `npm test` runs the full `test/*.test.mjs` suite, including browser
 tests that may need Chromium and separately provided runtime/model fixtures.
 `npm run check:ui` runs strict TypeScript, ESLint, and the separate type and
 80-column analyzer. Use `SOURCE_DATE_EPOCH` in Unix seconds to make the build
