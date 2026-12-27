@@ -46,20 +46,7 @@ Unix seconds to make the build timestamp reproducible.
 Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 No project software license has been selected.
 
-## GitHub Pages edition
-
-The [public web app](https://jeremysball.github.io/webllm/) is built and
-published automatically when a reviewed change reaches this repository's
-`main`. It includes the current browser Chat, grouped GGUF model picker,
-Settings, Terminal, and photo edge detection under Toys. The public bundle
-includes Offhand. It does not host model weights, local ONNX exports, or
-the Linux/OMP guest.
-The app's service worker establishes the isolation needed by compatible
-browsers. It may reload the app once for this on first visit.
-The selected GGUF model downloads from its named Hugging Face source when
-you choose Prepare, and inference runs in the browser where supported.
-Pages runs on a different origin from any previous install, with separate
-browser storage and saved models. No account data is migrated.
+## Interface details
 
 ### Afterlight trial
 
